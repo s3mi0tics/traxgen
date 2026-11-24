@@ -21,6 +21,13 @@ screen, renders, and tears the emulator down again on every exit route. That is
 the end-to-end unit -- one run, from nothing to nothing (s32, 2026-09-07).
 `--reset-first` is the middle of that on an emulator you keep up yourself.
 
+Either way the app is reset before the render, so a failed first attempt gets
+a second one in the same boot, from a fresh relaunch (s53-t1). The first launch
+after a cold boot failed 7 of 7 times on 2026-11-24 while a same-boot retry
+worked 3 of 3 (#21); `probe_finish_frames` has retried this way since s41.
+Without a reset there is one attempt: a retry would start from whatever screen
+the failure left.
+
 Output:
     - stdout: the screenshot path, newline-terminated
     - stderr: progress messages
@@ -32,7 +39,7 @@ Exit codes:
     0  success
     1  bad arguments / missing emulator
     2  reserved by argparse
-    3  automation failure during the render flow
+    3  automation failure during the render flow (every attempt failed)
 
 Path: traxgen/scripts/render_course.py
 """
@@ -53,6 +60,9 @@ from traxgen.android import (
     render_course,
     resolve_context,
 )
+
+# Tries per render when the app is reset first: one, plus a same-boot retry (#21).
+ATTEMPTS = 2
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -191,6 +201,7 @@ def _run(args: argparse.Namespace) -> int:
             on_menu=lambda arrival: print(arrival.line(), file=sys.stderr),
         )
 
+    attempts = ATTEMPTS if (args.reset_first or args.fresh) else 1
     try:
         if args.fresh:
             # Imported here so a plain render never loads the emulator lifecycle.
@@ -198,12 +209,12 @@ def _run(args: argparse.Namespace) -> int:
 
             try:
                 with session(out=lambda line: print(line, file=sys.stderr)) as ctx:
-                    result = render(ctx)
+                    result = _attempt(render, ctx, attempts, keep_evidence=_keep_evidence)
             except EmulatorLifecycleError as exc:
                 print(f"emulator lifecycle failed: {exc}", file=sys.stderr)
                 return 1
         else:
-            result = render(resolve_context())
+            result = _attempt(render, resolve_context(), attempts)
     except AndroidAutomationError as exc:
         print(f"render failed: {exc}", file=sys.stderr)
         for note in getattr(exc, "__notes__", ()):
@@ -222,6 +233,52 @@ def _run(args: argparse.Namespace) -> int:
         )
     print(result.screenshot)
     return 0
+
+
+def _attempt(
+    render: Callable[[AdbContext], RenderResult],
+    ctx: AdbContext,
+    attempts: int,
+    *,
+    keep_evidence: Callable[[AdbContext, str], None] = lambda ctx, reason: None,
+) -> RenderResult:
+    """Render up to `attempts` times on one device; the last failure propagates.
+
+    Only `AndroidAutomationError` is retried: anything else is a bug, and a
+    retry would hide it. A failed attempt that is not the last prints its
+    error and notes, and `keep_evidence` saves the phone's account before the
+    next attempt's relaunch overwrites it. The last failure is left to the
+    caller, and under `--fresh` to the session, which saves its own.
+    """
+    for attempt in range(1, attempts + 1):
+        if attempts > 1:
+            print(f"attempt {attempt} of {attempts}", file=sys.stderr)
+        try:
+            result = render(ctx)
+        except AndroidAutomationError as exc:
+            if attempt == attempts:
+                raise
+            print(f"attempt {attempt} failed: {exc}", file=sys.stderr)
+            for note in getattr(exc, "__notes__", ()):
+                print(f"  {note}", file=sys.stderr)
+            keep_evidence(ctx, f"render attempt {attempt}: {type(exc).__name__}: {exc}")
+            continue
+        if attempt > 1:
+            print(f"passed on attempt {attempt}", file=sys.stderr)
+        return result
+    raise AssertionError("unreachable: attempts must be at least 1")
+
+
+def _keep_evidence(ctx: AdbContext, reason: str) -> None:
+    """Save the phone's memory report and log; a failed save is printed, never raised."""
+    from scripts.emulator import save_device_evidence
+
+    try:
+        path = save_device_evidence(ctx, reason=reason)
+    except Exception as exc:
+        print(f"device evidence NOT saved: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return
+    print(f"device evidence saved: {path}", file=sys.stderr)
 
 
 if __name__ == "__main__":

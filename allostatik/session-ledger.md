@@ -218,3 +218,4 @@ CLOSED s52
 STEP-BLOCKED close 6/8 push not available here
 OPENED s53 2026-11-24
 TASK-OPEN s53-t1 base=a50d8aa scope=scripts/render_course.py,tests/test_render_course_script.py
+TASK-CLOSED s53-t1 DONE

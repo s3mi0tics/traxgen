@@ -223,3 +223,4 @@ TASK-OPEN s53-t2 base=ed1010d scope=
 TASK-CLOSED s53-t2 DONE
 TASK-OPEN s53-t3 base=48e6700 scope=traxgen/android.py,scripts/render_course.py,tests/test_render_course_script.py
 TASK-CLOSED s53-t3 DONE
+TASK-OPEN s53-t4 base=92b2683 scope=tests/test_render_finish.py

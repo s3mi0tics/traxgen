@@ -267,14 +267,15 @@ def test_the_cli_passes_both_flags_and_prints_the_finish(
 
     monkeypatch.setattr(script, "resolve_context", lambda: object())
     monkeypatch.setattr(script, "render_course", render)
-    argv = [CODE, "--detect-validity", "--detect-finish"]
+    # Not CODE: that is the control, whose screenshot render_course now checks (s53-t3).
+    argv = ["ABC1234567", "--detect-validity", "--detect-finish"]
     assert script.main(argv, chime_fn=lambda ok, **_: "") == 0
     assert seen["detect_finish"] is True and seen["by_link"] is True
     err = capsys.readouterr().err
     assert "play button: active" in err
     assert "finish: finished (33 sparkles, 1115 new white px, 11 frames, sparkle burst)" in err
 
-    script.main([CODE, "--typed"], chime_fn=lambda ok, **_: "")
+    script.main(["ABC1234567", "--typed"], chime_fn=lambda ok, **_: "")
     assert seen["by_link"] is False and seen["detect_finish"] is False
 
 

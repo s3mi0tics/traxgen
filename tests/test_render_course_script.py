@@ -172,3 +172,74 @@ def test_without_a_reset_there_is_one_attempt(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(script, "render_course", render)
     assert script.main(["ABC1234567"], chime_fn=quiet) == 3
     assert len(calls) == 1
+
+
+# --- a wrong control render is a failed run (s53-t3, plan item 18) ----------
+
+GOOD = b"the control's bytes"
+
+
+def control_render(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, image: bytes, validity: str | None
+) -> Callable[..., RenderResult]:
+    import hashlib
+
+    import traxgen.android as android
+
+    monkeypatch.setitem(android.CONTROLS, "KN6F459ZR3", hashlib.md5(GOOD).hexdigest())
+    shot = tmp_path / "s.png"
+    shot.write_bytes(image)
+
+    def render(code: str, **_: object) -> RenderResult:
+        return RenderResult(shot, validity)
+
+    return render
+
+
+def run_code(
+    monkeypatch: pytest.MonkeyPatch, render: Callable[..., RenderResult], code: str
+) -> int:
+    monkeypatch.setattr(script, "resolve_context", lambda: object())
+    monkeypatch.setattr(script, "render_course", render)
+    return script.main([code], chime_fn=quiet)
+
+
+def test_the_good_control_exits_0(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    render = control_render(tmp_path, monkeypatch, image=GOOD, validity="active")
+    assert run_code(monkeypatch, render, "KN6F459ZR3") == 0
+
+
+def test_a_control_with_the_wrong_hash_exits_4_without_detect_validity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    render = control_render(tmp_path, monkeypatch, image=b"a loading screen", validity=None)
+    assert run_code(monkeypatch, render, "KN6F459ZR3") == 4
+    assert "CONTROL FAILED: screenshot md5" in capsys.readouterr().err
+
+
+def test_a_control_reading_inactive_exits_4(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    render = control_render(tmp_path, monkeypatch, image=GOOD, validity="inactive")
+    assert run_code(monkeypatch, render, "KN6F459ZR3") == 4
+    assert "play button inactive" in capsys.readouterr().err
+
+
+def test_a_code_that_is_no_control_is_not_checked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    render = control_render(tmp_path, monkeypatch, image=b"anything", validity="inactive")
+    assert run_code(monkeypatch, render, "ABC1234567") == 0
+
+
+
+def test_a_control_with_no_screenshot_exits_4(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    control_render(tmp_path, monkeypatch, image=GOOD, validity="active")
+
+    def render(code: str, **_: object) -> RenderResult:
+        return RenderResult(tmp_path / "missing.png", "active")
+
+    assert run_code(monkeypatch, render, "KN6F459ZR3") == 4
+    assert "CONTROL FAILED: no screenshot at" in capsys.readouterr().err

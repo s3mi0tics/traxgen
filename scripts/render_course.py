@@ -40,6 +40,8 @@ Exit codes:
     1  bad arguments / missing emulator
     2  reserved by argparse
     3  automation failure during the render flow (every attempt failed)
+    4  a known control code rendered, but not as it always does (plan item 18):
+       its screenshot hash differs, or its play button read inactive
 
 Path: traxgen/scripts/render_course.py
 """
@@ -57,6 +59,7 @@ from traxgen.android import (
     AdbContext,
     AndroidAutomationError,
     RenderResult,
+    check_control,
     render_course,
     resolve_context,
 )
@@ -232,7 +235,10 @@ def _run(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
     print(result.screenshot)
-    return 0
+    problems = check_control(code, result)
+    for problem in problems:
+        print(f"CONTROL FAILED: {problem}", file=sys.stderr)
+    return 4 if problems else 0
 
 
 def _attempt(

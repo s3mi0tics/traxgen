@@ -10,6 +10,7 @@ Path: traxgen/traxgen/android.py
 
 from __future__ import annotations
 
+import hashlib
 import io
 import os
 import re
@@ -1355,6 +1356,38 @@ class RenderResult(NamedTuple):
     screenshot: Path
     validity: str | None  # placement: 'active' | 'inactive' | None (when not detected)
     finish: FinishReading | None = None  # None when not detected
+
+
+# Known control renders: share code -> md5 of the screenshot a good render
+# produces on this AVD, app 2.8, `-gpu host`. `KN6F459ZR3` (Phase 1's course)
+# hashed the same in s36, s37, s39 and s53-t2. A control that hashes otherwise
+# did not render what it always renders, so the run failed, whatever the play
+# button said (plan item 18). A new entry needs the same hash from two renders.
+CONTROLS: dict[str, str] = {
+    "KN6F459ZR3": "6a0e12a33937ef1d1366ab6843e6c9f6",
+}
+
+
+def check_control(code: str, result: RenderResult) -> list[str]:
+    """What is wrong with a control render; empty when it is right or `code` is no control.
+
+    Two checks, both needed: the hash says the frame is the known one, and a
+    placement reading of `inactive` on a course that is known to be placed
+    legally says the run measured something else (item 18 (b)). Either alone
+    has let a non-render pass as a result (s39's empty editor, s52-t19's
+    loading frame).
+    """
+    expected = CONTROLS.get(code)
+    if expected is None:
+        return []
+    problems = []
+    if not result.screenshot.exists():
+        problems.append(f"no screenshot at {result.screenshot}")
+    elif (found := hashlib.md5(result.screenshot.read_bytes()).hexdigest()) != expected:
+        problems.append(f"screenshot md5 {found}, expected {expected}")
+    if result.validity == "inactive":
+        problems.append("play button inactive on a control that is placed legally")
+    return problems
 
 
 def load_course(

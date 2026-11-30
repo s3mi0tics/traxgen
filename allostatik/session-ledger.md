@@ -246,3 +246,4 @@ TASK-OPEN s54-t4 base=743e791 scope=traxgen/__main__.py,traxgen/route_search.py,
 TASK-CLOSED s54-t4 DONE
 TASK-OPEN s54-t5 base=4c92d55 scope=
 TASK-CLOSED s54-t5 DONE
+TASK-OPEN s54-t6 base=2427006 scope=scripts/probe_trail_cases.py,tests/test_probe_trail_cases.py

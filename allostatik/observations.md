@@ -162,3 +162,9 @@ A separate path runs to `decisions.md`: when an observation hardens into a commi
 
 
 *Re-fired s52:* #70 (Mac memory) -- swap 21-23 GB; the first app launch after a cold boot failed 7 of 7, the same-boot retry worked 3 of 3; stopping Colby's other project's Docker containers dropped swap 21.7 -> 18.9 GB. Colby (s49) "keep looking for other finish signals" -- the sparkle count missed a finish at good spacing because the celebration was coloured fireworks (s52-t20).
+
+79. **A doubt Colby raised was filed as a plan item and then built around for four sessions.** (candidate, s53) In s49 he said "I am skeptical, can we look for other ways as we go" about the sparkle count; it became item 24 with a trigger, and s50 to s53-t5 kept extending the sparkle check until he said it again. *How to apply:* when Colby doubts an instrument, the next work on that instrument starts by asking whether his doubt is answered, not by improving the instrument.
+
+80. **A same-boot retry fixes a failure in the app's start, not one in the boot.** (candidate, s53) In s53-t2 a Google app ANR left focus with the launcher and both attempts failed alike; in s53-t7 the phone ran out of memory and both attempts failed alike. *How to apply:* when attempt 1 fails for a system-wide reason (ANR, low-memory kills in the evidence), fix the Mac or reboot rather than spend attempt 2.
+
+*Re-fired s53:* #70 (Mac memory) -- the phone's low-memory killer took GraviTrax on a 63 s boot at 5.2 GB swap; Colby closed Chrome tabs (swap 4.6 GB) and the next boot was clean, 20.5 s. The teaching-mode calibration note in `project-instructions.md` (s22) -- Colby, s53: "Im not sure I understand what you are doing", after a stretch of pixel-measurement talk.

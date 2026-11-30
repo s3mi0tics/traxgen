@@ -2,7 +2,7 @@
 
 Directional state — where this project is going at the longer horizon, and why it matters. This is distinct from its `allostatik/` siblings — `plan.md` holds operational state (what's in flight, in what order); this file holds direction (where it's all headed).
 
-**Last meaningful update:** 2026-11-24 (s52)
+**Last meaningful update:** 2026-11-30 (s53)
 
 ## The user story
 
@@ -67,7 +67,7 @@ There is, and it is a known problem.
 - **Energy.** Each port has a height. A passive piece can't send a marble uphill, so a climbing arrow exists only where a piece adds energy (`EnergyProfile`). That's Phase 2's job, and the data model is already shaped for it.
 - **Generation.** The same graph, searched outward from the starter: place a piece whose entrance matches the open exit, and back up at dead ends. The permutations get pruned, never listed. **First run s52 (2026-11-24):** `scripts/search_routes.py` found 25,825 courses on four measured pieces that the checker calls VALID, and the first five rendered all finish -- the generator the user story asks for, minus its API.
 
-**What makes it hard is the rules, not the math.** The search is a page of code. The table of each piece's ports and internal arrows is open unknown #7, and measuring it is what corpus mining, renders and now the finish check are for. A connected graph is also necessary but not sufficient: physics can throw a marble out of a curve the graph calls connected, and the same course ends differently on different runs (#23). So the graph is the model that proposes, and the app's finish burst (D093) is what disposes. The finish check is what lets the unattended loop learn the piece rules as fast as the graph needs them. The graph checker is `plan.md` item 2, with #9 as its representation question.
+**What makes it hard is the rules, not the math.** The search is a page of code. The table of each piece's ports and internal arrows is open unknown #7, and measuring it is what corpus mining, renders and now the finish check are for. A connected graph is also necessary but not sufficient: physics can throw a marble out of a curve the graph calls connected, and the same course ends differently on different runs (#23). So the graph is the model that proposes, and the app's own run disposes -- read since s53 by where each marble's trail ends (D117), with the finish burst (D093) a second opinion, because the celebration's colour changes run to run and frames can miss it. The finish check is what lets the unattended loop learn the piece rules as fast as the graph needs them. The graph checker is `plan.md` item 2, with #9 as its representation question.
 
 ## Why it matters
 

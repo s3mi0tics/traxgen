@@ -4,7 +4,7 @@ Project-runtime environment context. Machine-wide setup lives in the user-scope 
 
 > **Never put secrets here.** Env-var *names*, ports, and URLs are fine; actual keys, tokens, passwords, and credentials are not — these files are meant to be committed.
 
-**Last updated:** 2026-11-24 (s52)
+**Last updated:** 2026-11-30 (s53)
 
 ## Runtime
 
@@ -63,11 +63,15 @@ Project-runtime environment context. Machine-wide setup lives in the user-scope 
 - **Read the Mac's memory before blaming the emulator** (s49, #70). `sysctl vm.swapusage` and `uptime`; on 2026-11-02 swap was 18.4 of 19.5 GB used and every emulator boot failed its first app launch. In Activity Monitor: the Memory tab's *Memory Pressure* graph (green, yellow, red) and *Swap Used*. BambuStudio (~5 GB) and Docker's virtual machines (~9 GB) are the big ones to quit before a render session.
 
 - **s52 tools.** `uv run python -m scripts.search_routes [--upload]` generates courses the checker calls VALID (manifest `screenshots/ring_board/routes.json`); `scripts.probe_goal_basin` builds the basin board; `scripts.read_trail_ends <frames dir> <manifest> [key]` reads where each trail ends (standard square; pads closer than two cells claim each other's trails). `sh allostatik/scripts/state-check.sh` is the open's clean-start check (D109); this session's auto-mode classifier refused to run it, so Colby runs it.
+- **s53 tools.** `uv run python -m scripts.render_course CODE --fresh --detect-finish --course FILE` judges the finish by trail (D117); `FILE` is the `.course` the code was uploaded from (rebuild a generated route with `scripts.search_routes.course_of` and check its sha256 against `routes.json`). The reader is `traxgen/trail.py`; `scripts.read_trail_ends` is its command line over saved frames, and wants one manifest entry, not `routes.json`'s list.
 - **The Play Store's pending GraviTrax is 2.8.1** (store page 2026-10-12, s52-t1); preflight refuses it.
 - **Memory on this Mac, 2026-11-24 (s52, #70):** free-percentage near 31% with 21 GB of swap was not enough; Colby's safety program's Docker containers (three VS Code dev containers ~0.9 GB each, seven Supabase containers ~0.6 GB) were the movable load, and stopping them dropped swap 21.7 -> 18.9 GB. Docker Desktop's own engine struggled to stop one; quitting Docker Desktop is the cleaner move. Screenshots on this Mac save to `~/Screenshots`.
 - **Two s50 probes** (lone or standard board, uploaded, read by trails and the finish check): `uv run python -m scripts.probe_two_marbles` (launch pads with two joined ports, D106) and `uv run python -m scripts.probe_half_holes` (a goal on every half-hole, D107); each writes its manifest under `screenshots/ring_board/` and prints the codes to pass to `probe_finish_frames --link`.
 
 ## Gotchas (each learned the hard way)
+
+- **`adb shell` joins its arguments with spaces, so the phone re-splits them** (s53-t6). `adb shell date +%m-%d %H:%M` ran `date` with two arguments and printed only the date. Pass the remote command as one quoted string.
+- **Chrome is the movable memory on this Mac** (s53, #70): closing tabs took swap from 5.2 to 4.6 GB and turned a phone-out-of-memory boot into a clean one.
 
 - **An exit code read through `| tail` is `tail`'s** (s52, #77). Capture to a file and `echo $?`, or `set -o pipefail`.
 

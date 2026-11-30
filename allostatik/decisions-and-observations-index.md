@@ -141,6 +141,9 @@ D111 · A STRAIGHT rail or wall's SHORT, MEDIUM, LONG joins cells 2, 3, 4 apart,
 D112 · A balcony sits beside its wall line, touching cells `column` and `column + 1`, on the side `wall_side` names (2026-11-24, s52) → decisions.md:129, body 69w
 D113 · GOAL_BASIN catches a marble entering by piece side 0, 2 or 4, and a caught marble finishes (2026-11-24, s52) → decisions.md:130, body 85w
 D114 · The CANNON is one-way: in by piece side 2, ball out by side 5; a marble entering by 5 is held (2026-11-24, s52) → decisions.md:131, body 76w
+D115 · A control course that renders wrong is a failed run, whatever the play button says (2026-11-24, s53) → decisions.md:132, body 71w
+D116 · The finish check also reads light that comes and goes, as a second opinion (2026-11-30, s53) → decisions.md:133, body 92w
+D117 · Where each trail ends decides whether a marble finished; the burst is a labelled guess where the trail can't be read (2026-11-30, s53) → decisions.md:134, body 107w
 
 ## Observations
 
@@ -231,3 +234,5 @@ kind. Promotion means three or more firings across separate sessions.*
 #76 · **An inference failed on the one premise it never stated.** → observations.md:156, body 49w
 #77 · **An exit code read through a pipe is the pipe's.** → observations.md:158, body 53w
 #78 · **A number from a fan source went into code without its unit, and the corpus would have caught it the day it was written.** → observations.md:160, body 67w
+#79 · **A doubt Colby raised was filed as a plan item and then built around for four sessions.** → observations.md:166, body 70w
+#80 · **A same-boot retry fixes a failure in the app's start, not one in the boot.** → observations.md:168, body 58w

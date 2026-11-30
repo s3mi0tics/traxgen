@@ -20,9 +20,9 @@ each VALID by the graph checker, and prints the checker's verdict beside the cla
 ``--count N`` writes N of them, as ``<stem>-1.course`` .. ``<stem>-N.course`` when N > 1.
 
 Exit codes: 0 wrote the course(s); 1 a course failed strict validation (nothing
-written); 2 usage; 3 the generator refused to propose a placement, or found fewer
-routes than asked for (nothing written) -- distinct from 1 because there is no course
-to have been invalid.
+written); 2 usage, or an output path that cannot take a course (nothing written);
+3 the generator refused to propose a placement, or found fewer routes than asked for
+(nothing written) -- distinct from 1 because there is no course to have been invalid.
 
 Path: traxgen/traxgen/__main__.py
 """
@@ -201,6 +201,16 @@ def _paths(out: Path, n: int) -> list[Path]:
     return [out.with_name(f"{out.stem}-{i}{out.suffix}") for i in range(1, n + 1)]
 
 
+def _unwritable(paths: Sequence[Path]) -> str | None:
+    """Why some path cannot take a course, checked before the first write; None if all can."""
+    for path in paths:
+        if path.is_dir():
+            return f"{path} is a directory"
+        if not path.parent.is_dir():
+            return f"{path.parent} is not a directory"
+    return None
+
+
 def main(
     argv: list[str] | None = None,
     *,
@@ -243,7 +253,14 @@ def main(
                     print(f"  {v.rule.name}: {v.message}", file=stderr)
                 return 1
 
-    for path, course in zip(_paths(out, len(courses)), courses, strict=True):
+    # Every target is checked before any is written, for the same reason.
+    paths = _paths(out, len(courses))
+    reason = _unwritable(paths)
+    if reason is not None:
+        print(f"refusing to write {out}: {reason}", file=stderr)
+        return 2
+
+    for path, course in zip(paths, courses, strict=True):
         payload = serialize_course(course)
         path.write_bytes(payload)
         print(f"wrote {len(payload)} bytes to {path}", file=stdout)

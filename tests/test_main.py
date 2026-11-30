@@ -300,3 +300,38 @@ def test_search_asking_for_more_routes_than_exist_exits_3(tmp_path: Path) -> Non
     assert code == 3
     assert list(tmp_path.iterdir()) == []
     assert "found 270 VALID route(s), wanted 1000" in stderr.getvalue()
+
+
+# The default search's first course, taken from s54-t1's run. It pins what
+# `--search` hands out with no other flags: `DEFAULT_MAX_PIECES` (three pieces)
+# and `order_key`'s tie-breaks, which no other test reads (s54-t3, s54-t4).
+DEFAULT_SEARCH_SHA256 = "48d867ff4505"
+
+
+def test_the_default_search_hands_out_the_same_course(tmp_path: Path) -> None:
+    out = tmp_path / "s.course"
+    assert main([*SEARCH, "--out", str(out)], stdout=io.StringIO()) == 0
+    assert hashlib.sha256(out.read_bytes()).hexdigest().startswith(DEFAULT_SEARCH_SHA256)
+
+
+@pytest.mark.parametrize("blocked", ["x-2.course", "x.course"])
+def test_an_unwritable_target_refuses_the_run_before_any_write(
+    blocked: str, tmp_path: Path
+) -> None:
+    """A directory where a course would go: exit 2, no file written, no traceback."""
+    (tmp_path / blocked).mkdir()
+    stderr = io.StringIO()
+    count = "3" if blocked == "x-2.course" else "1"
+    argv = [*SEARCH, "--count", count, "--out", str(tmp_path / "x.course")]
+    assert main(argv, stdout=io.StringIO(), stderr=stderr) == 2
+    assert [p.name for p in tmp_path.iterdir()] == [blocked]
+    assert "is a directory" in stderr.getvalue()
+
+
+@pytest.mark.parametrize("count", ["1", "2"])
+def test_a_missing_parent_refuses_the_run(count: str, tmp_path: Path) -> None:
+    stderr = io.StringIO()
+    argv = [*SEARCH, "--count", count, "--out", str(tmp_path / "nope" / "x.course")]
+    assert main(argv, stdout=io.StringIO(), stderr=stderr) == 2
+    assert list(tmp_path.iterdir()) == []
+    assert "is not a directory" in stderr.getvalue()

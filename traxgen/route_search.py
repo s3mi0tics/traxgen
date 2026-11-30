@@ -186,8 +186,8 @@ def generate_routes(
 ) -> list[Course]:
     """The first `count` VALID routes by `order_key`, as courses; NoRouteError if fewer exist.
 
-    Candidates are cheap to list and dear to check, and almost all are VALID,
-    so they are sorted unchecked and checked in that order until `count` pass:
+    Almost every candidate is VALID, so they are sorted unchecked and checked
+    in that order until `count` pass -- listing and sorting is most of the cost:
     filtering a sorted list keeps its order. Each course is its own build, so
     each is held to the whole inventory.
     """

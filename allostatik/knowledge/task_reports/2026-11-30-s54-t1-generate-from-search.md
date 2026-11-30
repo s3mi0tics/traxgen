@@ -1,8 +1,8 @@
 # s54-t1 — `generate` hands out courses from the route search
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** _written at close_
+**In one paragraph:** `generate --set vertical-starter --board standard-square --search [--count N] [--max-pieces K]` now writes courses grown by the route search, which lives in the library as `traxgen/route_search.py`. Every course is VALID under `check_course` and passes `validate_strict` before anything is written, and the command prints `checker: VALID` beside the claim. Courses come out with the most pieces first, in the same order every run. The default command's bytes are unchanged, and `scripts/search_routes.py` is now a thin caller that finds the same 1,473 / 6,441 / 25,825 routes. Built as a pstack arena: three runners (Opus, Fable, Sonnet) built the same design in separate worktrees, a Fable judge scored them 29 / 28 / 25, and Opus's build became the base, with four grafts.
 
 ## Open (written before the work)
 
@@ -32,3 +32,39 @@
      - `scripts.search_routes`'s printed count at `0e92692` and at the close.
   5. *Check:* the suite passes. Every course `--search` writes reads VALID when rechecked. The default sha256 matches the one at `0e92692`. The grep is empty. The route count matches.
 - **Outcomes declared before any live run:** none, because there is no live run.
+
+## Close
+
+- **What happened:** ran pstack 0.9.160's *Feature* playbook as a workflow (`wf_239108bc-0c6`, 7 agents, ~1.7M subagent tokens, 32 min):
+  - Two Sonnet tracers mapped the search and the CLI.
+  - An Opus architect fixed the data shape and the public API.
+  - Three arena runners (Opus, Fable, Sonnet, effort high) each built it in its own worktree.
+  - A readonly Fable judge scored them against the architect's six-item rubric and proved its claims by running commands.
+
+  All three builds gave identical bytes, exit codes and route order. Their differences were structure and tests. I read the base end to end, cherry-picked it, and grafted by hand:
+  - Fable's one-argument `scripts.search_routes.course_of`. Opus and Sonnet had broken s53's documented rebuild recipe, and a new test now pins it.
+  - Fable's `SEARCH_BOARD` constant.
+  - Fable's assertion that every middle kind is in `MIDDLE_TRACKS`.
+  - Sonnet's `_single` wrapper.
+- **What changed:** `traxgen/route_search.py` (new), `traxgen/__main__.py`, `traxgen/layout.py` (`WorldTile` and `world_placements`, which moved from `scripts/probe_two_marbles.placements`, now deleted), `scripts/search_routes.py`, `scripts/probe_two_marbles.py`, `scripts/probe_goal_basin.py`, `tests/test_route_search.py` (new), `tests/test_search_routes.py`, `tests/test_main.py`, `tests/test_probe_two_marbles.py`, `tests/test_probe_goal_basin.py`.
+- **Evidence:**
+  - `s54-t1: in scope -- 11 files changed since open commit 3d071f2, all declared`.
+  - Suite: 1331 passed, 1 deselected, with 2 failures from my own graft typo, fixed. The affected files then passed 38/38. Ruff is clean on every changed file.
+  - Default generate: sha256 `1ede9be9e5a843b1...`, unchanged.
+  - `--search --count 3`: `s-1..s-3.course`, 355 B each, `48d867ff4505` / `3a41de9d47a3` / `cd61bdf3aac0`. Each reads VALID and passes `validate_strict` when re-parsed in a fresh process.
+  - `grep -rnE "^\s*(from|import) scripts" traxgen/` is empty.
+  - `scripts.search_routes` finds 1473 / 6441 / 25825 routes at `--max-middle` 1 / 2 / 3, matching `0e92692`.
+  - Every runner reports the route order is unchanged: the pre-move digest matches at depths 0 to 5.
+- **Decisions made inside the task:**
+  - The API in *Open* above (mine, reversible).
+  - The architect's `order_key` sorts by pad, then tiles. So the first few courses share a pad and a first curve, and N courses are a deterministic neighbourhood, not a varied spread.
+  - Candidates are sorted unchecked and checked lazily. That's legal because filtering a sorted list keeps its order. It takes about 2 s for depth 3.
+  - The inventory cap is enforced during the walk, and it removes no route for vertical-starter up to depth 5.
+  - The Opus base's `test_layout.py` cases and its new `tests/test_package_boundary.py` (a regex guard that `traxgen/` never imports `scripts`) were outside this task's declared scope. They go to s54-t2, not into a widened t1.
+- **For the record:**
+  - `plan.md`: order step (1) is done for the command. *What is true now*: `generate --search` hands out checker-VALID courses.
+  - `environment.md` *s54 tools*: the command line, and that `scripts.search_routes.course_of(route)` still works.
+  - `decisions.md`: the `--search` API (the flag needs the standard square; count and max-pieces; most pieces first; nothing is written unless every course passes).
+  - `observations.md` candidate: three builds run from one fixed spec came out identical in behaviour and differed only in structure. The arena's value here was the judge running the s53 recipe, which caught a regression two of the three builds shared. No test held that recipe.
+- **Friction:** the workflow's `isolation: "worktree"` put the worktrees inside the repo (`.claude/worktrees/`), where `task_check` counts them as changed files. I removed them once their branches were committed.
+- **Next:** s54-t2 adds the two out-of-scope test files. s54-t3 runs interrogate on this diff. Then the live render.

@@ -32,8 +32,8 @@ Path: traxgen/traxgen/layout.py
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 from traxgen.domain import (
     CellConstructionData,
@@ -44,6 +44,7 @@ from traxgen.domain import (
     TileTowerConstructionData,
     TileTowerTreeNodeData,
 )
+from traxgen.hex import HexVector
 from traxgen.plates import is_on_plate
 from traxgen.types import (
     CourseElementGeneration,
@@ -53,11 +54,6 @@ from traxgen.types import (
     ObjectiveKind,
     TileKind,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from traxgen.hex import HexVector
 
 # The first plate's retainer id, matching `generator._LAYER_ID` so a
 # single-plate layout serializes byte-identically to `generate_minimal()`.
@@ -72,6 +68,12 @@ FIRST_LAYER_ID = 100
 # carries 0.0. Kept as the default so a layout differs from the certified
 # course in plate count alone -- one variable, not two. See `plan.md`.
 CERTIFIED_LAYER_HEIGHT = 0.0
+
+
+# One tile addressed in the world frame: (kind, world cell, rotation). The
+# route search and the probes think in world cells; `world_placements` turns
+# them into the plate-local `TilePlacement`s `build_course` takes.
+WorldTile = tuple[TileKind, HexVector, int]
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,6 +228,23 @@ def owning_plate(
             "overlaps, so which plate owns it is not a question with an answer"
         )
     return owners[0] if owners else None
+
+
+def world_placements(
+    plates: Sequence[HexVector], tiles: Iterable[WorldTile]
+) -> list[TilePlacement]:
+    """World tiles to plate-local placements, each on the plate that owns its cell.
+
+    Raises `ValueError` when no plate owns a cell (and, through `owning_plate`,
+    when two do): a tile with no owner has no address to write.
+    """
+    out = []
+    for kind, cell, rotation in tiles:
+        owner = owning_plate(plates, cell)
+        if owner is None:
+            raise ValueError(f"no plate owns world cell ({cell.y}, {cell.x})")
+        out.append(TilePlacement(kind, owner[0], owner[1], rotation))
+    return out
 
 
 def world_position(

@@ -15,9 +15,14 @@ is `traxgen.generator`, validation is `traxgen.validator`, bytes are
 one that returns a known-bad course and exercise the failure path without touching the
 real generator -- the same seam `scripts/emulator.py` uses for ``adb``.
 
-Exit codes: 0 wrote a course; 1 the course failed strict validation (nothing written);
-2 usage; 3 the generator refused to propose a placement (nothing written) -- distinct
-from 1 because there is no course to have been invalid.
+``--search`` (standard square only) hands out courses grown by `traxgen.route_search`,
+each VALID by the graph checker, and prints the checker's verdict beside the claim.
+``--count N`` writes N of them, as ``<stem>-1.course`` .. ``<stem>-N.course`` when N > 1.
+
+Exit codes: 0 wrote the course(s); 1 a course failed strict validation (nothing
+written); 2 usage; 3 the generator refused to propose a placement, or found fewer
+routes than asked for (nothing written) -- distinct from 1 because there is no course
+to have been invalid.
 
 Path: traxgen/traxgen/__main__.py
 """
@@ -26,7 +31,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from typing import TextIO
@@ -41,10 +46,20 @@ from traxgen.generator import (
 from traxgen.graph import ConnectionStatus, start_goal_status
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 from traxgen.plates import STANDARD_SQUARE
+from traxgen.route_search import NoRouteError, generate_routes
 from traxgen.serializer import serialize_course
+from traxgen.track_graph import check_course
 from traxgen.validator import ValidationError, validate_strict
 
-Generator = Callable[[Inventory], Course]
+Generator = Callable[[Inventory], Sequence[Course]]
+
+# The one board the route search runs on: its screen map (D100) is the standard square's.
+SEARCH_BOARD = "standard-square"
+
+# The route search's defaults: one course, up to three pieces between launch pad
+# and goal (about 2 s; 25,825 VALID routes on the vertical starter set).
+DEFAULT_COUNT = 1
+DEFAULT_MAX_PIECES = 3
 
 # Only sets the generator has been certified against in the app appear here. Adding a
 # set is one entry -- after a render through the harness says the app accepts it.
@@ -110,6 +125,29 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     gen.add_argument(
+        "--search",
+        action="store_true",
+        help=(
+            "grow courses outward from a launch pad, each VALID by the graph checker "
+            f"(needs --board {SEARCH_BOARD})"
+        ),
+    )
+    gen.add_argument(
+        "--count",
+        type=int,
+        default=None,
+        help=f"with --search: how many courses to write (default: {DEFAULT_COUNT})",
+    )
+    gen.add_argument(
+        "--max-pieces",
+        type=int,
+        default=None,
+        help=(
+            "with --search: most pieces between launch pad and goal "
+            f"(default: {DEFAULT_MAX_PIECES})"
+        ),
+    )
+    gen.add_argument(
         "--no-validate",
         action="store_true",
         help="skip strict validation before writing (for probing the validator itself)",
@@ -117,16 +155,50 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _board_generator(board: str, *, measured_only: bool) -> Generator:
+def _usage_problem(args: argparse.Namespace) -> str | None:
+    """Why this flag combination is not a command, or None if it is."""
+    if not args.search:
+        if args.count is not None or args.max_pieces is not None:
+            return "--count and --max-pieces need --search"
+        return None
+    if args.board != SEARCH_BOARD:
+        return f"--search needs --board {SEARCH_BOARD}"
+    if args.measured_only:
+        return "--search and --measured-only cannot be combined"
+    if args.count is not None and args.count < 1:
+        return "--count must be at least 1"
+    if args.max_pieces is not None and args.max_pieces < 0:
+        return "--max-pieces must be at least 0"
+    return None
+
+
+def _single(make: Callable[[Inventory], Course]) -> Generator:
+    """A one-course strategy, as a `Generator` that hands back a list."""
+    return lambda inventory: [make(inventory)]
+
+
+def _board_generator(
+    board: str, *, measured_only: bool, search: bool, max_pieces: int, count: int
+) -> Generator:
     """The generator for `board`, with the run's flags already bound."""
     plate_offsets = BOARDS[board]
+    if search:
+        assert plate_offsets is not None  # _usage_problem refuses search off the square
+        return partial(
+            generate_routes, plate_offsets=plate_offsets, max_middle=max_pieces, count=count
+        )
     if plate_offsets is None:
-        return generate_minimal
-    return partial(
-        generate_multi_plate,
-        plate_offsets=plate_offsets,
-        measured_only=measured_only,
+        return _single(generate_minimal)
+    return _single(
+        partial(generate_multi_plate, plate_offsets=plate_offsets, measured_only=measured_only)
     )
+
+
+def _paths(out: Path, n: int) -> list[Path]:
+    """`out` itself for one course; `<stem>-1<suffix>` .. `<stem>-n<suffix>` for more."""
+    if n == 1:
+        return [out]
+    return [out.with_name(f"{out.stem}-{i}{out.suffix}") for i in range(1, n + 1)]
 
 
 def main(
@@ -136,7 +208,11 @@ def main(
     stdout: TextIO = sys.stdout,
     stderr: TextIO = sys.stderr,
 ) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    problem = _usage_problem(args)
+    if problem is not None:
+        parser.error(problem)
 
     inventory = SETS[args.set]
     out: Path = args.out if args.out is not None else Path(f"{args.set}.course")
@@ -144,31 +220,40 @@ def main(
     # An injected generator wins over `--board`, which is what lets a test hand
     # in a known-bad course without also having to name a board.
     chosen = generate or _board_generator(
-        args.board, measured_only=args.measured_only
+        args.board,
+        measured_only=args.measured_only,
+        search=args.search,
+        max_pieces=DEFAULT_MAX_PIECES if args.max_pieces is None else args.max_pieces,
+        count=DEFAULT_COUNT if args.count is None else args.count,
     )
     try:
-        course = chosen(inventory)
-    except (NoBuildablePlacementError, UnmodelledGoalKindError) as exc:
+        courses = chosen(inventory)
+    except (NoBuildablePlacementError, UnmodelledGoalKindError, NoRouteError) as exc:
         print(f"refusing to write {out}: {exc}", file=stderr)
         return 3
+    # Every course is validated before any is written: a run writes all or nothing.
     if not args.no_validate:
-        try:
-            validate_strict(course, inventory)
-        except ValidationError as exc:
-            print(f"refusing to write {out}: {len(exc.violations)} validation error(s)",
-                  file=stderr)
-            for v in exc.violations:
-                print(f"  {v.rule.name}: {v.message}", file=stderr)
-            return 1
+        for course in courses:
+            try:
+                validate_strict(course, inventory)
+            except ValidationError as exc:
+                print(f"refusing to write {out}: {len(exc.violations)} validation error(s)",
+                      file=stderr)
+                for v in exc.violations:
+                    print(f"  {v.rule.name}: {v.message}", file=stderr)
+                return 1
 
-    payload = serialize_course(course)
-    out.write_bytes(payload)
-    print(f"wrote {len(payload)} bytes to {out}", file=stdout)
-    status = start_goal_status(course)
-    claim = "none (no starter/goal pair)" if status is None else (
-        f"{status.name} ({CLAIM_NOTES[status]})"
-    )
-    print(f"claim: {claim}", file=stdout)
+    for path, course in zip(_paths(out, len(courses)), courses, strict=True):
+        payload = serialize_course(course)
+        path.write_bytes(payload)
+        print(f"wrote {len(payload)} bytes to {path}", file=stdout)
+        status = start_goal_status(course)
+        claim = "none (no starter/goal pair)" if status is None else (
+            f"{status.name} ({CLAIM_NOTES[status]})"
+        )
+        print(f"claim: {claim}", file=stdout)
+        if args.search:
+            print(f"checker: {check_course(course).status.name}", file=stdout)
     return 0
 
 

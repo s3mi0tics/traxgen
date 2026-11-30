@@ -240,3 +240,4 @@ TASK-OPEN s54-t1 base=0e92692 scope=traxgen/route_search.py,traxgen/__main__.py,
 TASK-CLOSED s54-t1 DONE
 TASK-OPEN s54-t2 base=2b81a1e scope=tests/test_layout.py,tests/test_package_boundary.py
 TASK-CLOSED s54-t2 DONE
+TASK-OPEN s54-t3 base=473d5fd scope=

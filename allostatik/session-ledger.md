@@ -228,3 +228,4 @@ TASK-CLOSED s53-t4 DONE
 TASK-OPEN s53-t5 base=9d98264 scope=traxgen/android.py,tests/test_finish_burst.py
 TASK-CLOSED s53-t5 DONE
 TASK-OPEN s53-t6 base=d6eee59 scope=
+TASK-CLOSED s53-t6 DONE

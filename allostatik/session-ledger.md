@@ -230,3 +230,4 @@ TASK-CLOSED s53-t5 DONE
 TASK-OPEN s53-t6 base=d6eee59 scope=
 TASK-CLOSED s53-t6 DONE
 TASK-OPEN s53-t7 base=853c515 scope=traxgen/trail.py,tests/test_trail.py,scripts/read_trail_ends.py,tests/test_read_trail_ends.py,traxgen/android.py,scripts/render_course.py,tests/test_render_finish.py,tests/test_render_course_script.py
+TASK-CLOSED s53-t7 STOPPED

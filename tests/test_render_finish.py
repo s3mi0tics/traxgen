@@ -24,6 +24,7 @@ from tests.test_android_foreground import (
     ctx_with,
 )
 from tests.test_refused_screens import DEAD_FRAME
+from tests.test_trail import ROUTE, course
 from traxgen.android import (
     COORDS,
     FINISH_BURST_MIN_PIXELS,
@@ -252,6 +253,29 @@ def test_the_still_screen_alone_does_not_end_a_running_marble() -> None:
     assert len(frames) == 8  # ran through the five stop frames, then three idle
 
 
+# --- the trail (s53-t7) --------------------------------------------------------
+
+
+def test_given_the_course_the_run_is_read_by_trail_too(tmp_path: Path) -> None:
+    fake = FakeAdb(screencap_pngs=FINISHING_RUN)
+    result = render_course(
+        CODE, ctx=ctx_with(fake), screenshot_dir=tmp_path, detect_finish=True,
+        course=course(ROUTE),
+    )
+    # The drawn frames carry no trail, so the trail has no verdict, but it was read.
+    assert result.trail is not None and result.trail.reason == "no trail beside any launch pad"
+
+
+def test_no_trail_is_read_from_a_run_that_had_not_ended(tmp_path: Path) -> None:
+    fake = FakeAdb(screencap_pngs=[IDLE, IDLE, frame(stop=True)])
+    result = render_course(
+        CODE, ctx=ctx_with(fake), screenshot_dir=tmp_path, detect_finish=True,
+        course=course(ROUTE),
+    )
+    assert result.finish is not None and result.finish.status is FinishStatus.UNJUDGED
+    assert result.trail is None
+
+
 # --- the CLI ------------------------------------------------------------------
 
 
@@ -273,10 +297,50 @@ def test_the_cli_passes_both_flags_and_prints_the_finish(
     assert seen["detect_finish"] is True and seen["by_link"] is True
     err = capsys.readouterr().err
     assert "play button: active" in err
-    assert "finish: finished (33 sparkles, 1115 new white px, 11 frames, sparkle burst)" in err
+    assert "finish: finished (by burst, a guess (no course file given))" in err
+    assert "  burst: finished (33 sparkles, 0 glow px, 1115 new white px," in err
 
     script.main(["ABC1234567", "--typed"], chime_fn=lambda ok, **_: "")
     assert seen["by_link"] is False and seen["detect_finish"] is False
+
+
+def test_the_cli_prints_the_trails_verdict_over_a_disagreeing_burst(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """X6XXWZV7FS in s53-t6: the burst said not finished, the trail ended in the goal."""
+    from traxgen.serializer import serialize_course
+    from traxgen.trail import TrailEnd, TrailReading
+
+    seen: dict[str, object] = {}
+    end = TrailEnd("pad -6,4", (1623, 573), (-4, 2), 26.5, 2719)
+
+    def render(code: str, **kwargs: object) -> RenderResult:
+        seen.update(kwargs)
+        burst = FinishReading(FinishStatus.NOT_FINISHED, 67, 10, "no burst", 5, 4765)
+        trail = TrailReading(True, "1 of 1 trails end in a goal", (end,))
+        return RenderResult(Path("s.png"), "active", burst, trail)
+
+    path = tmp_path / "route.course"
+    path.write_bytes(serialize_course(course(ROUTE)))
+    monkeypatch.setattr(script, "resolve_context", lambda: object())
+    monkeypatch.setattr(script, "render_course", render)
+    argv = ["X6XXWZV7FS", "--detect-finish", "--course", str(path)]
+    assert script.main(argv, chime_fn=lambda ok, **_: "") == 0
+    assert seen["course"] is not None
+    err = capsys.readouterr().err
+    assert "finish: finished (by trail: 1 of 1 trails end in a goal)" in err
+    assert "  trail, pad -6,4: ends 26.5 px from goal (-4, 2), in goal" in err
+    assert "  burst (disagrees): not_finished (5 sparkles, 4765 glow px," in err
+
+
+def test_the_cli_stops_before_boot_on_a_course_file_it_cannot_read(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    bad = tmp_path / "bad.course"
+    bad.write_bytes(b"not a course")
+    argv = ["X6XXWZV7FS", "--detect-finish", "--course", str(bad)]
+    assert script.main(argv, chime_fn=lambda ok, **_: "") == 1
+    assert "cannot read --course" in capsys.readouterr().err
 
 
 # --- pins the mutation lens asked for ------------------------------------------

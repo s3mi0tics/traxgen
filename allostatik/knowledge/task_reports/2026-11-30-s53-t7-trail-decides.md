@@ -1,8 +1,8 @@
 # s53-t7 — the trail decides whether a marble finished
 
-**Status:** OPEN
+**Status:** STOPPED — needs Colby: the live render failed both attempts because the phone ran out of memory (GraviTrax died in front, then the phone's low-memory killer fired). Rerun now, or after quitting the Docker VM and some Chrome tabs?
 
-**In one paragraph:** _written at close_
+**In one paragraph:** The trail now decides the finish. The trail reader moved from `scripts/read_trail_ends.py` into `traxgen/trail.py`; given the course file (`render_course --course FILE`), it finds the launch pads and goals, refuses any board but the standard square and any start or goal piece whose trail has not been seen in a run, and says finished when every trail ends in a goal, not finished when any ends elsewhere, and nothing when there is no trail. `decide_finish` takes the trail's verdict when it has one and otherwise the burst's, labelled a guess; the command prints which, every trail end, and the burst with `(disagrees)` when it does. Offline it reads `X6XXWZV7FS/run_2` -- burst not finished -- as finished by trail. The live proof did not run: both attempts in one boot lost GraviTrax to the phone running out of memory before the course loaded.
 
 ## Open (written before the work)
 
@@ -16,3 +16,13 @@
   4. *Reads:* the tests under `uv run pytest`; the saved frames of `X6XXWZV7FS/run_2` (burst said not finished, trail in goal) through the new code; one live `render_course X6XXWZV7FS --fresh --detect-finish --course <file>`, the file rebuilt from `routes.json` and checked against its recorded sha256.
   5. *Check:* the suite passes; on `X6XXWZV7FS/run_2`'s saved frames the new code says finished by trail where the burst says not finished; the live run prints a trail finish line; each miss case has a test that fails if it happens.
 - **Outcomes declared before any live run:** `X6XXWZV7FS` live: placement active, trail finished (end within ~30 px of goal (-4, 2)); the burst's reading either way.
+
+## Close
+
+- **What happened:** built `traxgen/trail.py` (reader moved, plus `trail_layout`, `judge_trail`, `decide_finish`); `render_course(course=...)` reads the trail after a judged run (never after an UNJUDGED one, which is a run that did not play or end); `scripts/render_course.py --course FILE` parses the file before boot and prints the new finish lines. The live check: `X6XXWZV7FS.course` rebuilt from `routes.json` through `search_routes.course_of`, 355 bytes, sha256 `482439a88070...` matching the record; `render_course X6XXWZV7FS --fresh --detect-validity --detect-finish --course ...` booted in 63.1 s (20.4-22.5 s earlier today), then both attempts found the launcher in front after a 90 s main-menu wait. The evidence file shows `Process com.ravensburger.gravitrax (pid 2449) has died: fg TOP` at 10:26:03.491 and `lowmemorykiller: Kill ...` from 10:26:03.767. Mac: swap 5.16 of 6.14 GB (5.12 GB total at 08:36), load 6.25; largest users the Virtualization VM 1.6 GB, Chrome ~4.6 GB, Claude 1.5 GB.
+- **What changed:** `traxgen/trail.py` (new), `tests/test_trail.py` (new), `scripts/read_trail_ends.py`, `tests/test_read_trail_ends.py`, `traxgen/android.py`, `scripts/render_course.py`, `tests/test_render_finish.py`.
+- **Evidence:** `s53-t7: in scope -- 7 files changed since open commit e2870fc, all declared`. Full suite 1314 passed, 1 deselected. Mutation: `decide_finish` made to ignore the trail fails 3 tests (both-ways decision, the saved `X6XXWZV7FS/run_2`, the CLI's disagreement line). Ruff clean on the changed files but `android.py`'s old N818; mypy's 3 errors on `android.py` predate the task. Live: exit 3, `render failed: 'com.google.android.apps.nexuslauncher' is in the foreground`; evidence `screenshots/device_evidence/20261130-102732.txt`, `-102905.txt`.
+- **Decisions made inside the task:** goal squares come from the course file, not a download by share code (no third-party service at render time); only GOAL_RAIL and GOAL_BASIN count as goals and only STARTER as a pad, and anything else is refused rather than guessed; a pad with no trail beside pads that have one is a pad that loaded no marble, not a miss; no trail at all is no verdict (#24).
+- **For the record:** `decisions.md`: the trail decides the finish on the standard square (`trail.decide_finish`), the burst is a labelled guess elsewhere (Colby, s53). `plan.md` item 24: (b) is the deciding check; item 19's last open point (other goal pieces) is partly met by GOAL_BASIN in `trail.GOALS`. `observations.md` / #21: a new failure shape this session -- the phone's low-memory killer took GraviTrax in front on a slow boot (63 s) with the Mac at 6 GB swap, after two clean boots earlier the same morning.
+- **Friction:** none in the routine.
+- **Next:** the live proof, at Colby's word; then the s53 close.

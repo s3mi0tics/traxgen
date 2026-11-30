@@ -1,0 +1,183 @@
+"""The trail decides the finish: layout from the course file, verdict, burst as backup (s53-t7).
+
+Path: traxgen/tests/test_trail.py
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import math
+from pathlib import Path
+
+import pytest
+from PIL import Image, ImageDraw
+
+from traxgen.android import DEFAULT_SCREENSHOT_DIR, FinishReading, FinishStatus, judge_finish
+from traxgen.domain import Course
+from traxgen.hex import HexVector
+from traxgen.layout import TilePlacement, build_course, owning_plate
+from traxgen.plates import STANDARD_SQUARE
+from traxgen.ring_board import screen_position
+from traxgen.trail import (
+    NEAR_PX,
+    TrailLayout,
+    TrailReading,
+    TrailUnreadableError,
+    decide_finish,
+    judge_trail,
+    trail_layout,
+)
+from traxgen.types import TileKind
+
+# X6XXWZV7FS, the generated curve-cross-curve route (s52-t20).
+ROUTE = [
+    (TileKind.STARTER, (-6, 4), 0),
+    (TileKind.CURVE, (-6, 5), 0),
+    (TileKind.CROSS, (-5, 4), 0),
+    (TileKind.CURVE, (-4, 3), 1),
+    (TileKind.GOAL_RAIL, (-4, 2), 4),
+]
+FRAME = (2400, 1080)
+
+
+def course(
+    tiles: list[tuple[TileKind, tuple[int, int], int]],
+    plates: tuple[tuple[int, int], ...] = STANDARD_SQUARE,
+) -> Course:
+    """A course with each tile on whichever plate covers its world cell."""
+    world = [HexVector(y=y, x=x) for y, x in plates]
+    placed = []
+    for kind, (y, x), rotation in tiles:
+        found = owning_plate(world, HexVector(y=y, x=x))
+        assert found is not None, (y, x)
+        placed.append(TilePlacement(kind, found[0], found[1], rotation))
+    return build_course(plate_world_positions=world, tiles=placed)
+
+
+# --- where the trails are read ------------------------------------------------
+
+
+def test_the_layout_is_the_course_files_pads_and_goals() -> None:
+    assert trail_layout(course(ROUTE)) == TrailLayout((("pad -6,4", (-6, 4)),), ((-4, 2),))
+
+
+def test_another_board_is_refused_not_read_through_the_wrong_map() -> None:
+    lone = [(TileKind.STARTER, (-1, 1), 0), (TileKind.GOAL_RAIL, (-2, 1), 0)]
+    with pytest.raises(TrailUnreadableError, match="standard square"):
+        trail_layout(course(lone, plates=((0, 0),)))
+
+
+def test_a_goal_piece_never_read_by_trail_is_refused() -> None:
+    with pytest.raises(TrailUnreadableError, match="FINISH_TRIGGER"):
+        trail_layout(course([*ROUTE, (TileKind.FINISH_TRIGGER, (-3, 0), 0)]))
+
+
+# --- the verdict --------------------------------------------------------------
+
+
+def png(img: Image.Image) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def frames(*trails: tuple[tuple[int, int], tuple[int, int], float]) -> tuple[bytes, bytes]:
+    """A blank board, and the same board with each trail drawn from beside its pad
+    toward its target, `fraction` of the way."""
+    before = Image.new("RGB", FRAME, (40, 140, 190))
+    last = before.copy()
+    draw = ImageDraw.Draw(last)
+    for pad, target, fraction in trails:
+        (sx, sy) = screen_position(HexVector(y=pad[0], x=pad[1]))
+        (gx, gy) = screen_position(HexVector(y=target[0], x=target[1]))
+        a = (sx + 0.4 * (gx - sx), sy + 0.4 * (gy - sy))
+        b = (sx + fraction * (gx - sx), sy + fraction * (gy - sy))
+        draw.line([a, b], fill=(230, 40, 140), width=5)
+    return png(before), png(last)
+
+
+# Pads more than two cells apart on screen, so neither claims the other's trail.
+LAYOUT = TrailLayout((("A", (-3, 2)), ("B", (2, -4))), ((-2, 3), (3, -5)))
+
+
+def test_every_trail_in_a_goal_is_a_finish() -> None:
+    reading = judge_trail(*frames(((-3, 2), (-2, 3), 1.0), ((2, -4), (3, -5), 1.0)), LAYOUT)
+    assert reading.finished is True
+    assert reading.reason == "2 of 2 trails end in a goal"
+
+
+def test_one_trail_short_of_its_goal_is_not_a_finish() -> None:
+    reading = judge_trail(*frames(((-3, 2), (-2, 3), 1.0), ((2, -4), (3, -5), 0.3)), LAYOUT)
+    assert reading.finished is False
+    assert reading.reason == "1 of 2 trails end outside a goal"
+
+
+def test_the_two_pads_are_far_enough_apart() -> None:
+    """Guards the fixture: each pad's trail passes nowhere near the other pad."""
+    a, b = (screen_position(HexVector(y=y, x=x)) for _, (y, x) in LAYOUT.pads)
+    ga, gb = (screen_position(HexVector(y=y, x=x)) for y, x in LAYOUT.goals)
+    assert min(math.dist(a, b), math.dist(a, gb), math.dist(b, ga)) > 2 * NEAR_PX
+
+
+def test_a_pad_with_no_trail_beside_one_that_finished_is_still_a_finish() -> None:
+    """A pad with no valid connection loads no marble (s52-t19)."""
+    assert judge_trail(*frames(((-3, 2), (-2, 3), 1.0)), LAYOUT).finished is True
+
+
+def test_no_trail_at_all_is_no_verdict_not_a_miss() -> None:
+    """#24: a run can leave no trail; that says nothing about where the marble went."""
+    reading = judge_trail(*frames(), LAYOUT)
+    assert reading.finished is None
+
+
+# --- which reading decides ----------------------------------------------------
+
+BURST_MISS = FinishReading(FinishStatus.NOT_FINISHED, 67, 10, "no burst", 1, 4765)
+BURST_HIT = FinishReading(FinishStatus.FINISHED, 900, 10, "sparkle burst", 30, 15000)
+
+
+def test_the_trail_decides_over_the_burst_both_ways() -> None:
+    assert decide_finish(TrailReading(True, "1 of 1"), BURST_MISS)[0] is FinishStatus.FINISHED
+    assert decide_finish(TrailReading(False, "1 of 1"), BURST_HIT)[0] is FinishStatus.NOT_FINISHED
+
+
+def test_without_a_trail_verdict_the_burst_decides_and_says_it_is_a_guess() -> None:
+    status, source = decide_finish(TrailReading(None, "trail not read: elsewhere"), BURST_HIT)
+    assert status is FinishStatus.FINISHED and source.startswith("by burst, a guess")
+    status, source = decide_finish(None, BURST_MISS)
+    assert status is FinishStatus.NOT_FINISHED and "no course file given" in source
+
+
+def test_a_run_that_did_not_play_or_end_stays_unjudged_whatever_the_trail() -> None:
+    unjudged = FinishReading(FinishStatus.UNJUDGED, 0, 3, "the run had not ended")
+    assert decide_finish(TrailReading(True, "1 of 1"), unjudged)[0] is FinishStatus.UNJUDGED
+
+
+# --- the run that showed why (s53-t6) ------------------------------------------
+
+RUN = DEFAULT_SCREENSHOT_DIR / "finish_frames" / "X6XXWZV7FS" / "run_2"
+
+
+def test_the_saved_run_the_burst_missed_reads_finished_by_trail() -> None:
+    """X6XXWZV7FS/run_2: the burst's frames fell between captures; the trail is in the goal."""
+    if not (RUN / "frames.json").exists():
+        pytest.skip("no saved frames for X6XXWZV7FS/run_2")
+    n = json.loads((RUN / "frames.json").read_text())["frames"]
+    shots = [(RUN / f"after_{i:02d}.png").read_bytes() for i in range(n)]
+    before = (RUN / "before.png").read_bytes()
+    burst = judge_finish(before, shots)
+    trail = judge_trail(before, shots[-1], trail_layout(course(ROUTE)))
+    assert burst.status is FinishStatus.NOT_FINISHED
+    assert decide_finish(trail, burst) == (
+        FinishStatus.FINISHED, "by trail: 1 of 1 trails end in a goal"
+    )
+
+
+def test_the_route_here_is_the_one_that_was_uploaded() -> None:
+    """Guards the fixture: ROUTE must be X6XXWZV7FS's tiles as the search recorded them."""
+    manifest = Path("screenshots/ring_board/routes.json")
+    if not manifest.exists():
+        pytest.skip("no routes manifest on this machine")
+    [entry] = [e for e in json.loads(manifest.read_text()) if e["code"] == "X6XXWZV7FS"]
+    assert entry["tiles"] == [[k.name, list(c), r] for k, c, r in ROUTE]

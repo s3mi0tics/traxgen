@@ -63,6 +63,8 @@ from traxgen.android import (
     render_course,
     resolve_context,
 )
+from traxgen.parser import parse_course
+from traxgen.trail import decide_finish
 
 # Tries per render when the app is reset first: one, plus a same-boot retry (#21).
 ATTEMPTS = 2
@@ -115,8 +117,18 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--detect-finish",
         action="store_true",
         help=(
-            "After capture, press play and judge whether the marble finished, from the "
-            "app's finish burst (finished / not_finished / unjudged)."
+            "After capture, press play and judge whether the marble finished "
+            "(finished / not_finished / unjudged): by where each trail ends when "
+            "--course is given and the course is on the standard square, else by the "
+            "app's finish burst, which is a guess."
+        ),
+    )
+    parser.add_argument(
+        "--course",
+        type=Path,
+        help=(
+            "The .course file the code was uploaded from. With --detect-finish, its "
+            "launch pads and goals are where the trails are read (s53-t7)."
         ),
     )
     parser.add_argument(
@@ -184,6 +196,14 @@ def _run(args: argparse.Namespace) -> int:
         )
         return 1
 
+    course = None
+    if args.course is not None:
+        try:
+            course = parse_course(args.course.read_bytes())
+        except Exception as exc:  # a file that does not parse must stop the run before boot
+            print(f"error: cannot read --course {args.course}: {exc}", file=sys.stderr)
+            return 1
+
     route = "typed into the share-code field" if args.typed else "opened by share link"
     print(f"rendering {code} via emulator, {route}...", file=sys.stderr)
 
@@ -197,6 +217,7 @@ def _run(args: argparse.Namespace) -> int:
             expect_disclaimer=not args.no_disclaimer,
             detect_validity=args.detect_validity,
             detect_finish=args.detect_finish,
+            course=course,
             by_link=not args.typed,
             reset_first=args.reset_first or args.fresh,
             # Printed as the menu arrives, not with the result: a render that
@@ -229,8 +250,19 @@ def _run(args: argparse.Namespace) -> int:
         print(f"play button: {result.validity}", file=sys.stderr)
     if result.finish is not None:
         f = result.finish
+        status, source = decide_finish(result.trail, f)
+        print(f"finish: {status.value} ({source})", file=sys.stderr)
+        for end in result.trail.ends if result.trail is not None else ():
+            where = (
+                "no trail" if end.end is None
+                else f"ends {end.distance_px} px from goal {end.goal}"
+                + (", in goal" if end.in_goal else ", not in goal")
+            )
+            print(f"  trail, {end.pad}: {where}", file=sys.stderr)
+        disagrees = status is not f.status
         print(
-            f"finish: {f.status.value} ({f.peak_sparkles} sparkles,"
+            f"  burst{' (disagrees)' if disagrees else ''}: {f.status.value}"
+            f" ({f.peak_sparkles} sparkles, {f.peak_glow} glow px,"
             f" {f.peak_new_white} new white px, {f.frames} frames, {f.reason})",
             file=sys.stderr,
         )

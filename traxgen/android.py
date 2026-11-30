@@ -21,7 +21,11 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
+
+if TYPE_CHECKING:  # trail.py imports this module, so only for the types
+    from traxgen.domain import Course
+    from traxgen.trail import TrailReading
 
 # --- Configuration ---------------------------------------------------------
 
@@ -1355,7 +1359,8 @@ class RenderResult(NamedTuple):
 
     screenshot: Path
     validity: str | None  # placement: 'active' | 'inactive' | None (when not detected)
-    finish: FinishReading | None = None  # None when not detected
+    finish: FinishReading | None = None  # the burst; None when not detected
+    trail: TrailReading | None = None  # None when not detected or no course given
 
 
 # Known control renders: share code -> md5 of the screenshot a good render
@@ -1475,6 +1480,7 @@ def render_course(
     refused_screen_distance: float = REFUSED_SCREEN_DISTANCE,
     by_link: bool = False,
     detect_finish: bool = False,
+    course: Course | None = None,
 ) -> RenderResult:
     """Drive the app: main menu -> render share code -> screenshot [-> play].
 
@@ -1497,7 +1503,9 @@ def render_course(
     marble. If the watch raises, cleanup still runs and the error is re-raised
     after it, as with a refused screen. Placement and finish are separate
     readings: a white triangle never implies a finish (#57), and play is pressed
-    whatever the placement reading says.
+    whatever the placement reading says. Given the parsed `course`, the trail is
+    read too (`trail.judge_trail`, s53-t7): it is the reading that decides, by
+    `trail.decide_finish`, and the burst is a second opinion.
 
     PRECONDITION, now enforced. This function's first action -- a blind
     coordinate tap on the typed route, `am start` on a share link with
@@ -1567,6 +1575,7 @@ def render_course(
     # Play only on a frame that passed both guards: on a refused screen there
     # is no course to run, and a reading from it would be about nothing.
     finish = None
+    trail_reading = None
     watch_error: AndroidAutomationError | None = None
     if detect_finish and not refusal:
         try:
@@ -1575,6 +1584,8 @@ def render_course(
             watch_error = exc
         else:
             finish = judge_finish(before, frames)
+            if course is not None and finish.status is not FinishStatus.UNJUDGED:
+                trail_reading = _read_trail(before, frames[-1], course)
             if frames and button_shows_stop(frames[-1]):
                 tap(ctx, PLAY_BUTTON_SAMPLE_CENTER)  # stop the marble before cleanup
         assert_app_in_foreground(ctx)
@@ -1601,7 +1612,20 @@ def render_course(
     if refusal is not None:
         raise refusal
 
-    return RenderResult(screenshot=out_path, validity=validity, finish=finish)
+    return RenderResult(
+        screenshot=out_path, validity=validity, finish=finish, trail=trail_reading
+    )
+
+
+def _read_trail(before: bytes, last: bytes, course: Course) -> TrailReading:
+    """The trail's reading of one run, or a reading that says why there is none."""
+    from traxgen.trail import TrailReading, TrailUnreadableError, judge_trail, trail_layout
+
+    try:
+        layout = trail_layout(course)
+    except TrailUnreadableError as exc:
+        return TrailReading(None, f"trail not read: {exc}")
+    return judge_trail(before, last, layout)
 
 
 SHARE_LINK = "https://gravitrax.link.ravensburger.com/code/{code}"

@@ -7,9 +7,9 @@ from __future__ import annotations
 
 from PIL import Image, ImageDraw
 
-from scripts.read_trail_ends import IN_GOAL_PX, NEAR_PX, read
 from traxgen.hex import HexVector
 from traxgen.ring_board import screen_position
+from traxgen.trail import IN_GOAL_PX, NEAR_PX, read
 
 PAD = (-3, 2)  # DLYQPCH46H's launch pad and goal, s49-t5
 GOAL = (-2, 3)

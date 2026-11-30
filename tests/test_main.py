@@ -21,6 +21,7 @@ the interpreter boundary, not because it is slow.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import io
 import subprocess
 import sys
@@ -34,10 +35,19 @@ from traxgen.__main__ import BOARDS, SETS, main
 from traxgen.domain import Course
 from traxgen.generator import generate_minimal, generate_multi_plate
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
+from traxgen.parser import parse_course
 from traxgen.serializer import serialize_course
+from traxgen.track_graph import TrackStatus, check_course
 from traxgen.types import TileKind
+from traxgen.validator import validate_strict
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+# Phase 1's own sha256, for `generate --set vertical-starter` with no new
+# flags -- pinned so `--search` and its siblings can be proven to change
+# nothing about the bytes or the two-line stdout this command has always
+# produced.
+DOD_SHA256 = "1ede9be9e5a843b1f09576837be8e80c4c2f579d5eb1a331aed99cc49ff7db1c"
 
 
 # The claim the command prints for the certified single-plate course. Spelled
@@ -48,7 +58,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 CERTIFIED_CLAIM_LINE = "claim: CONNECTED (this placement is in the rendered record)"
 
 
-def goalless(inventory: Inventory) -> Course:
+def goalless(inventory: Inventory) -> list[Course]:
     """A fake generator: the minimal course with its GOAL_RAIL cell dropped."""
     course = generate_minimal(inventory)
     layer = course.layer_construction_data[0]
@@ -58,7 +68,7 @@ def goalless(inventory: Inventory) -> Course:
     )
     assert len(keep) == 1
     bad_layer = dataclasses.replace(layer, cell_construction_datas=keep)
-    return dataclasses.replace(course, layer_construction_data=(bad_layer,))
+    return [dataclasses.replace(course, layer_construction_data=(bad_layer,))]
 
 
 def test_generate_writes_exactly_the_library_bytes(tmp_path: Path) -> None:
@@ -96,7 +106,7 @@ def test_no_validate_writes_the_course_anyway(tmp_path: Path) -> None:
     code = main(["generate", "--set", "vertical-starter", "--out", str(out), "--no-validate"],
                 generate=goalless, stdout=io.StringIO())
     assert code == 0
-    assert out.read_bytes() == serialize_course(goalless(PRO_VERTICAL_STARTER_SET))
+    assert out.read_bytes() == serialize_course(goalless(PRO_VERTICAL_STARTER_SET)[0])
 
 
 @pytest.mark.parametrize("argv", [[], ["generate"], ["generate", "--set", "core"]])
@@ -203,3 +213,132 @@ def test_python_dash_m_traxgen_runs_the_dod_command(tmp_path: Path) -> None:
         f"{CERTIFIED_CLAIM_LINE}\n"
     )
     assert out.read_bytes() == serialize_course(generate_minimal(PRO_VERTICAL_STARTER_SET))
+
+
+# --- s54: --search ----------------------------------------------------------
+
+
+def test_default_generate_emits_exactly_the_dod_bytes_and_two_lines(tmp_path: Path) -> None:
+    """Without --search nothing changes: same sha256, same two-line stdout, no checker: line."""
+    out = tmp_path / "vs.course"
+    stdout = io.StringIO()
+    assert main(["generate", "--set", "vertical-starter", "--out", str(out)], stdout=stdout) == 0
+    assert hashlib.sha256(out.read_bytes()).hexdigest() == DOD_SHA256
+    lines = stdout.getvalue().splitlines()
+    assert len(lines) == 2
+    assert not any(line.startswith("checker:") for line in lines)
+
+
+@pytest.mark.parametrize("board", ["single-plate"])
+def test_search_without_standard_square_board_exits_2_and_writes_nothing(
+    board: str, tmp_path: Path
+) -> None:
+    out = tmp_path / "s.course"
+    with pytest.raises(SystemExit) as exc:
+        main(["generate", "--set", "vertical-starter", "--board", board, "--search",
+              "--out", str(out)])
+    assert exc.value.code == 2
+    assert not out.exists()
+
+
+def test_search_combined_with_measured_only_exits_2_and_writes_nothing(tmp_path: Path) -> None:
+    out = tmp_path / "s.course"
+    with pytest.raises(SystemExit) as exc:
+        main(["generate", "--set", "vertical-starter", "--board", "standard-square",
+              "--search", "--measured-only", "--out", str(out)])
+    assert exc.value.code == 2
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("flag", [["--count", "2"], ["--max-pieces", "3"]])
+def test_count_or_max_pieces_without_search_exits_2(flag: list[str], tmp_path: Path) -> None:
+    out = tmp_path / "s.course"
+    with pytest.raises(SystemExit) as exc:
+        main(["generate", "--set", "vertical-starter", "--out", str(out), *flag])
+    assert exc.value.code == 2
+    assert not out.exists()
+
+
+def test_search_count_zero_exits_2(tmp_path: Path) -> None:
+    out = tmp_path / "s.course"
+    with pytest.raises(SystemExit) as exc:
+        main(["generate", "--set", "vertical-starter", "--board", "standard-square",
+              "--search", "--count", "0", "--out", str(out)])
+    assert exc.value.code == 2
+    assert not out.exists()
+
+
+def test_search_negative_max_pieces_exits_2(tmp_path: Path) -> None:
+    out = tmp_path / "s.course"
+    with pytest.raises(SystemExit) as exc:
+        main(["generate", "--set", "vertical-starter", "--board", "standard-square",
+              "--search", "--max-pieces", "-1", "--out", str(out)])
+    assert exc.value.code == 2
+    assert not out.exists()
+
+
+def test_search_writes_one_valid_course_with_checker_line(tmp_path: Path) -> None:
+    out = tmp_path / "s.course"
+    stdout = io.StringIO()
+    code = main(
+        ["generate", "--set", "vertical-starter", "--board", "standard-square",
+         "--search", "--max-pieces", "1", "--out", str(out)],
+        stdout=stdout,
+    )
+    assert code == 0
+    assert out.is_file()
+    reparsed = parse_course(out.read_bytes())
+    assert check_course(reparsed).status is TrackStatus.VALID
+    validate_strict(reparsed, PRO_VERTICAL_STARTER_SET)  # raises on failure
+    lines = stdout.getvalue().splitlines()
+    assert any(line.startswith("claim:") for line in lines)
+    assert "checker: VALID" in lines
+
+
+def test_search_count_three_writes_three_distinct_files_and_no_bare_out(
+    tmp_path: Path,
+) -> None:
+    out = tmp_path / "x.course"
+    stdout = io.StringIO()
+    code = main(
+        ["generate", "--set", "vertical-starter", "--board", "standard-square",
+         "--search", "--max-pieces", "1", "--count", "3", "--out", str(out)],
+        stdout=stdout,
+    )
+    assert code == 0
+    assert not out.exists()
+    written = [tmp_path / f"x-{i}.course" for i in (1, 2, 3)]
+    assert all(p.is_file() for p in written)
+    payloads = [p.read_bytes() for p in written]
+    assert len(set(payloads)) == 3
+    assert stdout.getvalue().count("checker: VALID") == 3
+
+
+def test_two_search_runs_are_byte_identical(tmp_path: Path) -> None:
+    out1 = tmp_path / "a.course"
+    out2 = tmp_path / "b.course"
+    for out in (out1, out2):
+        code = main(
+            ["generate", "--set", "vertical-starter", "--board", "standard-square",
+             "--search", "--max-pieces", "1", "--count", "3", "--out", str(out)],
+            stdout=io.StringIO(),
+        )
+        assert code == 0
+    for i in (1, 2, 3):
+        assert (tmp_path / f"a-{i}.course").read_bytes() == (
+            tmp_path / f"b-{i}.course"
+        ).read_bytes()
+
+
+def test_search_exhausted_exits_3_and_writes_nothing(tmp_path: Path) -> None:
+    """`--max-pieces 0` with an unreachable `--count` can't be met -- `NoRouteError` -> exit 3."""
+    out = tmp_path / "s.course"
+    stderr = io.StringIO()
+    code = main(
+        ["generate", "--set", "vertical-starter", "--board", "standard-square",
+         "--search", "--max-pieces", "0", "--count", "100000", "--out", str(out)],
+        stderr=stderr,
+    )
+    assert code == 3
+    assert not out.exists()
+    assert stderr.getvalue().startswith(f"refusing to write {out}")

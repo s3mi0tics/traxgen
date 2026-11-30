@@ -28,6 +28,7 @@ from traxgen.layout import (
     TilePlacement,
     build_course,
     owning_plate,
+    world_placements,
     world_position,
 )
 from traxgen.plates import MEASURED_FOOTPRINTS
@@ -373,6 +374,32 @@ def test_plates_differing_only_in_x_are_not_duplicates() -> None:
 def test_owning_plate_returns_none_for_a_cell_no_plate_covers() -> None:
     """The documented None branch, which no other test reaches."""
     assert owning_plate(STANDARD_SQUARE, HexVector(y=-99, x=-99)) is None
+
+
+# --- s54: world_placements ---------------------------------------------------
+
+
+def test_world_placements_addresses_each_tile_on_its_owning_plate() -> None:
+    world_tiles = (
+        (TileKind.STARTER, HexVector(y=0, x=0), 0),
+        (TileKind.GOAL_RAIL, HexVector(y=1, x=0), 4),  # SE, owned by a later plate
+    )
+    placements = world_placements(STANDARD_SQUARE, world_tiles)
+    assert len(placements) == 2
+    for (kind, cell, rotation), placement in zip(world_tiles, placements, strict=True):
+        owner = owning_plate(STANDARD_SQUARE, cell)
+        assert owner is not None
+        plate_index, local = owner
+        assert placement == TilePlacement(kind, plate_index, local, rotation)
+    # And the placements build into a course addressing the same world cells.
+    course = build_course(plate_world_positions=STANDARD_SQUARE, tiles=placements)
+    assert len(list(course.layer_construction_data)) == len(STANDARD_SQUARE)
+
+
+def test_world_placements_raises_value_error_for_a_cell_no_plate_owns() -> None:
+    world_tiles = ((TileKind.STARTER, HexVector(y=-99, x=-99), 0),)
+    with pytest.raises(ValueError, match="no plate owns world cell"):
+        world_placements(STANDARD_SQUARE, world_tiles)
 
 
 def test_owning_plate_refuses_an_ambiguous_overlapping_layout() -> None:

@@ -9,10 +9,10 @@ from itertools import combinations
 
 import pytest
 
-from scripts.probe_two_marbles import STARTER_PORTS, TESTS, PadTest, Placed, layout, placements
+from scripts.probe_two_marbles import STARTER_PORTS, TESTS, PadTest, Placed, layout
 from traxgen.graph import course_plate_positions, placed_tiles
 from traxgen.hex import HexVector
-from traxgen.layout import build_course
+from traxgen.layout import build_course, world_placements
 from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import hex_distance, is_buildable, under_toolbar
 from traxgen.track_graph import PIECE_RULES, Board, TrackStatus, check_course
@@ -28,7 +28,7 @@ def board() -> list[tuple[PadTest, Placed]]:
 
 def accepting_ports(placed: Placed) -> list[int]:
     """The pad's ports whose neighbour takes the marble in, read through the checker's own rules."""
-    course = build_course(plate_world_positions=PLATES, tiles=placements(PLATES, placed))
+    course = build_course(plate_world_positions=PLATES, tiles=world_placements(PLATES, placed))
     tiles = {(t.world_pos.y, t.world_pos.x): t for t in placed_tiles(course)}
     pad = next(t for t in tiles.values() if t.kind is TileKind.STARTER)
     board = Board(frozenset(course_plate_positions(course)))
@@ -75,7 +75,7 @@ def test_both_routes_have_the_same_length(board: list[tuple[PadTest, Placed]]) -
 def test_each_test_alone_checks_valid(board: list[tuple[PadTest, Placed]]) -> None:
     """VALID, not UNMEASURED: the marble guard only fires with a switch on the course."""
     for test, placed in board:
-        course = build_course(plate_world_positions=PLATES, tiles=placements(PLATES, placed))
+        course = build_course(plate_world_positions=PLATES, tiles=world_placements(PLATES, placed))
         verdict = check_course(course)
         assert verdict.status is TrackStatus.VALID, (test.name, verdict.reason)
 

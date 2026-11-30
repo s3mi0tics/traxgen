@@ -44,6 +44,7 @@ from traxgen.domain import (
     TileTowerConstructionData,
     TileTowerTreeNodeData,
 )
+from traxgen.hex import HexVector
 from traxgen.plates import is_on_plate
 from traxgen.types import (
     CourseElementGeneration,
@@ -55,9 +56,7 @@ from traxgen.types import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from traxgen.hex import HexVector
+    from collections.abc import Iterable, Sequence
 
 # The first plate's retainer id, matching `generator._LAYER_ID` so a
 # single-plate layout serializes byte-identically to `generate_minimal()`.
@@ -82,6 +81,33 @@ class TilePlacement:
     plate_index: int
     local_pos: HexVector
     hex_rotation: int = 0
+
+
+# One tile addressed by world cell rather than plate-local cell: (kind, world
+# cell, rotation). This is the shape every caller building on `STANDARD_SQUARE`
+# actually has in hand -- a route grown outward in world coordinates -- so
+# `world_placements` below is the one translation layer from that shape to
+# `TilePlacement` (vision.md: "the board").
+WorldTile = tuple[TileKind, HexVector, int]
+
+
+def world_placements(
+    plate_world_positions: Sequence[HexVector], tiles: Iterable[WorldTile]
+) -> list[TilePlacement]:
+    """World tiles to plate-local placements, each on the plate that owns it.
+
+    Raises `ValueError` -- not an `assert` -- for a world cell no plate owns,
+    so a caller sees why rather than an `AssertionError` with no message (the
+    shape every per-script copy of this had before it moved here).
+    """
+    out: list[TilePlacement] = []
+    for kind, cell, rotation in tiles:
+        owner = owning_plate(plate_world_positions, cell)
+        if owner is None:
+            raise ValueError(f"no plate owns world cell ({cell.y}, {cell.x})")
+        plate_index, local = owner
+        out.append(TilePlacement(kind, plate_index, local, rotation))
+    return out
 
 
 def build_course(

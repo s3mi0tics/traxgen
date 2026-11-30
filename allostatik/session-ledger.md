@@ -248,3 +248,4 @@ TASK-OPEN s54-t5 base=4c92d55 scope=
 TASK-CLOSED s54-t5 DONE
 TASK-OPEN s54-t6 base=2427006 scope=scripts/probe_trail_cases.py,tests/test_probe_trail_cases.py
 TASK-CLOSED s54-t6 STOPPED
+TASK-OPEN s54-t7 base=d68e978 scope=

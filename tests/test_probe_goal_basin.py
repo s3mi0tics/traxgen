@@ -8,7 +8,7 @@ from __future__ import annotations
 from scripts.probe_goal_basin import entered_side, layout, predicted_catch
 from traxgen.graph import placed_tiles
 from traxgen.hex import HexVector
-from traxgen.layout import build_course
+from traxgen.layout import build_course, world_placements
 from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import hex_distance, under_toolbar
 from traxgen.types import TileKind
@@ -39,8 +39,6 @@ def test_prediction_splits_three_and_three() -> None:
 
 
 def test_the_board_builds_with_every_tile_on_it() -> None:
-    from scripts.probe_two_marbles import placements
-
-    tiles = [t for _, placed in layout(PLATES) for t in placements(PLATES, placed)]
+    tiles = [t for _, placed in layout(PLATES) for t in world_placements(PLATES, placed)]
     course = build_course(plate_world_positions=PLATES, tiles=tiles, title="t")
     assert len(list(placed_tiles(course))) == 12

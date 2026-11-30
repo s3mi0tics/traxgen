@@ -20,10 +20,9 @@ import argparse
 import hashlib
 import json
 
-from scripts.probe_two_marbles import placements
 from scripts.ring_board import OUT_DIR
 from traxgen.hex import HexVector
-from traxgen.layout import build_course
+from traxgen.layout import WorldTile, build_course, world_placements
 from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import hex_distance, is_buildable, under_toolbar
 from traxgen.serializer import serialize_course
@@ -33,7 +32,7 @@ EAST = 0
 SPACING = 3  # between tiles of different tests: two empty cells
 CORPUS_ENTRANCES = frozenset({0, 2, 4})  # GOAL_BASIN piece sides, s52-t13
 
-Placed = list[tuple[TileKind, HexVector, int]]
+Placed = list[WorldTile]
 
 
 def entered_side(rotation: int) -> int:
@@ -79,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
 
     plates = tuple(HexVector(y=y, x=x) for y, x in STANDARD_SQUARE)
     tests = layout(plates)
-    tiles = [t for _, placed in tests for t in placements(plates, placed)]
+    tiles = [t for _, placed in tests for t in world_placements(plates, placed)]
     data = serialize_course(
         build_course(plate_world_positions=plates, tiles=tiles, title="traxgen-goal-basin")
     )

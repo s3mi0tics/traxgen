@@ -15,9 +15,15 @@ is `traxgen.generator`, validation is `traxgen.validator`, bytes are
 one that returns a known-bad course and exercise the failure path without touching the
 real generator -- the same seam `scripts/emulator.py` uses for ``adb``.
 
-Exit codes: 0 wrote a course; 1 the course failed strict validation (nothing written);
-2 usage; 3 the generator refused to propose a placement (nothing written) -- distinct
-from 1 because there is no course to have been invalid.
+Exit codes: 0 wrote every course; 1 a course failed strict validation (nothing
+written); 2 usage; 3 the generator refused to propose a placement, or the route search
+found fewer courses than asked (nothing written) -- distinct from 1 because there is
+no course to have been invalid.
+
+``--search`` (s54) hands out courses grown by `traxgen.route_search` on the standard
+square: each one VALID under `track_graph.check_course` and clean under
+`validate_strict` before anything is written, the most pieces first. ``--count N``
+writes N of them as ``<stem>-1.course`` .. ``<stem>-N.course``.
 
 Path: traxgen/traxgen/__main__.py
 """
@@ -26,7 +32,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from typing import TextIO
@@ -41,10 +47,16 @@ from traxgen.generator import (
 from traxgen.graph import ConnectionStatus, start_goal_status
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 from traxgen.plates import STANDARD_SQUARE
+from traxgen.route_search import NoRouteError, generate_routes
 from traxgen.serializer import serialize_course
+from traxgen.track_graph import check_course
 from traxgen.validator import ValidationError, validate_strict
 
-Generator = Callable[[Inventory], Course]
+Generator = Callable[[Inventory], Sequence[Course]]
+
+# The one board the route search runs on: its cell-to-screen map and toolbar
+# rule (`ring_board`) are measured there and nowhere else.
+SEARCH_BOARD = "standard-square"
 
 # Only sets the generator has been certified against in the app appear here. Adding a
 # set is one entry -- after a render through the harness says the app accepts it.
@@ -114,19 +126,64 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="skip strict validation before writing (for probing the validator itself)",
     )
+    gen.add_argument(
+        "--search",
+        action="store_true",
+        help=(
+            f"grow courses by the route search (requires --board {SEARCH_BOARD}); "
+            "each is VALID under the graph checker before it is written"
+        ),
+    )
+    gen.add_argument(
+        "--count",
+        type=int,
+        default=None,
+        help="with --search: how many courses to write (default 1)",
+    )
+    gen.add_argument(
+        "--max-pieces",
+        type=int,
+        default=None,
+        help="with --search: most pieces between launch pad and goal (default 3)",
+    )
     return parser
 
 
-def _board_generator(board: str, *, measured_only: bool) -> Generator:
-    """The generator for `board`, with the run's flags already bound."""
+def _search_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> tuple[int, int]:
+    """Resolve `--count` and `--max-pieces`, refusing every combination that means nothing."""
+    if args.search:
+        if args.board != SEARCH_BOARD:
+            parser.error(f"--search requires --board {SEARCH_BOARD}")
+        if args.measured_only:
+            parser.error("--search cannot be combined with --measured-only")
+    elif args.count is not None or args.max_pieces is not None:
+        parser.error("--count and --max-pieces require --search")
+    count = 1 if args.count is None else args.count
+    max_pieces = 3 if args.max_pieces is None else args.max_pieces
+    if count < 1:
+        parser.error("--count must be at least 1")
+    if max_pieces < 0:
+        parser.error("--max-pieces must be at least 0")
+    return count, max_pieces
+
+
+def _board_generator(
+    board: str, *, measured_only: bool, search: bool, max_pieces: int, count: int
+) -> Generator:
+    """The generator for `board` with the run's flags bound: the one place a strategy is picked."""
     plate_offsets = BOARDS[board]
+    if search:
+        assert plate_offsets is not None  # `_search_args` refused every other board
+        return partial(
+            generate_routes, plate_offsets=plate_offsets, max_middle=max_pieces, count=count
+        )
     if plate_offsets is None:
-        return generate_minimal
-    return partial(
-        generate_multi_plate,
-        plate_offsets=plate_offsets,
-        measured_only=measured_only,
-    )
+        return lambda inventory: [generate_minimal(inventory)]
+    return lambda inventory: [
+        generate_multi_plate(
+            inventory, plate_offsets=plate_offsets, measured_only=measured_only
+        )
+    ]
 
 
 def main(
@@ -136,7 +193,9 @@ def main(
     stdout: TextIO = sys.stdout,
     stderr: TextIO = sys.stderr,
 ) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    count, max_pieces = _search_args(parser, args)
 
     inventory = SETS[args.set]
     out: Path = args.out if args.out is not None else Path(f"{args.set}.course")
@@ -144,31 +203,46 @@ def main(
     # An injected generator wins over `--board`, which is what lets a test hand
     # in a known-bad course without also having to name a board.
     chosen = generate or _board_generator(
-        args.board, measured_only=args.measured_only
+        args.board,
+        measured_only=args.measured_only,
+        search=args.search,
+        max_pieces=max_pieces,
+        count=count,
     )
     try:
-        course = chosen(inventory)
-    except (NoBuildablePlacementError, UnmodelledGoalKindError) as exc:
+        courses = list(chosen(inventory))
+    except (NoBuildablePlacementError, UnmodelledGoalKindError, NoRouteError) as exc:
         print(f"refusing to write {out}: {exc}", file=stderr)
         return 3
-    if not args.no_validate:
-        try:
-            validate_strict(course, inventory)
-        except ValidationError as exc:
-            print(f"refusing to write {out}: {len(exc.violations)} validation error(s)",
-                  file=stderr)
-            for v in exc.violations:
-                print(f"  {v.rule.name}: {v.message}", file=stderr)
-            return 1
 
-    payload = serialize_course(course)
-    out.write_bytes(payload)
-    print(f"wrote {len(payload)} bytes to {out}", file=stdout)
-    status = start_goal_status(course)
-    claim = "none (no starter/goal pair)" if status is None else (
-        f"{status.name} ({CLAIM_NOTES[status]})"
-    )
-    print(f"claim: {claim}", file=stdout)
+    # One path per course: `out` itself for a single course, `<stem>-i` past that.
+    paths = [out] if len(courses) == 1 else [
+        out.with_name(f"{out.stem}-{i}{out.suffix}") for i in range(1, len(courses) + 1)
+    ]
+
+    # Every course is checked before any is written, so a failure writes nothing.
+    if not args.no_validate:
+        for course, path in zip(courses, paths, strict=True):
+            try:
+                validate_strict(course, inventory)
+            except ValidationError as exc:
+                print(f"refusing to write {path}: {len(exc.violations)} validation error(s)",
+                      file=stderr)
+                for v in exc.violations:
+                    print(f"  {v.rule.name}: {v.message}", file=stderr)
+                return 1
+
+    for course, path in zip(courses, paths, strict=True):
+        payload = serialize_course(course)
+        path.write_bytes(payload)
+        print(f"wrote {len(payload)} bytes to {path}", file=stdout)
+        status = start_goal_status(course)
+        claim = "none (no starter/goal pair)" if status is None else (
+            f"{status.name} ({CLAIM_NOTES[status]})"
+        )
+        print(f"claim: {claim}", file=stdout)
+        if args.search:
+            print(f"checker: {check_course(course).status.name}", file=stdout)
     return 0
 
 

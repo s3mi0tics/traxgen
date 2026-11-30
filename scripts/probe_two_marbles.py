@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from scripts.ring_board import OUT_DIR
 from traxgen.graph import goal_rotation_for
 from traxgen.hex import HexVector
-from traxgen.layout import TilePlacement, build_course, owning_plate
+from traxgen.layout import WorldTile, build_course, world_placements
 from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import hex_distance, is_buildable, under_toolbar
 from traxgen.serializer import serialize_course
@@ -39,7 +39,7 @@ from traxgen.types import TileKind
 STARTER_PORTS = (0, 2, 4)  # at rotation 0 (#15)
 SPACING = 3  # between any two tiles of different tests: two empty cells
 
-Placed = list[tuple[TileKind, HexVector, int]]
+Placed = list[WorldTile]
 
 
 @dataclass(frozen=True)
@@ -99,16 +99,6 @@ def layout(
     return sorted(out, key=lambda tp: wanted.index(tp[0]))
 
 
-def placements(plates: tuple[HexVector, ...], placed: Placed) -> list[TilePlacement]:
-    """World cells to plate-local placements, each on the plate that owns it."""
-    tiles = []
-    for kind, cell, rotation in placed:
-        owner = owning_plate(plates, cell)
-        assert owner is not None
-        tiles.append(TilePlacement(kind, owner[0], owner[1], rotation))
-    return tiles
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--build-only", action="store_true", help="no upload")
@@ -119,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
 
     plates = tuple(HexVector(y=y, x=x) for y, x in STANDARD_SQUARE)
     tests = layout(plates, args.run)
-    tiles = [t for _, placed in tests for t in placements(plates, placed)]
+    tiles = [t for _, placed in tests for t in world_placements(plates, placed)]
     data = serialize_course(
         build_course(plate_world_positions=plates, tiles=tiles, title="traxgen-two-marbles")
     )

@@ -225,3 +225,4 @@ TASK-OPEN s53-t3 base=48e6700 scope=traxgen/android.py,scripts/render_course.py,
 TASK-CLOSED s53-t3 DONE
 TASK-OPEN s53-t4 base=92b2683 scope=tests/test_render_finish.py
 TASK-CLOSED s53-t4 DONE
+TASK-OPEN s53-t5 base=9d98264 scope=traxgen/android.py,tests/test_finish_burst.py

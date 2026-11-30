@@ -15,6 +15,7 @@ from PIL import Image, ImageDraw
 from traxgen.android import (
     DEFAULT_SCREENSHOT_DIR,
     FINISH_BURST_MIN_PIXELS,
+    FINISH_GLOW_MIN_PIXELS,
     FINISH_SPARKLES_MIN,
     STOP_SQUARE_CORNER,
     FinishStatus,
@@ -30,6 +31,7 @@ IDLE_GREEN = (180, 204, 50)  # the same corner before and after a run
 
 
 WHITE = (250, 250, 250)
+PASTEL = (230, 190, 220)  # bright but not near-white: the s52-t20 fireworks' range
 
 
 def frame(
@@ -38,10 +40,12 @@ def frame(
     sparkles: int = 0,
     at: tuple[int, int] = (1400, 300),
     streaks: int = 0,
+    glow: int = 0,
 ) -> bytes:
     """A 2400x1080 screen: blue board, the play button's corner, `sparkles` separate
     5x5 white dots (25 px each, 10 px apart), and `streaks` thin 3x120 white lines,
-    the shape a switch's lever uncovers."""
+    the shape a switch's lever uncovers, and a `glow`-pixel block of pastel, 100 px
+    wide, the light the coloured celebration adds."""
     img = Image.new("RGB", (2400, 1080), BLUE)
     draw = ImageDraw.Draw(img)
     draw.rectangle(STOP_SQUARE_CORNER, fill=STOP_BLUE if stop else IDLE_GREEN)
@@ -51,6 +55,8 @@ def frame(
         draw.rectangle((dx, dy, dx + 4, dy + 4), fill=WHITE)
     for i in range(streaks):
         draw.rectangle((400, 500 + 10 * i, 519, 502 + 10 * i), fill=WHITE)
+    if glow:
+        draw.rectangle((600, 300, 699, 300 + glow // 100 - 1), fill=PASTEL)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
@@ -114,6 +120,7 @@ def test_a_lever_swing_is_not_a_finish_however_much_white_it_adds():
     frames = [frame(stop=True, streaks=4), frame(stop=True, streaks=4), frame()]
     reading = judge_finish(BEFORE, frames)
     assert reading.peak_new_white > 30
+    assert reading.peak_glow < FINISH_GLOW_MIN_PIXELS
     assert reading.status is FinishStatus.NOT_FINISHED
 
 
@@ -125,6 +132,31 @@ def test_a_burst_beside_a_swung_lever_is_a_finish():
 def test_the_threshold_is_inclusive():
     at = [frame(stop=True, sparkles=FINISH_SPARKLES_MIN), frame()]
     below = [frame(stop=True, sparkles=FINISH_SPARKLES_MIN - 1), frame()]
+    assert judge_finish(BEFORE, at).status is FinishStatus.FINISHED
+    assert judge_finish(BEFORE, below).status is FinishStatus.NOT_FINISHED
+
+
+def test_a_pastel_glow_that_comes_and_goes_is_a_finish():
+    """s52-t20: the coloured celebration tints the board, so it makes no sparkles."""
+    frames = [frame(stop=True), frame(stop=True, glow=6000), frame()]
+    assert new_sparkles(BEFORE, frames[1]) == 0
+    reading = judge_finish(BEFORE, frames)
+    assert reading.status is FinishStatus.FINISHED
+    assert reading.reason == "glow burst"
+    assert (reading.peak_sparkles, reading.peak_glow) == (0, 6000)
+
+
+def test_light_still_there_in_the_last_frame_is_not_a_burst():
+    """A trail stays to the end; only light that came and went counts."""
+    frames = [frame(stop=True, glow=6000), frame(stop=True, glow=6000), frame(glow=6000)]
+    reading = judge_finish(BEFORE, frames)
+    assert reading.peak_glow == 0
+    assert reading.status is FinishStatus.NOT_FINISHED
+
+
+def test_the_glow_threshold_is_inclusive():
+    at = [frame(stop=True, glow=FINISH_GLOW_MIN_PIXELS), frame()]
+    below = [frame(stop=True, glow=FINISH_GLOW_MIN_PIXELS - 100), frame()]
     assert judge_finish(BEFORE, at).status is FinishStatus.FINISHED
     assert judge_finish(BEFORE, below).status is FinishStatus.NOT_FINISHED
 
@@ -149,7 +181,8 @@ def test_no_frames_is_unjudged():
 #
 # Frames are gitignored (the probe regenerates them), so this skips where they
 # are absent. Labels: s41-t5, s42-t2, s42-t4; s46 and s47 (ring boards, by
-# their trails); s48 (switch boards, no goals). Only the frames `frames.json`
+# their trails); s48 (switch boards, no goals); s49-t2, s49-t5, s50-t2, s50-t3,
+# s52-t19, s52-t20, s52-t21 (added s53-t5, labels from those reports). Only the frames `frames.json`
 # counts are read -- a reused folder can hold a longer earlier run's extras.
 
 FRAMES = DEFAULT_SCREENSHOT_DIR / "finish_frames"
@@ -175,6 +208,26 @@ LABELLED = {
     "ZJR47DUFFX": FinishStatus.NOT_FINISHED,
     "8D9CU5AEY3": FinishStatus.NOT_FINISHED,
     "8WL7RXS9H4": FinishStatus.NOT_FINISHED,
+    # Added s53-t5. A switch course that finished, and its held twin (s49).
+    "DLYQPCH46H/run_4": FinishStatus.FINISHED,
+    "8B3RSYR8XW": FinishStatus.NOT_FINISHED,
+    # Three launch pads, six trails into goals (s50-t2). Its run_1 finished too but
+    # was captured 2 s apart and caught no burst: a disagreement for the trail
+    # reading to flag (item 24), not a case this check can get right, so not here.
+    "OGIVHBFRK7/run_2": FinishStatus.FINISHED,
+    # A goal on a half-hole misses from every side (s50-t3, D107).
+    **dict.fromkeys((
+        "GXR7RV5NA6", "APLTUT69RU", "FU7DXC9T56", "NWU82O8GRJ",
+        "SCP9H7XYEX", "VNK2IQ37MU", "VVM6SAOXDQ", "XX9AWVHQZO"), FinishStatus.NOT_FINISHED),
+    "8NN7VNHLIA": FinishStatus.UNJUDGED,  # loaded onto the build tutorial (s47-t4)
+    "6ZX7WEFRTJ": FinishStatus.FINISHED,  # GOAL_BASIN board (s52-t19)
+    "QE7CR5D8KH": FinishStatus.NOT_FINISHED,  # cannon ring board, no goals (s52-t21)
+    # The generated routes (s52-t20). X6XXWZV7FS threw the pastel celebration.
+    "5O3ZSS2LTE": FinishStatus.FINISHED,
+    "K755C9FBKM": FinishStatus.FINISHED,
+    "NXRDV4EKOK": FinishStatus.FINISHED,
+    "X6XXWZV7FS": FinishStatus.FINISHED,
+    "QO4BBHN94B": FinishStatus.FINISHED,
 }
 # The four whose saved frames show the lever's white; ZJR47DUFFX's saved run adds none.
 LEVER_WHITE = ("Q7AE2SM7MC", "54TI3KWGTH", "8D9CU5AEY3", "8WL7RXS9H4")

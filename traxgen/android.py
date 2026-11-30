@@ -1771,7 +1771,22 @@ def detect_play_button_state(screenshot_path: Path, *, guard_frame: bool = True)
 # 6 sits 3x above the highest non-finish and 3x below the lowest finish. Timing
 # does not separate them: with two marbles per switch the second swings the lever
 # back, so the lever's white can last one frame, as a burst does (8WL7RXS9H4).
+#
+# The app has a second celebration (s52-t20, X6XXWZV7FS): pastel fireworks,
+# see-through and haloed, which tint the board rather than whiten it, so they
+# make 1 sparkle. What both celebrations share is light that comes and goes:
+# board pixels brighter than before play by more than GLOW_MIN_RISE in some
+# frame, and not in the last one (the trail stays to the end and is not
+# counted). Most such pixels in any frame after play, on the runs on disk (s53-t5):
+#
+#   finish, white or pastel (14 runs)     8,950 to 60,677  (X6XXWZV7FS 15,690)
+#   misses and switch boards (25 runs)    92 to 2,564
+#
+# 5,000 sits ~2x above the highest non-finish and ~1.8x below the lowest finish.
+# It is a second way to read a finish, not a replacement: either one decides.
 FINISH_BURST_MIN_PIXELS = 30
+FINISH_GLOW_MIN_PIXELS = 5000
+GLOW_MIN_RISE = 30
 FINISH_SPARKLES_MIN = 6
 SPARKLE_AREA = range(15, 81)
 SPARKLE_MIN_FILL = 0.5
@@ -1849,6 +1864,33 @@ def new_sparkles(before_png: bytes, frame_png: bytes) -> int:
     return _count_sparkles(_added_white(before_png, frame_png))
 
 
+def _board_luminance(png_bytes: bytes) -> Any:
+    from PIL import Image
+
+    return Image.open(io.BytesIO(png_bytes)).convert("L").crop(FINISH_BURST_BOARD)
+
+
+def _brightened(before: Any, frame: Any) -> Any:
+    from PIL import ImageChops
+
+    return ImageChops.subtract(frame, before).point(lambda v: 255 if v > GLOW_MIN_RISE else 0)
+
+
+def peak_glow(before_png: bytes, frames: Sequence[bytes]) -> int:
+    """Most board pixels, in any frame but the last, brighter than before play and
+    not still brighter in the last frame: light that came and went."""
+    from PIL import ImageChops
+
+    if len(frames) < 2:
+        return 0
+    before = _board_luminance(before_png)
+    stays = _brightened(before, _board_luminance(frames[-1]))
+    return max(
+        ImageChops.subtract(_brightened(before, _board_luminance(f)), stays).histogram()[255]
+        for f in frames[:-1]
+    )
+
+
 class FinishStatus(StrEnum):
     FINISHED = "finished"
     NOT_FINISHED = "not_finished"
@@ -1862,6 +1904,7 @@ class FinishReading:
     frames: int
     reason: str
     peak_sparkles: int = 0
+    peak_glow: int = 0
 
 
 def judge_finish(before_png: bytes, frames: Sequence[bytes]) -> FinishReading:
@@ -1870,7 +1913,8 @@ def judge_finish(before_png: bytes, frames: Sequence[bytes]) -> FinishReading:
     UNJUDGED, never NOT_FINISHED, when the stop square never showed (play never
     ran) or still shows on the last frame (the run had not ended): a run that
     did not happen is not a miss. The burst is judged by its sparkle count, not
-    its white pixels, which a switch's lever also adds (s49-t1).
+    its white pixels, which a switch's lever also adds (s49-t1), or by light
+    that comes and goes, which the pastel celebration makes (s53-t5).
     """
     stops = [button_shows_stop(f) for f in frames]
     added = [_added_white(before_png, f) for f in frames]
@@ -1881,9 +1925,12 @@ def judge_finish(before_png: bytes, frames: Sequence[bytes]) -> FinishReading:
     if stops[-1]:
         return FinishReading(FinishStatus.UNJUDGED, peak, n, "the run had not ended")
     sparkles = max(_count_sparkles(a) for a in added)
+    glow = peak_glow(before_png, frames)
     if sparkles >= FINISH_SPARKLES_MIN:
-        return FinishReading(FinishStatus.FINISHED, peak, n, "sparkle burst", sparkles)
-    return FinishReading(FinishStatus.NOT_FINISHED, peak, n, "no sparkle burst", sparkles)
+        return FinishReading(FinishStatus.FINISHED, peak, n, "sparkle burst", sparkles, glow)
+    if glow >= FINISH_GLOW_MIN_PIXELS:
+        return FinishReading(FinishStatus.FINISHED, peak, n, "glow burst", sparkles, glow)
+    return FinishReading(FinishStatus.NOT_FINISHED, peak, n, "no burst", sparkles, glow)
 
 
 # How the play run is watched. Frames are captured back to back (a capture

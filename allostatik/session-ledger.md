@@ -242,3 +242,4 @@ TASK-OPEN s54-t2 base=2b81a1e scope=tests/test_layout.py,tests/test_package_boun
 TASK-CLOSED s54-t2 DONE
 TASK-OPEN s54-t3 base=473d5fd scope=
 TASK-CLOSED s54-t3 DONE
+TASK-OPEN s54-t4 base=743e791 scope=traxgen/__main__.py,traxgen/route_search.py,tests/test_main.py

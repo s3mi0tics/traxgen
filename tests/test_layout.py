@@ -28,6 +28,7 @@ from traxgen.layout import (
     TilePlacement,
     build_course,
     owning_plate,
+    world_placements,
     world_position,
 )
 from traxgen.plates import MEASURED_FOOTPRINTS
@@ -432,3 +433,21 @@ def test_the_standard_square_covers_every_direction_dead_at_the_corner() -> None
         assert (local.y, local.x) in MEASURED_FOOTPRINTS[
             LayerKind.BASE_LAYER_PIECE
         ], f"{name} must be an in-window address on its owning plate"
+
+
+def test_world_placements_puts_each_tile_on_the_plate_that_owns_it() -> None:
+    """Every world tile lands on its owner's local address, and resolves back to its world cell."""
+    # one interior cell per plate, given in reverse plate order so the index is not the list's
+    cells = [p + HexVector(y=-3, x=2) for p in reversed(STANDARD_SQUARE)]
+    tiles = [(TileKind.CURVE, cell, rotation) for rotation, cell in enumerate(cells)]
+    placed = world_placements(STANDARD_SQUARE, tiles)
+    assert {p.plate_index for p in placed} == {0, 1, 2, 3}
+    for (kind, cell, rotation), placement in zip(tiles, placed, strict=True):
+        assert (placement.plate_index, placement.local_pos) == owning_plate(STANDARD_SQUARE, cell)
+        assert (placement.kind, placement.hex_rotation) == (kind, rotation)
+        assert world_position(STANDARD_SQUARE, placement) == cell
+
+
+def test_world_placements_refuses_a_cell_no_plate_owns() -> None:
+    with pytest.raises(ValueError, match="no plate owns world cell"):
+        world_placements(STANDARD_SQUARE, [(TileKind.STARTER, HexVector(y=-99, x=-99), 0)])

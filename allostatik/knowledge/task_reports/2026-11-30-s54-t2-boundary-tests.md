@@ -1,8 +1,8 @@
 # s54-t2 — the two arena test files t1 could not take
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** _written at close_
+**In one paragraph:** two arena tests from `s54-arena-opus` that t1's scope did not declare now run in the main suite. One tests `layout.world_placements`. The other fails if any module under `traxgen/` imports `scripts`, and a planted import in `traxgen/hex.py` showed it fails for real.
 
 ## Open (written before the work)
 
@@ -16,3 +16,16 @@
   4. *Reads:* `uv run pytest tests/test_layout.py tests/test_package_boundary.py`; a planted `import scripts` in a throwaway copy, run against the regex.
   5. *Check:* both files pass, and the planted import makes the boundary test fail.
 - **Outcomes declared before any live run:** none, because there is no live run.
+
+## Close
+
+- **What happened:** applied the Opus branch's `tests/test_layout.py` diff and its new `tests/test_package_boundary.py`, unchanged.
+- **What changed:** `tests/test_layout.py`, `tests/test_package_boundary.py`.
+- **Evidence:**
+  - `s54-t2: in scope -- 2 files changed since open commit 472213f, all declared`.
+  - Both files pass, 30 tests. Ruff is clean.
+  - Planting `import scripts.chime` in `traxgen/hex.py` gave `1 failed, 1 passed`. After restoring it, both pass and `git diff traxgen/hex.py` is empty.
+- **Decisions made inside the task:** none.
+- **For the record:** nothing beyond t1's items.
+- **Friction:** none.
+- **Next:** s54-t3, interrogate.

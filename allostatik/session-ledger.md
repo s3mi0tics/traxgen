@@ -235,3 +235,5 @@ TASK-OPEN s53-t8 base=0583415 scope=
 TASK-CLOSED s53-t8 DONE
 CLOSED s53
 STEP-BLOCKED close 6/8 push not available here
+OPENED s54 2026-11-30
+TASK-OPEN s54-t1 base=0e92692 scope=traxgen/route_search.py,traxgen/__main__.py,traxgen/layout.py,traxgen/ring_board.py,scripts/search_routes.py,scripts/probe_two_marbles.py,scripts/probe_goal_basin.py,tests/test_route_search.py,tests/test_search_routes.py,tests/test_main.py,tests/test_probe_two_marbles.py,tests/test_probe_goal_basin.py,tests/test_ring_board.py

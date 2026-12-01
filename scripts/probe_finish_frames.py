@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import sys
 import time
+from collections.abc import Callable
 from itertools import pairwise
 from pathlib import Path
 
@@ -71,25 +72,34 @@ def load_by_link(ctx: AdbContext, code: str, folder: Path) -> str:
     return detect_play_button_state(shot)
 
 
-def watch(ctx: AdbContext, folder: Path) -> dict[str, object]:
-    """Tap play, then save frames until the screen settles or the bound runs out."""
+def watch(
+    ctx: AdbContext, folder: Path, clock: Callable[[], float] = time.monotonic
+) -> dict[str, object]:
+    """Tap play, then save frames until the screen settles or the bound runs out.
+
+    Times (s55-t59) are seconds on `clock` from the moment the before-play capture
+    returned: `before_time` is 0.0, `tap_time` when the play tap returned, and
+    `frame_times[n]` when `after_NN.png`'s capture returned. Until then a run's start
+    was known only to ~1.3 s, from file times (s55-t45).
+    """
     for old in folder.glob("after_*.png"):  # a longer earlier run must not leave extras (s42-t4)
         old.unlink()
     before = capture_png(ctx, what="before play")
+    origin = clock()
     (folder / "before.png").write_bytes(before)
     frames: list[bytes] = []
     stamps: list[float] = []
     tap(ctx, PLAY_BUTTON_SAMPLE_CENTER)
-    start = time.monotonic()
+    start = clock()
     last = frame_fingerprint(before)
     diffs: list[float] = []
     stop: list[bool] = []
     quiet = 0
     n = 0
-    while time.monotonic() - start < MAX_SECONDS:
+    while clock() - start < MAX_SECONDS:
         time.sleep(INTERVAL)
         png = capture_png(ctx, what=f"after play {n}")
-        stamps.append(time.monotonic())
+        stamps.append(clock())
         frames.append(png)
         (folder / f"after_{n:02d}.png").write_bytes(png)
         stop.append(button_shows_stop(png))
@@ -111,10 +121,13 @@ def watch(ctx: AdbContext, folder: Path) -> dict[str, object]:
         "median_interval": round(gaps[len(gaps) // 2], 2) if gaps else None,
         "settled": quiet >= QUIET_FRAMES and not stop[-1],
         "frames": n,
-        "seconds": round(time.monotonic() - start, 1),
+        "seconds": round(clock() - start, 1),
         "diffs": diffs,
         "stop_square": stop,
         "first_vs_last": round(frame_difference(frame_fingerprint(before), last), 4),
+        "before_time": 0.0,
+        "tap_time": round(start - origin, 3),
+        "frame_times": [round(t - origin, 3) for t in stamps],
     }
 
 

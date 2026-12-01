@@ -260,6 +260,8 @@ def decide_finish(trail: TrailReading | None, burst: FinishReading) -> tuple[Fin
 
     A burst that is UNJUDGED means the run never played or had not ended, and a
     trail read then would be a run's middle, so that stands whatever the trail says.
+    Where the trail is unread beside other trails, a finished burst is no verdict:
+    it cannot say which marble it celebrated.
     """
     if burst.status is FinishStatus.UNJUDGED:
         return burst.status, f"run not judged: {burst.reason}"
@@ -267,4 +269,13 @@ def decide_finish(trail: TrailReading | None, burst: FinishReading) -> tuple[Fin
         status = FinishStatus.FINISHED if trail.finished else FinishStatus.NOT_FINISHED
         return status, f"by trail: {trail.reason}"
     why = trail.reason if trail is not None else "no course file given"
+    seen = sum(1 for e in trail.ends if e.end is not None) if trail is not None else 0
+    if seen > 1 and burst.status is FinishStatus.FINISHED:
+        # The burst is one celebration over the board (#66): with several trails
+        # it may be another marble's, so it cannot finish the unread one (s55-t2:
+        # WLTPUBTGFJ, W6FS6WRBNE). No burst at all still means none finished.
+        return FinishStatus.UNJUDGED, (
+            f"no verdict: the trail is unread ({why}) and a burst over {seen} trails"
+            " cannot say whose it was"
+        )
     return burst.status, f"by burst, a guess ({why})"

@@ -22,6 +22,7 @@ from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import screen_position
 from traxgen.trail import (
     NEAR_PX,
+    TrailEnd,
     TrailLayout,
     TrailReading,
     TrailUnreadableError,
@@ -229,6 +230,28 @@ def test_without_a_trail_verdict_the_burst_decides_and_says_it_is_a_guess() -> N
     assert status is FinishStatus.FINISHED and source.startswith("by burst, a guess")
     status, source = decide_finish(None, BURST_MISS)
     assert status is FinishStatus.NOT_FINISHED and "no course file given" in source
+
+
+def _ends(n: int) -> tuple[TrailEnd, ...]:
+    return tuple(TrailEnd(f"pad {i}", (i, i), (0, 0), 30.0, 100) for i in range(n))
+
+
+def test_a_burst_over_several_trails_cannot_finish_an_unread_one() -> None:
+    """s55-t2: WLTPUBTGFJ, one goal turned beside a pad that finished."""
+    unread = TrailReading(None, "1 of 2 trails reach a goal rail against it", _ends(2))
+    status, source = decide_finish(unread, BURST_HIT)
+    assert status is FinishStatus.UNJUDGED and "cannot say whose" in source
+
+
+def test_no_burst_over_several_trails_still_says_none_finished() -> None:
+    unread = TrailReading(None, "1 of 2 trails reach a goal rail against it", _ends(2))
+    assert decide_finish(unread, BURST_MISS)[0] is FinishStatus.NOT_FINISHED
+
+
+def test_a_burst_over_one_unread_trail_still_decides_as_a_guess() -> None:
+    unread = TrailReading(None, "1 of 1 trails reach a goal rail against it", _ends(1))
+    status, source = decide_finish(unread, BURST_HIT)
+    assert status is FinishStatus.FINISHED and source.startswith("by burst, a guess")
 
 
 def test_a_run_that_did_not_play_or_end_stays_unjudged_whatever_the_trail() -> None:

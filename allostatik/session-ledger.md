@@ -258,3 +258,4 @@ TASK-CLOSED s55-t1 DONE
 TASK-OPEN s55-t2 base=3447658 scope=scripts/probe_trail_cases.py,tests/test_probe_trail_cases.py
 TASK-CLOSED s55-t2 DONE
 TASK-OPEN s55-t3 base=5f07382 scope=traxgen/trail.py,tests/test_trail.py
+TASK-CLOSED s55-t3 DONE

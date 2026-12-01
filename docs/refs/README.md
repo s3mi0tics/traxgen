@@ -17,7 +17,13 @@ wiki > Ravensburger listings.
 Layout:
 
 - `rail-specs.md` — reconciled rail capacity table (hex distance,
-  Δheight) used by the validator's rail-inventory-budget rule.
+  Δheight) used by the validator's rail-inventory-budget and
+  `RAIL_DROP_LIMIT` rules, plus s55's live measurements: the limits are
+  exact, rising rails do not carry, which pieces a rail can end at.
+- `height-pieces.md` — DROP, SPIRAL, THREE_ENTRANCE_FUNNEL, CATCH,
+  THREEWAY and CANNON as measured live in s55, the transparent level and
+  pillars as built, what the trail reader can and cannot see, and what is
+  still unmeasured. Each claim cites its task report.
 - `pro-vertical-starter-set-26832.md` — piece contents of the target
   inventory (the set on the shelf).
 - `pro-structural-notes.md` — structural notes on PRO-line pieces.

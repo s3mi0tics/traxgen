@@ -368,3 +368,4 @@ TASK-OPEN s55-t53 base=614b768 scope=
 TASK-CLOSED s55-t53 DONE
 TASK-CLOSED s55-t56 DONE
 TASK-CLOSED s55-t59 DONE
+TASK-OPEN s55-t60 base=cbad5ec scope=traxgen/trail.py,tests/test_trail.py

@@ -8,6 +8,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 from collections import Counter
+from itertools import islice
 
 import pytest
 
@@ -24,8 +25,10 @@ from traxgen.route_search import (
     MIDDLE_TRACKS,
     RAIL_DROPS,
     RAIL_LANDINGS,
+    RAIL_SOURCES,
     NoRouteError,
     Route,
+    _candidates,
     _steps,
     basin_rotation,
     course_of,
@@ -265,3 +268,47 @@ def test_rails_leave_the_default_first_courses_alone() -> None:
     railed = generate_routes(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE,
                              max_middle=2, count=3, rails=True)
     assert [serialize_course(c) for c in plain] == [serialize_course(c) for c in railed]
+
+
+# --- rails along a route (s55-t17) ------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def two_rail_routes() -> list[Route]:
+    found = search(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=1,
+                   rails=True, max_rails=2, min_rails=2)
+    return list(islice(found, 400))
+
+
+def test_two_rail_routes_exist_and_are_valid(two_rail_routes: list[Route]) -> None:
+    assert two_rail_routes
+    for route in two_rail_routes[::20]:
+        assert len(route.rails) == 2
+        course = course_of(route, plate_offsets=STANDARD_SQUARE)
+        assert check_course(course).status is TrackStatus.VALID
+        validate_strict(course, PRO_VERTICAL_STARTER_SET)
+        assert len(course.rail_construction_data) == 2
+
+
+def test_rails_leave_only_measured_sources_and_land_on_measured_pieces(
+    two_rail_routes: list[Route],
+) -> None:
+    for route in two_rail_routes:
+        for index, _, _ in route.rails:
+            assert route.tiles[index][0] in RAIL_SOURCES
+            assert route.tiles[index + 1][0] in RAIL_LANDINGS
+
+
+def test_each_piece_stands_at_the_drops_still_ahead(two_rail_routes: list[Route]) -> None:
+    for route in two_rail_routes[::40]:
+        course = course_of(route, plate_offsets=STANDARD_SQUARE)
+        found = {c: h for _, c, h in tile_heights(course)}
+        for (_, cell, _), height in zip(route.tiles, route.heights, strict=True):
+            assert found[(cell.y, cell.x)] == height
+        assert route.heights[-1] == 0
+        assert route.heights[0] == sum(d for _, _, d in route.rails)
+
+
+def test_min_rails_drops_routes_before_they_are_checked() -> None:
+    few = list(islice(_candidates(PRO_VERTICAL_STARTER_SET, PLATES, 1, True, 2, 2), 500))
+    assert few and all(len(r.rails) == 2 for r in few)

@@ -16,11 +16,12 @@ ERROR against the inventory -- exactly `validate_strict`'s rule. The search
 never places more of a kind than the inventory holds; that cut only removes
 routes, so the routes it keeps come in the same walk order as without it.
 
-With `rails=True` a route may start with the launch pad on stackers and a
-STRAIGHT rail from its port to the first piece, at ground (s55-t14). Length
-and drop come only from `RAIL_DROPS`, pairs a rail board played (s55-t11); the
-cells under the rail stay empty. Off by default, so a search without it is the
-search it always was.
+With `rails=True` a route may take a STRAIGHT rail out of its launch pad or
+out of any CURVE along it, up to `max_rails` rails (s55-t14, t17), landing on
+a piece in `RAIL_LANDINGS`. Each piece stands at the sum of the drops still
+ahead of it, so the goal is at ground. Length and drop come only from
+`RAIL_DROPS`, pairs a rail board played (s55-t11); the cells under a rail stay
+empty. Off by default, so a search without it is the search it always was.
 
 `under_toolbar` is the standard square's screen map (D100), so on any other
 board it answers for cells the app may draw elsewhere. The command offers the
@@ -76,9 +77,15 @@ GOALS = (TileKind.GOAL_RAIL, TileKind.GOAL_BASIN)
 RAIL_DROPS: Mapping[int, tuple[int, ...]] = MappingProxyType(
     {2: (0, 2, 5), 3: (0, 4, 7), 4: (0, 5, 8)}
 )
-# The pieces a launch-pad rail has been played into (s55-t10, t11). No corpus
-# rail ends at a GOAL_RAIL (0 of 19,836), so the search never lands one there.
-RAIL_LANDINGS = frozenset({TileKind.GOAL_BASIN, TileKind.CURVE})
+# The pieces a rail has been played into (s55-t10, t11, t15). The app draws no
+# rail to a GOAL_RAIL (s55-t15), so the search never lands one there.
+RAIL_LANDINGS = frozenset({
+    TileKind.GOAL_BASIN, TileKind.CURVE, TileKind.CROSS, TileKind.SWITCH_LEFT,
+    TileKind.SWITCH_RIGHT,
+})
+# The pieces a rail has been played out of (s55-t10, t11, t15).
+RAIL_SOURCES = frozenset({TileKind.STARTER, TileKind.CURVE})
+DEFAULT_MAX_RAILS = 1
 
 # The order kinds sort in, within a route's tiles. The kinds the search held
 # before s55-t8 keep their old relative order (by TileKind value: CURVE, CROSS,
@@ -123,13 +130,29 @@ class Route:
     """World tiles in walk order: STARTER (rotation 0) first, a goal last."""
 
     tiles: tuple[WorldTile, ...]
-    # (pad, first piece's cell, direction, drop): the launch pad stands `drop`
-    # small stackers up and a STRAIGHT rail joins it to the first piece.
-    rail: tuple[HexVector, HexVector, int, int] | None = None
+    # (index, direction, drop) per STRAIGHT rail: it leaves tile `index` in
+    # `direction` and lands on tile `index + 1`, `drop` small stackers lower.
+    rails: tuple[tuple[int, int, int], ...] = ()
 
     @property
     def middle(self) -> tuple[WorldTile, ...]:
         return self.tiles[1:-1]
+
+    @property
+    def heights(self) -> tuple[int, ...]:
+        """Each tile's height: the drops of the rails still ahead of it."""
+        return tuple(
+            sum(drop for index, _, drop in self.rails if index >= i)
+            for i in range(len(self.tiles))
+        )
+
+    @property
+    def rail(self) -> tuple[HexVector, HexVector, int, int] | None:
+        """The launch pad's rail as (pad, first piece's cell, direction, drop), if it has one."""
+        for index, direction, drop in self.rails:
+            if index == 0:
+                return (self.tiles[0][1], self.tiles[1][1], direction, drop)
+        return None
 
 
 def _plates(plate_offsets: Sequence[tuple[int, int]]) -> tuple[HexVector, ...]:
@@ -157,17 +180,25 @@ def _steps(tracks: Mapping[int, int | None], travel: int) -> Iterator[tuple[int,
 
 
 def _candidates(
-    inventory: Inventory, plates: tuple[HexVector, ...], max_middle: int, rails: bool = False
+    inventory: Inventory,
+    plates: tuple[HexVector, ...],
+    max_middle: int,
+    rails: bool = False,
+    max_rails: int = DEFAULT_MAX_RAILS,
+    min_rails: int = 0,
 ) -> Iterator[Route]:
-    """Every route within the inventory, unchecked, in walk order.
+    """Every route within the inventory, unchecked, in walk order; with `min_rails`, only
+    routes with at least that many rails (dropped before any check, which is the cost).
 
     Pads sorted (y, x), ports (0, 2, 4), then at each cell the goal first and
-    `MIDDLE_TRACKS` order, rotation 0..5.
+    `MIDDLE_TRACKS` order, rotation 0..5. With `rails`, after the flat ways on
+    from a launch pad or a CURVE come its rails: length, then drop.
     """
     goals = [k for k in GOALS if inventory.has_tile(k)]
     if not (inventory.has_tile(TileKind.STARTER) and goals):
         return
     middle = {k: t for k, t in MIDDLE_TRACKS.items() if inventory.has_tile(k)}
+    rail_limit = max_rails if rails else 0
 
     def usable(cell: HexVector) -> bool:
         return is_buildable(plates, cell) and not under_toolbar(cell)
@@ -178,7 +209,7 @@ def _candidates(
         tiles: tuple[WorldTile, ...],
         used: frozenset[HexVector],
         left: Counter[TileKind],
-        rail: tuple[HexVector, HexVector, int, int] | None = None,
+        taken: tuple[tuple[int, int, int], ...] = (),
         only: frozenset[TileKind] | None = None,
     ) -> Iterator[Route]:
         nxt = cell.neighbor(travel)
@@ -190,7 +221,8 @@ def _candidates(
             rotation = (
                 goal_rotation_for(travel) if goal is TileKind.GOAL_RAIL else basin_rotation(travel)
             )
-            yield Route((*tiles, (goal, nxt, rotation)), rail)
+            if len(taken) >= min_rails:
+                yield Route((*tiles, (goal, nxt, rotation)), taken)
         if len(tiles) - 1 >= max_middle:
             return
         for kind, tracks in middle.items():
@@ -199,8 +231,31 @@ def _candidates(
             spent = left.copy()
             spent[kind] -= 1
             for rotation, leave in _steps(tracks, travel):
+                here = (*tiles, (kind, nxt, rotation))
+                yield from walk(nxt, leave, here, used | {nxt}, spent, taken)
+                if kind in RAIL_SOURCES:
+                    yield from rail_out(nxt, leave, here, used | {nxt}, spent, taken)
+
+    def rail_out(
+        start: HexVector,
+        travel: int,
+        tiles: tuple[WorldTile, ...],
+        used: frozenset[HexVector],
+        left: Counter[TileKind],
+        taken: tuple[tuple[int, int, int], ...],
+    ) -> Iterator[Route]:
+        if len(taken) >= rail_limit:
+            return
+        for length, drops in RAIL_DROPS.items():
+            under = [start]
+            for _ in range(length - 1):
+                under.append(under[-1].neighbor(travel))
+            if any(c in used or not usable(c) for c in under[1:]):
+                continue
+            for drop in drops:
                 yield from walk(
-                    nxt, leave, (*tiles, (kind, nxt, rotation)), used | {nxt}, spent, rail
+                    under[-1], travel, tiles, used | frozenset(under), left,
+                    (*taken, (len(tiles) - 1, travel, drop)), RAIL_LANDINGS,
                 )
 
     budget = Counter({k: inventory.tile_count(k) for k in middle})
@@ -211,23 +266,13 @@ def _candidates(
     for pad in pads:
         if not usable(pad):
             continue
+        launch = ((TileKind.STARTER, pad, 0),)
         for port in _PORTS:
-            yield from walk(pad, port, ((TileKind.STARTER, pad, 0),), frozenset({pad}), budget)
+            yield from walk(pad, port, launch, frozenset({pad}), budget)
         if not rails:
             continue
         for port in _PORTS:
-            for length, drops in RAIL_DROPS.items():
-                under = [pad]
-                for _ in range(length - 1):
-                    under.append(under[-1].neighbor(port))
-                if not all(usable(c) for c in under[1:]):
-                    continue
-                for drop in drops:
-                    yield from walk(
-                        under[-1], port, ((TileKind.STARTER, pad, 0),),
-                        frozenset(under), budget, (pad, under[-1].neighbor(port), port, drop),
-                        RAIL_LANDINGS,
-                    )
+            yield from rail_out(pad, port, launch, frozenset({pad}), budget, ())
 
 
 def course_of(
@@ -238,17 +283,19 @@ def course_of(
     course = build_course(
         plate_world_positions=plates, tiles=world_placements(plates, route.tiles), title=title
     )
-    if route.rail is None:
+    if not route.rails:
         return course
-    pad, first, direction, drop = route.rail
+    for (_, cell, _), height in zip(route.tiles, route.heights, strict=True):
+        course = _raised(course, plates, cell, height)
     return dataclasses.replace(
-        _raised(course, plates, pad, drop),
-        rail_construction_data=(
+        course,
+        rail_construction_data=tuple(
             RailConstructionData(
-                _rail_end(course, plates, pad, direction),
-                _rail_end(course, plates, first, (direction + 3) % 6),
+                _rail_end(course, plates, route.tiles[index][1], direction),
+                _rail_end(course, plates, route.tiles[index + 1][1], (direction + 3) % 6),
                 RailKind.STRAIGHT,
-            ),
+            )
+            for index, direction, _ in route.rails
         ),
     )
 
@@ -303,26 +350,28 @@ def search(
     plate_offsets: Sequence[tuple[int, int]],
     max_middle: int,
     rails: bool = False,
+    max_rails: int = DEFAULT_MAX_RAILS,
+    min_rails: int = 0,
 ) -> Iterator[Route]:
     """Every VALID route with up to `max_middle` pieces between pad and goal, in walk order."""
-    for route in _candidates(inventory, _plates(plate_offsets), max_middle, rails):
+    for route in _candidates(
+        inventory, _plates(plate_offsets), max_middle, rails, max_rails, min_rails
+    ):
         if _is_valid(route, inventory, plate_offsets):
             yield route
 
 
 def order_key(route: Route) -> tuple:
-    """The most middle pieces first, flat before a rail, then pad (y, x), then the tiles
-    (kinds by `KIND_RANK`), then the rail."""
+    """The most middle pieces first, fewer rails first, then pad (y, x), then the tiles
+    (kinds by `KIND_RANK`), then the rails."""
     pad = route.tiles[0][1]
-    rail = () if route.rail is None else (route.rail[2], route.rail[1].y, route.rail[1].x,
-                                          route.rail[3])
     return (
         -len(route.middle),
-        route.rail is not None,
+        len(route.rails),
         pad.y,
         pad.x,
         tuple((KIND_RANK[k], c.y, c.x, r) for k, c, r in route.tiles),
-        rail,
+        route.rails,
     )
 
 
@@ -333,6 +382,7 @@ def generate_routes(
     max_middle: int,
     count: int = 1,
     rails: bool = False,
+    max_rails: int = DEFAULT_MAX_RAILS,
 ) -> list[Course]:
     """The first `count` VALID routes by `order_key`, as courses; NoRouteError if fewer exist.
 
@@ -342,7 +392,8 @@ def generate_routes(
     each is held to the whole inventory.
     """
     candidates = sorted(
-        _candidates(inventory, _plates(plate_offsets), max_middle, rails), key=order_key
+        _candidates(inventory, _plates(plate_offsets), max_middle, rails, max_rails),
+        key=order_key,
     )
     valid = (r for r in candidates if _is_valid(r, inventory, plate_offsets))
     routes = list(islice(valid, count))

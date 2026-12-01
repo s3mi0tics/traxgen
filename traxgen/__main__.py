@@ -160,6 +160,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="with --search: also start routes from a raised launch pad down a straight rail",
     )
     gen.add_argument(
+        "--max-rails",
+        type=int,
+        default=None,
+        help="with --rails: most rails per route (default 1); a rail may leave a curve too",
+    )
+    gen.add_argument(
         "--pieces",
         default=None,
         help=(
@@ -182,6 +188,8 @@ def _usage_problem(args: argparse.Namespace) -> str | None:
                 or args.rails):
             return "--count, --max-pieces, --pieces and --rails need --search"
         return None
+    if args.max_rails is not None and not args.rails:
+        return "--max-rails needs --rails"
     if args.pieces is not None:
         try:
             parse_pieces(args.pieces)
@@ -243,7 +251,7 @@ def _single(make: Callable[[Inventory], Course]) -> Generator:
 
 def _board_generator(
     board: str, *, measured_only: bool, search: bool, max_pieces: int, count: int,
-    rails: bool = False,
+    rails: bool = False, max_rails: int = 1,
 ) -> Generator:
     """The generator for `board`, with the run's flags already bound."""
     plate_offsets = BOARDS[board]
@@ -251,7 +259,7 @@ def _board_generator(
         assert plate_offsets is not None  # _usage_problem refuses search off the square
         return partial(
             generate_routes, plate_offsets=plate_offsets, max_middle=max_pieces, count=count,
-            rails=rails,
+            rails=rails, max_rails=max_rails,
         )
     if plate_offsets is None:
         return _single(generate_minimal)
@@ -308,6 +316,7 @@ def main(
         max_pieces=DEFAULT_MAX_PIECES if args.max_pieces is None else args.max_pieces,
         count=DEFAULT_COUNT if args.count is None else args.count,
         rails=args.rails,
+        max_rails=1 if args.max_rails is None else args.max_rails,
     )
     try:
         courses = chosen(inventory)

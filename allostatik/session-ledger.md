@@ -286,3 +286,4 @@ TASK-CLOSED s55-t15 DONE
 TASK-OPEN s55-t16 base=3efdbf7 scope=traxgen/track_graph.py,tests/test_track_graph.py
 TASK-CLOSED s55-t16 DONE
 TASK-OPEN s55-t17 base=880393b scope=traxgen/route_search.py,tests/test_route_search.py,scripts/deliver.py,tests/test_deliver.py,traxgen/__main__.py,tests/test_main.py
+TASK-CLOSED s55-t17 DONE

@@ -148,5 +148,5 @@ def test_with_keeps_only_routes_holding_one_of_the_kinds() -> None:
 def test_with_rail_keeps_only_routes_down_a_rail() -> None:
     found = deliver.candidates(PRO_VERTICAL_STARTER_SET, 4, 1, rails=True, rail_only=True)
     assert len(found) == 4
-    assert all(c.route.rail is not None for c in found)
+    assert all(c.route.rails for c in found)
     assert all(len(c.course.rail_construction_data) == 1 for c in found)

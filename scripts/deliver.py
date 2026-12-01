@@ -93,17 +93,18 @@ def readable(route: Route) -> bool:
 
 def candidates(
     inventory: Inventory, n: int, max_middle: int, using: frozenset[TileKind] = frozenset(),
-    *, rails: bool = False, rail_only: bool = False,
+    *, rails: bool = False, rail_only: bool = False, max_rails: int = 1, min_rails: int = 0,
 ) -> list[Candidate]:
     """`n` spread routes as strictly valid courses, each with its bytes; with `using`,
     only routes holding at least one of those kinds; with `rail_only`, only routes
     starting down a rail (which needs `rails`)."""
-    found = search(inventory, plate_offsets=STANDARD_SQUARE, max_middle=max_middle, rails=rails)
+    found = search(inventory, plate_offsets=STANDARD_SQUARE, max_middle=max_middle, rails=rails,
+                   max_rails=max_rails, min_rails=max(min_rails, 1 if rail_only else 0))
     routes = spread(
         [r for r in found
          if readable(r)
          and (not using or {k for k, _, _ in r.tiles} & using)
-         and (not rail_only or r.rail is not None)],
+         and (not rail_only or r.rails)],
         n,
     )
     out = []
@@ -167,11 +168,11 @@ def run(
         record = records.get(code, {"error": "not played"})
         row["run"] = {k: v for k, v in record.items() if k in ("attempt", "error", "frames")}
         row.update(judge(c, folder, record))
-        if c.route.rail is not None:
-            pad, first, direction, drop = c.route.rail
-            row["rail"] = {"direction": direction, "drop": drop,
-                           "length": max(abs(pad.y - first.y), abs(pad.x - first.x),
-                                         abs(pad.y - first.y + pad.x - first.x))}
+        if c.route.rails:
+            row["rails"] = [
+                {"from": i, "direction": d, "drop": drop} for i, d, drop in c.route.rails
+            ]
+            row["heights"] = list(c.route.heights)
     return rows
 
 
@@ -218,6 +219,8 @@ def main(
                         help="also start routes from a raised launch pad down a rail")
     parser.add_argument("--with-rail", action="store_true",
                         help="only routes starting down a rail (implies --rails)")
+    parser.add_argument("--max-rails", type=int, default=1, help="most rails per route")
+    parser.add_argument("--min-rails", type=int, default=0, help="fewest rails per route")
     parser.add_argument("--with", dest="using", default=None,
                         help="only routes holding at least one of these kinds, KIND,...")
     args = parser.parse_args(argv)
@@ -236,7 +239,9 @@ def main(
             parser.error(f"--with: no piece called {exc}")
 
     cands = candidates(inventory, n, args.max_pieces, using,
-                       rails=args.rails or args.with_rail, rail_only=args.with_rail)
+                       rails=args.rails or args.with_rail or args.min_rails > 0,
+                       rail_only=args.with_rail, max_rails=args.max_rails,
+                       min_rails=args.min_rails)
     if not cands:
         print("no VALID route in this palette", file=sys.stderr)
         return 3

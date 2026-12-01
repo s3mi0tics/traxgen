@@ -23,6 +23,8 @@ from traxgen.route_search import (
     GOALS,
     KIND_RANK,
     LEVEL_CELLS,
+    LEVEL_ID,
+    LEVEL_PILLARS,
     MIDDLE_TRACKS,
     RAIL_DROPS,
     RAIL_LANDINGS,
@@ -405,3 +407,48 @@ def test_a_climbing_route_stands_on_the_ground(climbing: list[Route]) -> None:
         found = {c: h for _, c, h in tile_heights(course)}
         for (_, cell, _), height in zip(route.tiles, route.heights, strict=True):
             assert found[(cell.y, cell.x)] == height
+
+
+# --- a rail falling onto a level (s55-t37, from s55-t28) ---------------------------
+
+
+@pytest.fixture(scope="module")
+def rail_fed_levels() -> list[Route]:
+    found = _candidates(PRO_VERTICAL_STARTER_SET, PLATES, 1, True, 1, 0, True)
+    return list(islice((r for r in found if r.level is not None and r.level_tiles == (1,)), 400))
+
+
+def test_rail_fed_level_routes_fall_onto_the_level_and_are_valid(
+    rail_fed_levels: list[Route],
+) -> None:
+    assert rail_fed_levels
+    for route in rail_fed_levels[::40]:
+        [(index, _direction, fall)] = route.rails
+        assert index == 0 and fall in (1, 2)
+        assert route.heights[0] == DROP_GAP + fall and route.heights[1] == DROP_GAP
+        course = course_of(route, plate_offsets=STANDARD_SQUARE)
+        assert check_course(course).status is TrackStatus.VALID
+        validate_strict(course, PRO_VERTICAL_STARTER_SET)
+        level = {route.level + HexVector(y=y, x=x) for y, x in LEVEL_CELLS}
+        assert route.tiles[0][1] not in level and route.tiles[1][1] in level
+
+
+def test_a_flat_rail_onto_the_level_is_never_offered(rail_fed_levels: list[Route]) -> None:
+    assert all(route.rails[0][2] > 0 for route in rail_fed_levels)
+
+
+def test_a_rail_onto_the_level_names_the_level_and_avoids_its_pillars(
+    rail_fed_levels: list[Route],
+) -> None:
+    """s55-t37's first live run loaded empty boards: the drop sat on a pillar's corner
+    cell and the rail's level end named the baseplate."""
+    for route in rail_fed_levels[::40]:
+        course = course_of(route, plate_offsets=STANDARD_SQUARE)
+        [rail] = course.rail_construction_data
+        assert rail.exit_2_identifier.retainer_id == LEVEL_ID
+        corners = {route.level + HexVector(y=y, x=x) for y, x in LEVEL_PILLARS}
+        assert route.tiles[1][1] not in corners
+        [level] = [layer for layer in course.layer_construction_data
+                   if layer.layer_id == LEVEL_ID]
+        assert [c.tree_node_data.construction_data.kind for c in level.cell_construction_datas] \
+            == [route.tiles[1][0]]

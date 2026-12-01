@@ -118,6 +118,9 @@ LEVEL_CELLS = tuple(
 # The drop pieces a level route may use, in walk order.
 LEVEL_DROPS = (TileKind.DROP, TileKind.SPIRAL, TileKind.THREE_ENTRANCE_FUNNEL)
 CATCH_EXIT = 2
+# How far a rail falls onto a drop piece on a level: both played to a finish,
+# while flat bounced back (s55-t28).
+LEVEL_RAIL_FALLS = (1, 2)
 
 # The order kinds sort in, within a route's tiles. The kinds the search held
 # before s55-t8 keep their old relative order (by TileKind value: CURVE, CROSS,
@@ -174,6 +177,9 @@ class Route:
     # The level's centre when the route starts on one: then the launch pad and the
     # drop piece (the first two tiles) stand on it, and the CATCH below the drop.
     level: HexVector | None = None
+    # Which of the first tiles stand on the level: the launch pad and the drop piece,
+    # or the drop piece alone when a rail runs onto it from off the level (s55-t37).
+    level_tiles: tuple[int, ...] = (0, 1)
 
     @property
     def middle(self) -> tuple[WorldTile, ...]:
@@ -259,6 +265,7 @@ def _candidates(
         taken: tuple[tuple[int, int, int], ...] = (),
         only: frozenset[TileKind] | None = None,
         level: HexVector | None = None,
+        on_level: tuple[int, ...] = (0, 1),
     ) -> Iterator[Route]:
         nxt = cell.neighbor(travel)
         if nxt in used or not usable(nxt):
@@ -270,7 +277,7 @@ def _candidates(
                 goal_rotation_for(travel) if goal is TileKind.GOAL_RAIL else basin_rotation(travel)
             )
             if len(taken) >= min_rails:
-                yield Route((*tiles, (goal, nxt, rotation)), taken, level)
+                yield Route((*tiles, (goal, nxt, rotation)), taken, level, on_level)
         if len(tiles) - 1 >= max_middle:
             return
         for kind, tracks in middle.items():
@@ -280,7 +287,9 @@ def _candidates(
             spent[kind] -= 1
             for rotation, leave in _steps(tracks, travel):
                 here = (*tiles, (kind, nxt, rotation))
-                yield from walk(nxt, leave, here, used | {nxt}, spent, taken, None, level)
+                yield from walk(
+                    nxt, leave, here, used | {nxt}, spent, taken, None, level, on_level
+                )
                 if kind in RAIL_SOURCES and level is None:
                     yield from rail_out(nxt, leave, here, used | {nxt}, spent, taken)
 
@@ -335,6 +344,43 @@ def _candidates(
                         spot, out, tiles, frozenset(footprint | set(pillars)), budget,
                         (), None, centre,
                     )
+        if rails:
+            yield from rail_fed_level(centre, footprint, pillars)
+
+    def rail_fed_level(
+        centre: HexVector, footprint: set[HexVector], pillars: list[HexVector]
+    ) -> Iterator[Route]:
+        """A launch pad off the level, DROP_GAP + fall up, its short rail falling onto a
+        drop piece at the level's edge (s55-t28: falls 1 and 2 finished, flat bounced)."""
+        blocked = footprint | set(pillars)
+        corners = {centre + HexVector(y=y, x=x) for y, x in LEVEL_PILLARS}
+        for spot in sorted(footprint - corners, key=lambda c: (c.y, c.x)):
+            for away in range(6):
+                between = spot.neighbor(away)
+                pad = between.neighbor(away)
+                if between in blocked or pad in blocked or not usable(between) or not usable(pad):
+                    continue
+                port = (away + 3) % 6  # the pad's port faces back toward the spot
+                if port not in _PORTS:
+                    continue
+                entered = away  # the marble arrives at the spot from the `away` side
+                for kind in LEVEL_DROPS:
+                    if not inventory.has_tile(kind):
+                        continue
+                    turns = [r for r in range(6) if (entered - r) % 6 in DROP_ENTRANCES[kind]]
+                    if not turns:
+                        continue
+                    for fall in LEVEL_RAIL_FALLS:
+                        for out in range(6):
+                            tiles = (
+                                (TileKind.STARTER, pad, 0),
+                                (kind, spot, min(turns)),
+                                (TileKind.CATCH, spot, (out - CATCH_EXIT) % 6),
+                            )
+                            yield from walk(
+                                spot, out, tiles, frozenset(blocked | {between, pad}), budget,
+                                ((0, port, fall),), None, centre, (1,),
+                            )
 
     budget = Counter({k: inventory.tile_count(k) for k in middle})
     pads = sorted(
@@ -388,10 +434,14 @@ def _with_level(route: Route, plates: Sequence[HexVector], title: str) -> Course
     rest on the baseplates, and the level on three pillars."""
     assert route.level is not None
     centre = route.level
+    up = set(route.level_tiles)
+    base_tiles = [t for i, t in enumerate(route.tiles) if i not in up]
     course = build_course(
-        plate_world_positions=plates, tiles=world_placements(plates, route.tiles[2:]),
-        title=title,
+        plate_world_positions=plates, tiles=world_placements(plates, base_tiles), title=title,
     )
+    for i, (_, cell, _) in enumerate(route.tiles):
+        if i not in up and route.heights[i]:
+            course = _raised(course, plates, cell, route.heights[i])
     on_level = tuple(
         CellConstructionData(
             HexVector(y=cell.y - centre.y, x=cell.x - centre.x),
@@ -399,7 +449,7 @@ def _with_level(route: Route, plates: Sequence[HexVector], title: str) -> Course
                 kind=kind, height_in_small_stacker=0, hex_rotation=rotation,
             )),
         )
-        for kind, cell, rotation in route.tiles[:2]
+        for i, (kind, cell, rotation) in enumerate(route.tiles) if i in up
     )
     layers = list(course.layer_construction_data)
     layers.append(LayerConstructionData(
@@ -413,8 +463,20 @@ def _with_level(route: Route, plates: Sequence[HexVector], title: str) -> Course
         pillars.append(PillarConstructionData(
             layers[index].layer_id, local, LEVEL_ID, HexVector(y=y, x=x),
         ))
+    def end(index: int, world_dir: int) -> RailConstructionExitIdentifier:
+        cell = route.tiles[index][1]
+        if index in up:
+            local = HexVector(y=cell.y - centre.y, x=cell.x - centre.x)
+            return RailConstructionExitIdentifier(LEVEL_ID, local, (2 - world_dir) % 6, RAIL_PORT_Y)
+        return _rail_end(course, plates, cell, world_dir)
+
+    rails = tuple(
+        RailConstructionData(end(i, d), end(i + 1, (d + 3) % 6), RailKind.STRAIGHT)
+        for i, d, _ in route.rails
+    )
     return dataclasses.replace(
         course, layer_construction_data=tuple(layers), pillar_construction_data=tuple(pillars),
+        rail_construction_data=rails,
     )
 
 

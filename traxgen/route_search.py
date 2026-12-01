@@ -32,8 +32,9 @@ from __future__ import annotations
 
 import dataclasses
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from itertools import islice
 from types import MappingProxyType
 
@@ -247,9 +248,30 @@ def _candidates(
     `MIDDLE_TRACKS` order, rotation 0..5. With `rails`, after the flat ways on
     from a launch pad or a CURVE come its rails: length, then drop.
     """
+    for _, routes in _starts(inventory, plates, max_middle, rails, max_rails, min_rails, levels):
+        yield from routes()
+
+
+# A start: the launch pad (or a level's centre) every route in it leaves from,
+# and a thunk walking those routes in `_candidates`' order.
+_Start = tuple[tuple[str, HexVector], Callable[[], Iterator[Route]]]
+
+
+def _starts(
+    inventory: Inventory,
+    plates: tuple[HexVector, ...],
+    max_middle: int,
+    rails: bool,
+    max_rails: int,
+    min_rails: int,
+    levels: bool,
+) -> list[_Start]:
+    """`_candidates` cut by where routes leave from: one start per usable launch pad (its
+    flat ports, then its rails), then one per level centre, in walk order. Listing the
+    starts walks nothing, so a caller can pick a few and walk only those (s55-t41)."""
     goals = [k for k in GOALS if inventory.has_tile(k)]
     if not (inventory.has_tile(TileKind.STARTER) and goals):
-        return
+        return []
     middle = {k: t for k, t in MIDDLE_TRACKS.items() if inventory.has_tile(k)}
     rail_limit = max_rails if rails else 0
 
@@ -387,19 +409,21 @@ def _candidates(
         {p + HexVector(y=y, x=x) for p in plates for y in range(-6, 1) for x in range(6)},
         key=lambda c: (c.y, c.x),
     )
-    for pad in pads:
-        if not usable(pad):
-            continue
+    def from_pad(pad: HexVector) -> Iterator[Route]:
         launch = ((TileKind.STARTER, pad, 0),)
         for port in _PORTS:
             yield from walk(pad, port, launch, frozenset({pad}), budget)
         if not rails:
-            continue
+            return
         for port in _PORTS:
             yield from rail_out(pad, port, launch, frozenset({pad}), budget, ())
+
+    starts: list[_Start] = [
+        (("pad", pad), partial(from_pad, pad)) for pad in pads if usable(pad)
+    ]
     if levels and inventory.has_tile(TileKind.CATCH):
-        for centre in pads:
-            yield from level_routes(centre)
+        starts += [(("level", centre), partial(level_routes, centre)) for centre in pads]
+    return starts
 
 
 def course_of(
@@ -583,3 +607,56 @@ def generate_routes(
     if len(routes) < count:
         raise NoRouteError(found=len(routes), wanted=count)
     return [course_of(r, plate_offsets=plate_offsets) for r in routes]
+
+
+def sample_routes(
+    inventory: Inventory,
+    *,
+    plate_offsets: Sequence[tuple[int, int]],
+    max_middle: int,
+    n: int,
+    rails: bool = False,
+    max_rails: int = DEFAULT_MAX_RAILS,
+    min_rails: int = 0,
+    levels: bool = False,
+    accept: Callable[[Route], bool] = lambda _r: True,
+) -> list[Route]:
+    """Up to `n` VALID routes that `accept` passes, each from a different start (launch
+    pad or level), spread evenly over the starts and as long as each start allows.
+
+    Walks only the starts it visits, never the whole candidate list (s55-t41). Pick
+    `i` comes from start `i * len(starts) // n`, or the first later start not yet
+    taken that has a pick. A start's pick is its first route by `order_key` that
+    `accept` passes and the checker and validator call VALID; since `order_key` puts
+    the most middle pieces first, that is the deepest the start reaches. A first pass
+    takes only starts reaching `max_middle`; if that leaves fewer than `n`, a second
+    takes shallower ones. Deterministic. Fewer than `n` when fewer starts have a pick.
+    """
+    starts = _starts(
+        inventory, _plates(plate_offsets), max_middle, rails, max_rails, min_rails, levels
+    )
+    found: dict[int, Route | None] = {}
+
+    def pick(i: int) -> Route | None:
+        if i not in found:
+            pool = sorted((r for r in starts[i][1]() if accept(r)), key=order_key)
+            found[i] = next(
+                (r for r in pool if _is_valid(r, inventory, plate_offsets)), None
+            )
+        return found[i]
+
+    picks: dict[int, Route] = {}
+    for full_depth in (True, False):
+        for k in range(n):
+            if len(picks) >= n:
+                break
+            first = k * len(starts) // n
+            for j in range(first, first + len(starts)):
+                i = j % len(starts)
+                if i in picks:
+                    continue
+                route = pick(i)
+                if route is not None and (not full_depth or len(route.middle) == max_middle):
+                    picks[i] = route
+                    break
+    return list(picks.values())

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import time
 from collections import Counter
 from itertools import islice
 
@@ -37,6 +38,7 @@ from traxgen.route_search import (
     course_of,
     generate_routes,
     order_key,
+    sample_routes,
     search,
 )
 from traxgen.serializer import serialize_course
@@ -452,3 +454,72 @@ def test_a_rail_onto_the_level_names_the_level_and_avoids_its_pillars(
                    if layer.layer_id == LEVEL_ID]
         assert [c.tree_node_data.construction_data.kind for c in level.cell_construction_datas] \
             == [route.tiles[1][0]]
+
+
+# --- sample_routes (s55-t41): picks spread over launch pads, walking only the pads it visits.
+
+
+@pytest.fixture(scope="module")
+def two_rail_sample() -> tuple[list[Route], float]:
+    start = time.monotonic()
+    picks = sample_routes(
+        PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=2, n=8,
+        rails=True, max_rails=2, min_rails=1,
+    )
+    return picks, time.monotonic() - start
+
+
+def test_sample_routes_picks_n_strictly_valid_routes(
+    two_rail_sample: tuple[list[Route], float],
+) -> None:
+    picks, _ = two_rail_sample
+    assert len(picks) == 8
+    for route in picks:
+        course = course_of(route, plate_offsets=STANDARD_SQUARE)
+        assert check_course(course).status is TrackStatus.VALID
+        validate_strict(course, PRO_VERTICAL_STARTER_SET)
+        assert len(route.rails) >= 1
+        assert len(route.middle) == 2
+
+
+def test_sample_routes_spreads_over_launch_pads(
+    two_rail_sample: tuple[list[Route], float],
+) -> None:
+    picks, _ = two_rail_sample
+    assert len({r.tiles[0][1] for r in picks}) >= 6
+
+
+def test_sample_routes_never_lists_every_candidate(
+    two_rail_sample: tuple[list[Route], float],
+) -> None:
+    # Listing every two-rail candidate took ~100 s (s55-t36); the sample took ~10 s.
+    _, seconds = two_rail_sample
+    assert seconds < 60
+
+
+def test_sample_routes_is_deterministic_and_draws_from_the_candidates() -> None:
+    def sample() -> list[Route]:
+        return sample_routes(
+            PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=1, n=5
+        )
+
+    first = sample()
+    assert first == sample()
+    assert len(first) == 5
+    assert set(first) <= set(_candidates(PRO_VERTICAL_STARTER_SET, PLATES, 1))
+
+
+def test_sample_routes_takes_only_what_accept_passes() -> None:
+    picks = sample_routes(
+        PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=1, n=4,
+        accept=lambda r: any(k is TileKind.CROSS for k, _, _ in r.tiles),
+    )
+    assert len(picks) == 4
+    assert all(any(k is TileKind.CROSS for k, _, _ in r.tiles) for r in picks)
+
+
+def test_sample_routes_returns_fewer_when_few_starts_have_a_pick() -> None:
+    assert sample_routes(
+        PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=1, n=4,
+        accept=lambda r: False,
+    ) == []

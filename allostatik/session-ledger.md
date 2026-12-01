@@ -344,3 +344,7 @@ TASK-CLOSED s55-t46 DONE
 TASK-CLOSED s55-t41 DONE
 TASK-CLOSED s55-t42 DONE
 TASK-CLOSED s55-t44 DONE
+TASK-OPEN s55-t47 base=3350a76 scope=scripts/sweep_starter_rotation.py,tests/test_sweep_starter_rotation.py
+TASK-OPEN s55-t48 base=3350a76 scope=docs/refs/rail-specs.md,docs/refs/README.md,docs/refs/height-pieces.md
+TASK-OPEN s55-t49 base=3350a76 scope=scripts/probe_board_screen.py,tests/test_probe_board_screen.py
+TASK-OPEN s55-t50 base=3350a76 scope=scripts/perpetual_probe.py,tests/test_perpetual_probe.py,allostatik/knowledge/docs/perpetual-feasibility.md

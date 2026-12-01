@@ -41,18 +41,16 @@ def test_tests_on_one_board_are_at_least_gap_apart(boards) -> None:
 def test_each_board_round_trips_and_errs_only_on_rails_past_their_limit(
     boards, index: int
 ) -> None:
-    """Over-limit rails are the negatives board's point: RAIL_DROP_LIMIT flags exactly
-    those (s55-t18), and plus_one's warn; nothing else errs."""
+    """Over-limit rails are the negatives and plus_one boards' point: RAIL_DROP_LIMIT
+    flags exactly those (s55-t18, t20); nothing else errs."""
     _, tests, course = boards[index]
     data = serialize_course(course)
     back = parse_course(data)
     assert serialize_course(back) == data
     found = validate(back, rb.BOARD_SET)
     errors = [v for v in found if v.severity is Severity.ERROR]
-    over = [t for t, _ in tests if t.drop - rb_limit(t.length) >= 2]
+    over = [t for t, _ in tests if t.drop > rb_limit(t.length)]
     assert [v.rule for v in errors] == [Rule.RAIL_DROP_LIMIT] * len(over)
-    warned = [v for v in found if v.rule is Rule.RAIL_DROP_LIMIT and v.severity is Severity.WARNING]
-    assert len(warned) == sum(1 for t, _ in tests if t.drop - rb_limit(t.length) == 1)
 
 
 def rb_limit(length: int) -> int:

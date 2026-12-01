@@ -2692,10 +2692,10 @@ def test_a_rail_two_past_its_limit_is_an_error(length: int, drop: int) -> None:
 
 
 @pytest.mark.parametrize(("length", "drop"), [(2, 6), (3, 8), (4, 9)])
-def test_a_rail_one_past_its_limit_warns(length: int, drop: int) -> None:
-    """Never played; app-saved corpus courses hold such rails (s55-t18)."""
+def test_a_rail_one_past_its_limit_is_an_error(length: int, drop: int) -> None:
+    """s55-t19: not drawn by the app either."""
     [v] = _drop_violations(length, drop)
-    assert v.severity is Severity.WARNING
+    assert v.severity is Severity.ERROR
 
 
 @pytest.mark.parametrize(("length", "drop"), [(2, 0), (2, 5), (3, 7), (4, 8), (2, -2)])

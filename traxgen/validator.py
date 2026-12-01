@@ -1110,8 +1110,8 @@ def _check_start_goal_connected(
 # --- RAIL_DROP_LIMIT -------------------------------------------------------
 
 # A STRAIGHT rail's most height difference, in small stackers, by its length
-# (hex distance). Past it the app does not draw the rail (s55-t11: a short rail
-# at 7 and a medium at 9 were not drawn; every drop up to these was played).
+# (hex distance). Past it the app does not draw the rail (s55-t11, t19: one and
+# two past each limit were not drawn; every drop up to these was played).
 # docs/refs/rail-specs.md's figures, and track_graph.RAIL_MAX_DROP's.
 _RAIL_MAX_RISE: dict[int, int] = {2: 5, 3: 7, 4: 8}
 _PORT_GROUND_Y = 0.27  # a ground port, above its piece's base
@@ -1153,18 +1153,16 @@ def _check_rail_drop_limit(course: Course, inventory: Inventory) -> Iterable[Vio
         ha, hb = height(a), height(b)
         if limit is None or ha is None or hb is None:
             continue
-        over = abs(ha - hb) - limit
-        if over > 0.01:
-            # Measured: limit + 2 is not drawn (s55-t11). limit + 1 was never
-            # played, and 8 app-saved corpus courses hold such rails, so it warns.
+        if abs(ha - hb) > limit + 0.01:
+            # Measured: one past the limit (s55-t19) and two past it (s55-t11)
+            # are both not drawn.
             yield Violation(
-                severity=Severity.ERROR if over > 1.01 else Severity.WARNING,
+                severity=Severity.ERROR,
                 rule=Rule.RAIL_DROP_LIMIT,
                 message=(
                     f"STRAIGHT rail {wa.distance_to(wb)} cells long joins heights "
-                    f"{ha:.1f} and {hb:.1f} small stackers, past its limit of {limit}"
-                    + (": the app does not draw it (s55-t11)" if over > 1.01
-                       else " by one: unmeasured, and app-saved courses hold such rails")
+                    f"{ha:.1f} and {hb:.1f} small stackers, past its limit of {limit}: "
+                    "the app does not draw it (s55-t11, t19)"
                 ),
                 location=Location(
                     rail_index=index, retainer_id=a.retainer_id, hex_position=a.cell_local_hex_pos

@@ -22,6 +22,7 @@ from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import screen_position
 from traxgen.trail import (
     GAP_PX,
+    HANDOFF_PX,
     NEAR_PX,
     TrailEnd,
     TrailLayout,
@@ -515,6 +516,27 @@ def test_a_pad_trail_ending_beside_the_drop_piece_is_not_handed_on() -> None:
     assert judge_trail(before, png(last), LEVEL).finished is False
 
 
+def test_a_pad_trail_joined_to_the_catchs_is_judged_at_its_far_end() -> None:
+    """s55-t70: where a pad stands beside its CATCH the two trails join into one, whose
+    ends are the drop piece's column and the CATCH trail's end. That end lies in no
+    pad's or CATCH's cell, so it is the marble's, and here it is a miss."""
+    before, _ = _level_frames(False, None)
+    last = Image.open(io.BytesIO(before)).copy()
+    pad, catch = screen_point((-6, 4), 7), screen_point((-4, 2))
+    base, _top = drop_column((-4, 2), 6)
+    # Beyond HANDOFF_PX of every origin and nearer the pad than the drop piece is,
+    # so the pad owns the trail and its far end from the pad is in the column.
+    stop = (pad[0] - 60, pad[1])
+    assert math.dist(stop, pad) > HANDOFF_PX and math.dist(stop, catch) > HANDOFF_PX
+    assert math.dist(stop, pad) < math.dist(base, pad)
+    assert math.dist(stop, screen_point((-5, 2))) > 45.0
+    ImageDraw.Draw(last).line([stop, base], fill=(230, 40, 140), width=5)
+    reading = judge_trail(before, png(last), LEVEL)
+    assert reading.finished is False, reading.reason
+    [end] = [e.end for e in reading.ends if e.end is not None]
+    assert math.dist(end, stop) < 5
+
+
 DELIVER_3 = Path("screenshots/deliver/20261201-055747")
 
 
@@ -536,4 +558,28 @@ def test_s55_t53s_four_level_runs_read_finished_by_trail() -> None:
         got[row["code"]] = reading.finished
     assert got == {
         "P5X6ED4FYH": True, "WRHWR4OWJN": True, "NKTHN5GQFC": True, "5G54M37F4X": True,
+    }
+
+
+DELIVER_4 = Path("screenshots/deliver/20261201-062425")
+
+
+def test_s55_t64s_spiral_runs_beside_their_catch_read_finished_by_trail() -> None:
+    """s55-t64, live: c1 and c3 finished by burst (8, 34) and read unread, "no trail
+    leaves its CATCH". Each pad stands beside its CATCH, so the CATCH's trail joins
+    the pad's into one whose ends are the spiral's column and the goal (s55-t70)."""
+    if not (DELIVER_4 / "deliver.json").exists():
+        pytest.skip("no s55-t64 run on this machine")
+    got = {}
+    for row in json.loads((DELIVER_4 / "deliver.json").read_text())["rows"]:
+        folder = DELIVER_4 / row["code"]
+        n = json.loads((folder / "frames.json").read_text())["frames"]
+        reading = judge_trail(
+            (folder / "before.png").read_bytes(),
+            (folder / f"after_{n - 1:02d}.png").read_bytes(),
+            trail_layout(parse_course((DELIVER_4 / row["file"]).read_bytes())),
+        )
+        got[row["code"]] = reading.finished
+    assert got == {
+        "AE9JFGXT6M": True, "PNBK2BRUTI": True, "FJ3Q3YSONC": True, "YS9PXAGVNZ": True,
     }

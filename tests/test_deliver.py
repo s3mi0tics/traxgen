@@ -16,7 +16,7 @@ import scripts.deliver as deliver
 from traxgen.android import FinishReading, FinishStatus
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET
 from traxgen.plates import STANDARD_SQUARE
-from traxgen.route_search import order_key, search
+from traxgen.route_search import Route, order_key, search
 from traxgen.track_graph import TrackStatus, check_course
 from traxgen.trail import TrailReading
 from traxgen.types import TileKind
@@ -190,3 +190,19 @@ def test_a_judge_that_fails_leaves_every_code_on_disk(
     assert "boom" in rows[0]["source"] and rows[0]["delivered"] is False
     played = json.loads((tmp_path / "played.json").read_text())
     assert [r["code"] for r in played] == ["AAAAAAAAA1", "AAAAAAAAA2"]
+
+
+def test_spread_checks_only_from_each_pick_and_never_repeats() -> None:
+    """s55-t36: validity is asked of picks, skipping forward past a failure."""
+    routes = list(search(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=1))
+    asked: list[Route] = []
+    first_bad = sorted(routes, key=order_key)[0]
+
+    def valid(r: Route) -> bool:
+        asked.append(r)
+        return r != first_bad
+
+    picks = deliver.spread(routes, 4, valid)
+    assert len(picks) == 4 and len(set(picks)) == 4
+    assert first_bad not in picks
+    assert len(asked) <= 4 + 1

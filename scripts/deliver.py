@@ -42,7 +42,7 @@ from traxgen.domain import Course
 from traxgen.inventory import Inventory
 from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import under_toolbar
-from traxgen.route_search import Route, course_of, order_key, search
+from traxgen.route_search import Route, _candidates, _is_valid, _plates, course_of, order_key
 from traxgen.serializer import serialize_course
 from traxgen.trail import (
     TrailReading,
@@ -75,11 +75,15 @@ class Candidate:
         return hashlib.sha256(self.data).hexdigest()
 
 
-def spread(routes: Sequence[Route], n: int) -> list[Route]:
+def spread(
+    routes: Sequence[Route], n: int, valid: Callable[[Route], bool] = lambda _r: True
+) -> list[Route]:
     """`n` routes evenly spaced through the longest ones, in `order_key` order.
 
     The sorted list groups routes by launch pad, so its first `n` are near-copies
-    beside one pad; spacing them out reaches different pads and turns.
+    beside one pad; spacing them out reaches different pads and turns. `valid` is
+    asked only about the picks: from each evenly spaced place, the first route on
+    that passes is taken (s55-t36), so a run checks `n` routes, not every one.
     """
     ordered = sorted(routes, key=order_key)
     if not ordered:
@@ -88,9 +92,17 @@ def spread(routes: Sequence[Route], n: int) -> list[Route]:
     pool = [r for r in ordered if len(r.middle) == longest]
     if len(pool) < n:
         pool = ordered
-    if len(pool) <= n:
-        return list(pool)
-    return [pool[i * len(pool) // n] for i in range(n)]
+    picks: list[Route] = []
+    taken: set[int] = set()
+    for i in range(min(n, len(pool))):
+        start = i * len(pool) // n
+        for j in range(start, start + len(pool)):
+            k = j % len(pool)
+            if k not in taken and valid(pool[k]):
+                taken.add(k)
+                picks.append(pool[k])
+                break
+    return picks
 
 
 def readable(route: Route) -> bool:
@@ -106,9 +118,10 @@ def candidates(
     """`n` spread routes as strictly valid courses, each with its bytes; with `using`,
     only routes holding at least one of those kinds; with `rail_only`, only routes
     starting down a rail (which needs `rails`)."""
-    found = search(inventory, plate_offsets=STANDARD_SQUARE, max_middle=max_middle, rails=rails,
-                   max_rails=max_rails, min_rails=max(min_rails, 1 if rail_only else 0),
-                   levels=levels)
+    found = _candidates(
+        inventory, _plates(STANDARD_SQUARE), max_middle, rails, max_rails,
+        max(min_rails, 1 if rail_only else 0), levels,
+    )
     routes = spread(
         [r for r in found
          if readable(r)
@@ -116,6 +129,7 @@ def candidates(
          and (not rail_only or r.rails)
          and (not climb_only or any(drop < 0 for _, _, drop in r.rails))],
         n,
+        lambda r: _is_valid(r, inventory, STANDARD_SQUARE),
     )
     out = []
     for i, route in enumerate(routes, 1):

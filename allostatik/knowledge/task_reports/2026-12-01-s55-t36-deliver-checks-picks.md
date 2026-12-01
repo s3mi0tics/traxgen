@@ -1,8 +1,8 @@
 # s55-t36 — deliver checks only the routes it picks
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** _written at close_
+**In one paragraph:** `deliver` now spreads its picks over the unchecked candidates and checks only from each pick's place forward. Picking 8 two-rail courses at depth 2 took 121 s, against the full checked search's 356 s (s55-t17's measurement). All 8 were VALID, on 8 different launch pads. The full suite is green: 1595.
 
 ## Open (written before the work)
 
@@ -16,3 +16,12 @@
   4. *Reads:* tests, and timings before and after.
   5. *Check:* tests, plus `time` on the same call before and after.
 - **Outcomes declared before any live run:** none, because there is no live run.
+
+## Close
+
+- **What changed:** `scripts/deliver.py` (`spread(routes, n, valid)` skips forward from each pick; `candidates` uses `_candidates` and `_is_valid`), `tests/test_deliver.py` (1 test).
+- **Evidence:** `task_check`: in scope. Full suite: 1595 passed. Timing: `candidates(S, 8, 2, rails=True, max_rails=2, min_rails=1)` 120.7 s, 8 picks, 8 pads, all VALID.
+- **Decisions made inside the task:** spacing is over unchecked candidates. Almost all pass, so the spread barely moves.
+- **For the record:** the remaining cost is listing and sorting the candidates, about 100 s at two rails. Sampling while walking would remove it, and is the next scaling step.
+- **Friction:** two heredocs collided in one command (`EOF` inside `EOF`) and wrote shell lines into a test file. ruff caught it. Use distinct delimiters.
+- **Next:** the session close.

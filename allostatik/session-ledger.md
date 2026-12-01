@@ -327,3 +327,4 @@ TASK-OPEN s55-t36 base=eb643a7 scope=scripts/deliver.py,tests/test_deliver.py
 TASK-CLOSED s55-t36 DONE
 TASK-OPEN s55-t37 base=3a848bb scope=traxgen/route_search.py,tests/test_route_search.py
 TASK-CLOSED s55-t37 DONE
+TASK-OPEN s55-t38 base=66572a7 scope=traxgen/track_graph.py,tests/test_track_graph.py

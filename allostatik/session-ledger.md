@@ -265,3 +265,4 @@ TASK-OPEN s55-t5 base=25dc88e scope=traxgen/android.py,scripts/render_course.py,
 TASK-CLOSED s55-t5 DONE
 TASK-OPEN s55-t6 base=a56a022 scope=traxgen/__main__.py,tests/test_main.py
 TASK-CLOSED s55-t6 DONE
+TASK-OPEN s55-t7 base=e2410da scope=scripts/deliver.py,tests/test_deliver.py

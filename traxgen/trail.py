@@ -16,11 +16,19 @@ since cells reach the screen through `ring_board.screen_position`, fitted there
 finish has been seen in a run (D093, D113). Any other start or goal piece, or any
 other board, is refused rather than read through the wrong map.
 
-A trail is pixels that changed between the frame before play and the last frame,
-split into 8-connected pieces. The launch pad's raised top hides a trail's first
-stretch, so a piece belongs to a pad when any of its pixels is within NEAR_PX of
-the pad's centre, and its end is its pixel farthest from that centre. Pads less
-than about two cells apart can claim each other's trails (s52-t4, ring boards).
+A trail is pixels that changed between the frame before play and the last frame.
+It breaks where it passes behind a piece, so pieces closer than GAP_PX are joined
+into one trail (s55-t4). The launch pad's raised top hides a trail's first
+stretch, so a trail belongs to a pad when any of its pixels is within NEAR_PX of
+the pad's screen point. Its end is the end of the trail itself, found by walking
+along it: of the two pixels farthest apart along the trail, the one farther from
+the pad. The pixel farthest from the pad in a straight line lands mid-loop on a
+trail that comes back (PROBOOK12, s55-t4). Pads less than about two cells apart
+can claim each other's trails (s52-t4, ring boards).
+
+A pad or goal on stacker towers is drawn higher on screen than its cell
+(PROBOOK12's launch pad sits on two towers, 28 small stackers). Its screen point
+is its cell's, raised RAISE_PX per small stacker (#37, s55-t4).
 
 A goal rail catches a marble travelling one way only. A marble that rolls at a
 turned rail stops against its foot, inside the goal's cell and nearer its centre
@@ -35,10 +43,11 @@ from __future__ import annotations
 
 import io
 import math
-from collections.abc import Sequence
+from collections import deque
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageFilter
 
 from traxgen.android import FinishReading, FinishStatus
 from traxgen.domain import Course
@@ -51,6 +60,19 @@ from traxgen.types import TileKind
 DIFF_MIN = 60  # summed |RGB| change, before -> last, that counts as trail
 MIN_PIECE_PX = 40
 NEAR_PX = 140.0
+# Trail pieces this close are one trail broken behind a piece: the widest such
+# gap on the PROBOOK12-family runs is ~9 px (s55-t4).
+GAP_PX = 12
+# Screen offset of one small stacker of height, (dx, dy) px. Geometric, from one
+# frame: the lime tops of PROBOOK12's two plain two-tower stacks at (-3,2) and
+# (-3,-1), 28 small each, against their cells' ground points (`PROBOOK12/before.png`,
+# per stack (-0.61, -7.16) and (-0.71, -7.14)). Not fitted to any trail.
+RAISE_PX = (-0.66, -7.15)
+# A stacker tower is 14 small stackers tall (docs/refs/tree-node-height-semantics.md).
+TOWER_SMALL = 14
+TOWERS = frozenset({TileKind.STACKER_TOWER_CLOSED, TileKind.STACKER_TOWER_OPENED})
+SMALL_HEIGHT = 0.36  # one small stacker, in the format's layer_height units
+
 # In-goal cut, fitted on s52-t4's four runs (ends in goals 3-35 px; held in a
 # switch one cell short, 60 px). Since then: generated routes 26-37 px (s52-t20,
 # s53-t6), GOAL_BASIN 26-32 px from its centre (s52-t19).
@@ -100,6 +122,9 @@ class TrailLayout:
     # Each GOAL_RAIL's cell and the travel direction it catches. A goal missing
     # here (GOAL_BASIN) catches from any side.
     catches: tuple[tuple[Cell, int], ...] = ()
+    # Height in small stackers of each pad and goal standing above the ground;
+    # a cell missing here is at ground level.
+    heights: tuple[tuple[Cell, int], ...] = ()
 
 
 class TrailUnreadableError(ValueError):
@@ -144,6 +169,38 @@ def pieces(mask: Image.Image) -> list[list[Pixel]]:
     return out
 
 
+def tile_heights(course: Course) -> Iterator[tuple[TileKind, Cell, int]]:
+    """Every tile's kind, world cell and height in small stackers above the baseplate.
+
+    A tile stands on its parent: its own `height_in_small_stacker` above the
+    parent's top, which is the parent's height, plus TOWER_SMALL for a stacker
+    tower. A layer above the baseplates adds its `layer_height` (5.04 = 14 small
+    on a LARGE_LAYER); baseplates count as 0 whether the file says 0.0 (generated)
+    or -0.2 (app-saved).
+    """
+    for layer in course.layer_construction_data:
+        base = (
+            0 if layer.layer_kind.name.startswith("BASE")
+            else round(layer.layer_height / SMALL_HEIGHT)
+        )
+        for cell in layer.cell_construction_datas:
+            world = layer.world_hex_position + cell.local_hex_position
+            stack = [(cell.tree_node_data, base)]
+            while stack:
+                node, below = stack.pop()
+                data = node.construction_data
+                height = below + data.height_in_small_stacker
+                yield data.kind, (world.y, world.x), height
+                top = height + (TOWER_SMALL if data.kind in TOWERS else 0)
+                stack.extend((child, top) for child in node.children)
+
+
+def screen_point(cell: Cell, height: int = 0) -> tuple[float, float]:
+    """Where a tile on `cell`, `height` small stackers up, is drawn on the standard square."""
+    x, y = screen_position(HexVector(y=cell[0], x=cell[1]))
+    return (x + RAISE_PX[0] * height, y + RAISE_PX[1] * height)
+
+
 def heading(piece: Sequence[Pixel], end: Pixel) -> int | None:
     """The world direction the trail runs along on screen as it reaches `end`.
 
@@ -169,26 +226,78 @@ def catching_direction(rail_rotation: int) -> int:
     return (rail_rotation + 5) % 6
 
 
+def _trails(mask: Image.Image) -> tuple[set[Pixel], bytes, int, int]:
+    """The mask's kept pixels (pieces of at least MIN_PIECE_PX) and the mask widened
+    by GAP_PX, which a walk along a trail may cross where the trail broke."""
+    kept: set[Pixel] = set()
+    for piece in pieces(mask):
+        kept.update(piece)
+    wide = mask.point(lambda v: 255 * v).filter(ImageFilter.MaxFilter(GAP_PX + 1)).tobytes()
+    return kept, wide, mask.width, mask.height
+
+
+def _walk(start: Pixel, wide: bytes, w: int, h: int) -> dict[Pixel, int]:
+    """Steps from `start` to every pixel reachable through the widened mask."""
+    dist = {start: 0}
+    queue = deque([start])
+    while queue:
+        x, y = queue.popleft()
+        step = dist[(x, y)] + 1
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                n = (x + dx, y + dy)
+                if n not in dist and 0 <= n[0] < w and 0 <= n[1] < h and wide[n[1] * w + n[0]]:
+                    dist[n] = step
+                    queue.append(n)
+    return dist
+
+
 def read(
-    before: Image.Image, last: Image.Image, pads: Sequence[tuple[str, Cell]], goals: Sequence[Cell]
+    before: Image.Image,
+    last: Image.Image,
+    pads: Sequence[tuple[str, Cell]],
+    goals: Sequence[Cell],
+    heights: Sequence[tuple[Cell, int]] = (),
 ) -> list[TrailEnd]:
-    """Every trail near each pad, with its end and the nearest goal; `no trail` as end None."""
-    found = pieces(trail_mask(before, last))
-    goal_px = [(screen_position(HexVector(y=y, x=x)), (y, x)) for y, x in goals]
+    """Every trail near each pad, with its end and the nearest goal; `no trail` as end None.
+
+    Each trail is followed on its own and belongs to the one pad it passes
+    nearest, within NEAR_PX, so a pad with two routes gives two ends and a trail
+    passing a second pad is not claimed twice. A trail's end is whichever of
+    its two ends along the trail is farther from its pad.
+    """
+    high = dict(heights)
+    kept, wide, w, h = _trails(trail_mask(before, last))
+    goal_px = [(screen_point(cell, high.get(cell, 0)), cell) for cell in goals]
+    centres = [(name, screen_point(cell, high.get(cell, 0))) for name, cell in pads]
+    mine: dict[str, list[tuple[list[Pixel], dict[Pixel, int]]]] = {n: [] for n, _ in pads}
+    left = set(kept)
+    while left:
+        reach = _walk(next(iter(left)), wide, w, h)
+        trail = [q for q in left if q in reach]
+        left -= set(trail)
+        near = [
+            (min(math.dist(q, c) for q in trail), name)
+            for name, c in centres
+        ]
+        d, owner = min(near) if near else (math.inf, "")
+        if d < NEAR_PX:
+            mine[owner].append((trail, reach))
     out: list[TrailEnd] = []
-    for name, (py, px) in pads:
-        centre = screen_position(HexVector(y=py, x=px))
-        mine = [p for p in found if min(math.dist(q, centre) for q in p) < NEAR_PX]
-        if not mine:
+    for name, centre in centres:
+        if not mine[name]:
             out.append(TrailEnd(name, None, None, None, 0))
             continue
-        for piece in mine:
-            end = max(piece, key=lambda q: math.dist(q, centre))
+        for trail, reach in mine[name]:
+            a = max(trail, key=lambda q: reach[q])
+            back = _walk(a, wide, w, h)
+            b = max(trail, key=lambda q: back[q])
+            end = a if math.dist(a, centre) >= math.dist(b, centre) else b
             if goal_px:
-                d, goal = min((math.dist(end, gp), cell) for gp, cell in goal_px)
-                out.append(TrailEnd(name, end, goal, round(d, 1), len(piece), heading(piece, end)))
+                d, goal = min((math.dist(end, gp), gc) for gp, gc in goal_px)
+                out.append(TrailEnd(name, end, goal, round(d, 1), len(trail), heading(trail, end)))
             else:
-                out.append(TrailEnd(name, end, None, None, len(piece), heading(piece, end)))
+                out.append(TrailEnd(name, end, None, None, len(trail), heading(trail, end)))
     return out
 
 
@@ -216,7 +325,11 @@ def trail_layout(course: Course) -> TrailLayout:
         for t in tiles
         if t.kind is TileKind.GOAL_RAIL
     )
-    return TrailLayout(pads, goals, catches)
+    ends = LAUNCH_PADS | GOALS
+    heights = tuple(
+        sorted({(cell, h) for kind, cell, h in tile_heights(course) if kind in ends and h})
+    )
+    return TrailLayout(pads, goals, catches, heights)
 
 
 def judge_trail(before_png: bytes, last_png: bytes, layout: TrailLayout) -> TrailReading:
@@ -233,7 +346,7 @@ def judge_trail(before_png: bytes, last_png: bytes, layout: TrailLayout) -> Trai
     """
     ends = read(
         Image.open(io.BytesIO(before_png)), Image.open(io.BytesIO(last_png)),
-        layout.pads, layout.goals,
+        layout.pads, layout.goals, layout.heights,
     )
     seen = [e for e in ends if e.end is not None]
     if not seen:

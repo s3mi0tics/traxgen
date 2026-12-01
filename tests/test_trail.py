@@ -21,6 +21,7 @@ from traxgen.parser import parse_course
 from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import screen_position
 from traxgen.trail import (
+    GAP_PX,
     NEAR_PX,
     TrailEnd,
     TrailLayout,
@@ -28,6 +29,8 @@ from traxgen.trail import (
     TrailUnreadableError,
     decide_finish,
     judge_trail,
+    screen_point,
+    tile_heights,
     trail_layout,
 )
 from traxgen.types import TileKind
@@ -182,17 +185,20 @@ def test_a_goal_with_no_catching_direction_keeps_the_distance_rule() -> None:
 
 
 DATASET = Path("screenshots/trail_cases/s54t7_dataset.json")
-# The two finishes s54-t7 found no pixel rule reads: a trail lost green on green
-# on a ladder, and a pad claiming its neighbour's trail (s52-t4).
-KNOWN_LOST = {"95LZ9N3ISO", "TKLKNFJGT3"}
+# Launch pad on two stacker towers, 28 small stackers up (#37).
+RAISED = {"PROBOOK12", "THIIEUH35Z", "W8IEN7MG92", "I4BA3N5V6Y", "8I8EVU4NCU"}
 
 
-def test_the_labelled_runs_give_no_false_finish() -> None:
-    """s54-t7's labelled set, through judge_trail: no miss reads finished, and every
-    finish reads finished but the two s54-t7 named. Labels predate the rule."""
+def test_the_labelled_runs_read_right() -> None:
+    """s54-t7's labelled set, through judge_trail. Labels predate the rule.
+
+    s55-t4: every finish reads finished, every miss reads not finished or unread
+    (W8IEN7MG92 and NEJM79WSO7 stop against a turned rail), and every raised-pad
+    run is read, none of them before s55-t4."""
     if not DATASET.exists():
         pytest.skip("no s54-t7 dataset on this machine")
-    false_finish, lost, read_right = [], [], 0
+    table: dict[tuple[str, object], int] = {}
+    raised_read = 0
     for entry in json.loads(DATASET.read_text()):
         if not Path(entry["last"]).exists():
             continue
@@ -200,18 +206,54 @@ def test_the_labelled_runs_give_no_false_finish() -> None:
         reading = judge_trail(
             Path(entry["before"]).read_bytes(), Path(entry["last"]).read_bytes(), layout
         )
-        finished = all(p["truth"] == "finished" for p in entry["pads"])
-        if reading.finished is True and not finished:
-            false_finish.append(entry["code"])
-        elif finished and reading.finished is not True and reading.ends and any(
-            e.end is not None for e in reading.ends
-        ):
-            lost.append(entry["code"])
-        elif finished and reading.finished is True:
-            read_right += 1
-    assert false_finish == []
-    assert set(lost) <= KNOWN_LOST
-    assert read_right >= 13
+        truth = "finished" if all(p["truth"] == "finished" for p in entry["pads"]) else "missed"
+        table[(truth, reading.finished)] = table.get((truth, reading.finished), 0) + 1
+        if entry["code"] in RAISED and any(e.end is not None for e in reading.ends):
+            raised_read += 1
+    assert table.get(("missed", True), 0) == 0
+    assert table == {("finished", True): 17, ("missed", False): 10, ("missed", None): 2}
+    assert raised_read == 12  # PROBOOK12, THIIEUH35Z, W8IEN7MG92, 5 + 4 runs of the turned goals
+
+
+def test_a_tile_on_two_towers_stands_28_small_stackers_up() -> None:
+    """PROBOOK12's launch pad: two closed towers of 14 small each, nothing between."""
+    if not DATASET.exists():
+        pytest.skip("no s54-t7 dataset on this machine")
+    [entry] = [e for e in json.loads(DATASET.read_text()) if e["code"] == "PROBOOK12"]
+    found = {
+        (k, c): h for k, c, h in tile_heights(parse_course(Path(entry["course_path"]).read_bytes()))
+    }
+    assert found[(TileKind.STARTER, (1, -5))] == 28
+    assert found[(TileKind.GOAL_RAIL, (-1, 4))] == 0
+
+
+def test_a_generated_course_is_all_at_ground_level() -> None:
+    assert {h for _, _, h in tile_heights(course(ROUTE))} == {0}
+    assert trail_layout(course(ROUTE)).heights == ()
+
+
+def test_height_raises_the_screen_point_up_the_screen() -> None:
+    gx, gy = screen_point((-3, 2))
+    x, y = screen_point((-3, 2), 28)
+    assert (gx, gy) == screen_position(HexVector(y=-3, x=2))
+    assert y < gy - 190 and abs(x - gx) < 25
+
+
+def test_a_trail_broken_behind_a_piece_is_one_trail() -> None:
+    """A gap narrower than GAP_PX joins; the end is the far end of the far piece."""
+    before = Image.new("RGB", FRAME, (40, 140, 190))
+    last = before.copy()
+    draw = ImageDraw.Draw(last)
+    (sx, sy) = screen_position(HexVector(y=-3, x=2))
+    (gx, gy) = screen_position(HexVector(y=-2, x=3))
+    mid = (sx + 0.6 * (gx - sx), sy + 0.6 * (gy - sy))
+    gap = (sx + 0.63 * (gx - sx), sy + 0.63 * (gy - sy))
+    draw.line([(sx + 0.4 * (gx - sx), sy + 0.4 * (gy - sy)), mid], fill=(230, 40, 140), width=5)
+    draw.line([gap, (gx, gy)], fill=(230, 40, 140), width=5)
+    assert math.dist(mid, gap) < GAP_PX
+    reading = judge_trail(png(before), png(last), LAYOUT)
+    [end, _] = reading.ends
+    assert end.end is not None and math.dist(end.end, (gx, gy)) < 5
 
 
 # --- which reading decides ----------------------------------------------------

@@ -297,3 +297,4 @@ TASK-OPEN s55-t21 base=23386d6 scope=scripts/read_ring_exits.py,tests/test_read_
 TASK-CLOSED s55-t21 DONE
 TASK-OPEN s55-t22 base=ad47222 scope=traxgen/track_graph.py,tests/test_track_graph.py,traxgen/route_search.py,tests/test_route_search.py
 TASK-CLOSED s55-t22 DONE
+TASK-OPEN s55-t23 base=ec09ac5 scope=tests/test_main.py,tests/test_deliver.py,tests/test_route_search.py

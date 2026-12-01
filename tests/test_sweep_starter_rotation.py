@@ -29,6 +29,8 @@ Path: traxgen/tests/test_sweep_starter_rotation.py
 
 from __future__ import annotations
 
+import dataclasses
+import hashlib
 import json
 
 import pytest
@@ -58,7 +60,7 @@ from scripts.sweep_starter_rotation import (
     direction_position,
 )
 from traxgen.generator import generate_minimal
-from traxgen.hex import ORIGIN, HexVector
+from traxgen.hex import HEX_DIRECTIONS, ORIGIN, HexVector
 from traxgen.serializer import serialize_course
 from traxgen.types import TileKind
 
@@ -156,6 +158,79 @@ def test_control_variant_is_byte_identical_to_generator() -> None:
         base, starter_rot=0, goal_pos=CONTROL_GOAL_POS, goal_rot=CONTROL_GOAL_ROT
     )
     assert serialize_course(rebuilt) == serialize_course(base)
+
+
+# sha256 over the serialized bytes of every variant `_every_variant()` yields,
+# computed on 2026-12-01 (s55-t47) with the old builder, which edited
+# `generate_minimal()`'s layer in place, and reproduced by the
+# `layout.build_course` delegation before the old code was deleted.
+EVERY_VARIANT_SHA256 = "9b07f9f3b5419ee64a53eb8a9fedaab0c39f5d77bdc2b6d7aa6648b1a68080ec"
+
+
+def _every_variant() -> list[bytes]:
+    """4,320 variants: the default starter and 19 explicit cells within 2 of the origin,
+    each with a goal on all six neighbours, at every starter and goal rotation."""
+    base = generate_minimal()
+    starts: list[HexVector | None] = [None] + [
+        HexVector(y=y, x=x)
+        for y in range(-2, 3)
+        for x in range(-2, 3)
+        if ORIGIN.distance_to(HexVector(y=y, x=x)) <= 2
+    ]
+    payloads = []
+    for starter_pos in starts:
+        centre = ORIGIN if starter_pos is None else starter_pos
+        for dy, dx in HEX_DIRECTIONS:
+            for s in range(6):
+                for r in range(6):
+                    payloads.append(
+                        serialize_course(
+                            build_variant(
+                                base,
+                                starter_rot=s,
+                                goal_pos=centre + HexVector(y=dy, x=dx),
+                                goal_rot=r,
+                                starter_pos=starter_pos,
+                            )
+                        )
+                    )
+    return payloads
+
+
+def test_every_variant_keeps_the_bytes_it_had_before_delegation() -> None:
+    """Moving `build_variant` onto `layout.build_course` changed no sweep's payload."""
+    payloads = _every_variant()
+    assert len(payloads) == 4320
+    digest = hashlib.sha256(b"".join(payloads)).hexdigest()
+    assert digest == EVERY_VARIANT_SHA256
+
+
+def test_control_check_catches_generator_drift() -> None:
+    """A generator whose layer drifts no longer matches the control.
+
+    Before delegation the variant copied `base`'s layer, so the drift reached
+    both sides and this check passed it (plan item 7(a)).
+    """
+    base = generate_minimal()
+    layer = base.layer_construction_data[0]
+    drifted = dataclasses.replace(
+        base,
+        layer_construction_data=(dataclasses.replace(layer, layer_height=-0.2),),
+    )
+    with pytest.raises(RuntimeError, match="byte-identical"):
+        _assert_control_matches_generator(drifted)
+
+
+def test_variant_refuses_a_starter_and_goal_on_one_cell() -> None:
+    """Two tiles in one cell would measure neither."""
+    with pytest.raises(ValueError, match="same cell"):
+        build_variant(
+            generate_minimal(),
+            starter_rot=0,
+            goal_pos=HexVector(y=1, x=1),
+            goal_rot=0,
+            starter_pos=HexVector(y=1, x=1),
+        )
 
 
 @pytest.mark.parametrize("starter_rot", STARTER_ROTATIONS)

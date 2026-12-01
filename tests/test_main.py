@@ -291,7 +291,7 @@ def test_search_is_deterministic(tmp_path: Path) -> None:
 
 
 def test_search_asking_for_more_routes_than_exist_exits_3(tmp_path: Path) -> None:
-    """270 VALID routes have no middle piece; asking for 1,000 of them writes nothing."""
+    """540 VALID routes have no middle piece, 270 per goal; asking for 1,000 writes nothing."""
     stderr = io.StringIO()
     code = main(
         [*SEARCH, "--max-pieces", "0", "--count", "1000", "--out", str(tmp_path / "x.course")],
@@ -299,7 +299,7 @@ def test_search_asking_for_more_routes_than_exist_exits_3(tmp_path: Path) -> Non
     )
     assert code == 3
     assert list(tmp_path.iterdir()) == []
-    assert "found 270 VALID route(s), wanted 1000" in stderr.getvalue()
+    assert "found 540 VALID route(s), wanted 1000" in stderr.getvalue()
 
 
 # The default search's first course, taken from s54-t1's run. It pins what

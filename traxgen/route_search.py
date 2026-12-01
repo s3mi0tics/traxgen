@@ -4,8 +4,10 @@
 vision.md's "Generation": the same graph the checker walks, searched outward
 from the starter -- place a piece whose way in matches the open exit, back up
 at dead ends. A route is a launch pad at rotation 0, some middle pieces, and a
-GOAL_RAIL facing the last exit. Which middle pieces exist is `MIDDLE_TRACKS`:
-the kinds `track_graph` has a measured fixed-track rule for. Every tile sits on
+goal the last exit runs into: a GOAL_RAIL facing it, or a GOAL_BASIN turned so
+one of its ways in faces it (s55-t8). Which middle pieces exist is
+`MIDDLE_TRACKS`: the kinds `track_graph` has a measured track rule for, the
+switches included for the one marble a route carries (D104). Every tile sits on
 a buildable cell (D066) that the app does not draw under its toolbar, so a
 render can see the whole route.
 
@@ -33,16 +35,58 @@ from traxgen.hex import HexVector
 from traxgen.inventory import Inventory
 from traxgen.layout import WorldTile, build_course, world_placements
 from traxgen.ring_board import is_buildable, under_toolbar
-from traxgen.track_graph import CROSS_TRACKS, CURVE_TRACKS, TrackStatus, check_course
+from traxgen.track_graph import (
+    CROSS_TRACKS,
+    CURVE_TRACKS,
+    GOAL_BASIN_ENTRANCES,
+    SWITCH_LEFT_TRACKS,
+    SWITCH_RIGHT_TRACKS,
+    TrackStatus,
+    check_course,
+)
 from traxgen.types import TileKind
 from traxgen.validator import Severity, validate
 
-# The middle pieces the search may place, each with its fixed tracks in its own
-# frame (side in -> side out). Walk order follows this mapping's order. A new
-# passive piece joins the search by joining this registry.
-MIDDLE_TRACKS: Mapping[TileKind, Mapping[int, int]] = MappingProxyType(
-    {TileKind.CURVE: CURVE_TRACKS, TileKind.CROSS: CROSS_TRACKS}
+# The middle pieces the search may place, each with its tracks in its own frame
+# (side in -> side out, None where the piece holds the marble). Walk order
+# follows this mapping's order. A new passive piece joins the search by joining
+# this registry. A switch's tracks are its lever's starting position, which is
+# all one marble sees (D103, D104).
+MIDDLE_TRACKS: Mapping[TileKind, Mapping[int, int | None]] = MappingProxyType(
+    {
+        TileKind.CURVE: CURVE_TRACKS,
+        TileKind.CROSS: CROSS_TRACKS,
+        TileKind.SWITCH_LEFT: SWITCH_LEFT_TRACKS,
+        TileKind.SWITCH_RIGHT: SWITCH_RIGHT_TRACKS,
+    }
 )
+
+GOALS = (TileKind.GOAL_RAIL, TileKind.GOAL_BASIN)
+
+# The order kinds sort in, within a route's tiles. The kinds the search held
+# before s55-t8 keep their old relative order (by TileKind value: CURVE, CROSS,
+# GOAL_RAIL), and the newer ones sort after them, so a set the old search could
+# fully serve hands out the same courses first.
+KIND_RANK: Mapping[TileKind, int] = MappingProxyType({
+    TileKind.STARTER: 0,
+    TileKind.CURVE: 1,
+    TileKind.CROSS: 2,
+    TileKind.GOAL_RAIL: 3,
+    TileKind.SWITCH_LEFT: 4,
+    TileKind.SWITCH_RIGHT: 5,
+    TileKind.GOAL_BASIN: 6,
+})
+
+
+def basin_rotation(travel: int) -> int:
+    """A GOAL_BASIN rotation that catches a marble travelling `travel`.
+
+    It enters by world side (travel + 3) % 6 and is caught when that side,
+    turned into the basin's frame, is one of its ways in (0, 2, 4): any rotation
+    of the same parity. The lowest is taken; the others are the same route.
+    """
+    entered = (travel + 3) % 6
+    return min(r for r in range(6) if (entered - r) % 6 in GOAL_BASIN_ENTRANCES)
 
 # The launch pad's ports at rotation 0 (#15), in walk order.
 _PORTS = tuple(sorted(STARTER_INTRINSIC_PORTS))
@@ -59,7 +103,7 @@ class NoRouteError(LookupError):
 
 @dataclass(frozen=True)
 class Route:
-    """World tiles in walk order: STARTER (rotation 0) first, GOAL_RAIL last."""
+    """World tiles in walk order: STARTER (rotation 0) first, a goal last."""
 
     tiles: tuple[WorldTile, ...]
 
@@ -72,7 +116,7 @@ def _plates(plate_offsets: Sequence[tuple[int, int]]) -> tuple[HexVector, ...]:
     return tuple(HexVector(y=y, x=x) for y, x in plate_offsets)
 
 
-def _steps(tracks: Mapping[int, int], travel: int) -> Iterator[tuple[int, int]]:
+def _steps(tracks: Mapping[int, int | None], travel: int) -> Iterator[tuple[int, int]]:
     """(rotation, new travel) per way through a piece entered while travelling `travel`.
 
     The marble enters by world side `(travel + 3) % 6`, piece side that minus
@@ -100,7 +144,8 @@ def _candidates(
     Pads sorted (y, x), ports (0, 2, 4), then at each cell the goal first and
     `MIDDLE_TRACKS` order, rotation 0..5.
     """
-    if not (inventory.has_tile(TileKind.STARTER) and inventory.has_tile(TileKind.GOAL_RAIL)):
+    goals = [k for k in GOALS if inventory.has_tile(k)]
+    if not (inventory.has_tile(TileKind.STARTER) and goals):
         return
     middle = {k: t for k, t in MIDDLE_TRACKS.items() if inventory.has_tile(k)}
 
@@ -117,7 +162,11 @@ def _candidates(
         nxt = cell.neighbor(travel)
         if nxt in used or not usable(nxt):
             return
-        yield Route((*tiles, (TileKind.GOAL_RAIL, nxt, goal_rotation_for(travel))))
+        for goal in goals:
+            rotation = (
+                goal_rotation_for(travel) if goal is TileKind.GOAL_RAIL else basin_rotation(travel)
+            )
+            yield Route((*tiles, (goal, nxt, rotation)))
         if len(tiles) - 1 >= max_middle:
             return
         for kind, tracks in middle.items():
@@ -167,13 +216,13 @@ def search(
 
 
 def order_key(route: Route) -> tuple:
-    """The most middle pieces first, then pad (y, x), then the tiles themselves."""
+    """The most middle pieces first, then pad (y, x), then the tiles, kinds by `KIND_RANK`."""
     pad = route.tiles[0][1]
     return (
         -len(route.middle),
         pad.y,
         pad.x,
-        tuple((k.value, c.y, c.x, r) for k, c, r in route.tiles),
+        tuple((KIND_RANK[k], c.y, c.x, r) for k, c, r in route.tiles),
     )
 
 

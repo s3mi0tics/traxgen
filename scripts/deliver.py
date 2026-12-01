@@ -44,6 +44,7 @@ from traxgen.ring_board import under_toolbar
 from traxgen.route_search import Route, course_of, order_key, search
 from traxgen.serializer import serialize_course
 from traxgen.trail import decide_finish, judge_trail, trail_layout
+from traxgen.types import TileKind
 from traxgen.validator import validate_strict
 
 OUT = Path(DEFAULT_SCREENSHOT_DIR) / "deliver"
@@ -90,10 +91,16 @@ def readable(route: Route) -> bool:
     return not any(under_toolbar(cell) for _, cell, _ in route.tiles)
 
 
-def candidates(inventory: Inventory, n: int, max_middle: int) -> list[Candidate]:
-    """`n` spread routes as strictly valid courses, each with its bytes."""
+def candidates(
+    inventory: Inventory, n: int, max_middle: int, using: frozenset[TileKind] = frozenset()
+) -> list[Candidate]:
+    """`n` spread routes as strictly valid courses, each with its bytes; with `using`,
+    only routes holding at least one of those kinds."""
     found = search(inventory, plate_offsets=STANDARD_SQUARE, max_middle=max_middle)
-    routes = spread([r for r in found if readable(r)], n)
+    routes = spread(
+        [r for r in found if readable(r) and (not using or {k for k, _, _ in r.tiles} & using)],
+        n,
+    )
     out = []
     for i, route in enumerate(routes, 1):
         course = course_of(route, plate_offsets=STANDARD_SQUARE, title=f"traxgen-deliver-{i}")
@@ -197,6 +204,8 @@ def main(
     parser.add_argument("--candidates", type=int, default=None,
                         help="courses to play (default: twice --count)")
     parser.add_argument("--max-pieces", type=int, default=3)
+    parser.add_argument("--with", dest="using", default=None,
+                        help="only routes holding at least one of these kinds, KIND,...")
     args = parser.parse_args(argv)
     inventory = SETS[args.set]
     if args.pieces is not None:
@@ -205,8 +214,14 @@ def main(
         except ValueError as exc:
             parser.error(f"--pieces: {exc}")
     n = args.candidates if args.candidates is not None else 2 * args.count
+    using: frozenset[TileKind] = frozenset()
+    if args.using:
+        try:
+            using = frozenset(TileKind[k.strip().upper()] for k in args.using.split(","))
+        except KeyError as exc:
+            parser.error(f"--with: no piece called {exc}")
 
-    cands = candidates(inventory, n, args.max_pieces)
+    cands = candidates(inventory, n, args.max_pieces, using)
     if not cands:
         print("no VALID route in this palette", file=sys.stderr)
         return 3

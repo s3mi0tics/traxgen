@@ -18,16 +18,20 @@ from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import is_buildable, under_toolbar
 from traxgen.route_search import (
+    GOALS,
+    KIND_RANK,
     MIDDLE_TRACKS,
     NoRouteError,
     Route,
+    _steps,
+    basin_rotation,
     course_of,
     generate_routes,
     order_key,
     search,
 )
 from traxgen.serializer import serialize_course
-from traxgen.track_graph import TrackStatus, check_course
+from traxgen.track_graph import GOAL_BASIN_ENTRANCES, TrackStatus, check_course
 from traxgen.types import TileKind
 from traxgen.validator import validate_strict
 
@@ -52,14 +56,22 @@ def middle_count(course: Course) -> int:
     return len(list(placed_tiles(course))) - 2
 
 
+# The kinds the s52 search held: with only these, it must still find the s52
+# routes in the s52 order (s55-t8 added switches and the goal basin).
+S52_KINDS = with_tiles({
+    TileKind.STARTER: 1, TileKind.CURVE: 28, TileKind.CROSS: 4, TileKind.GOAL_RAIL: 1,
+})
+
+
 @pytest.fixture(scope="module")
 def routes() -> list[Route]:
     return list(search(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=2))
 
 
-def test_the_search_finds_the_s52_routes_in_the_s52_order(routes: list[Route]) -> None:
-    assert len(routes) == S52_DEPTH_2_ROUTES
-    assert tiles_digest(routes) == S52_DEPTH_2_SHA256
+def test_the_search_finds_the_s52_routes_in_the_s52_order() -> None:
+    s52 = list(search(S52_KINDS, plate_offsets=STANDARD_SQUARE, max_middle=2))
+    assert len(s52) == S52_DEPTH_2_ROUTES
+    assert tiles_digest(s52) == S52_DEPTH_2_SHA256
 
 
 def test_every_route_is_valid_by_the_checker_and_the_validator(routes: list[Route]) -> None:
@@ -72,7 +84,7 @@ def test_every_route_is_valid_by_the_checker_and_the_validator(routes: list[Rout
 def test_a_route_is_a_pad_then_middle_pieces_then_a_goal(routes: list[Route]) -> None:
     for route in routes:
         assert route.tiles[0][0] is TileKind.STARTER and route.tiles[0][2] == 0
-        assert route.tiles[-1][0] is TileKind.GOAL_RAIL
+        assert route.tiles[-1][0] in GOALS
         assert route.middle == route.tiles[1:-1]
 
 
@@ -117,11 +129,60 @@ def test_generate_routes_hands_out_the_most_pieces_first() -> None:
 
 
 def test_asking_for_more_routes_than_exist_raises() -> None:
+    """270 launch pad -> goal rail routes, and as many ending in the goal basin (s55-t8)."""
     with pytest.raises(NoRouteError) as exc:
         generate_routes(
             PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=0, count=1000
         )
-    assert (exc.value.found, exc.value.wanted) == (270, 1000)
+    assert (exc.value.found, exc.value.wanted) == (540, 1000)
+
+
+# --- switches and the goal basin (s55-t8) ---------------------------------------
+
+
+def test_the_full_set_reaches_every_piece_the_checker_knows(routes: list[Route]) -> None:
+    kinds = Counter(k for r in routes for k, _, _ in r.tiles)
+    for kind in (TileKind.SWITCH_LEFT, TileKind.SWITCH_RIGHT, TileKind.GOAL_BASIN):
+        assert kinds[kind] > 0
+
+
+def test_every_switch_and_basin_route_is_valid(routes: list[Route]) -> None:
+    new = [r for r in routes if {k for k, _, _ in r.tiles} & {
+        TileKind.SWITCH_LEFT, TileKind.SWITCH_RIGHT, TileKind.GOAL_BASIN}]
+    for route in new[:: max(1, len(new) // 300)]:
+        course = course_of(route, plate_offsets=STANDARD_SQUARE)
+        assert check_course(course).status is TrackStatus.VALID
+        validate_strict(course, PRO_VERTICAL_STARTER_SET)
+
+
+def test_a_switch_is_never_entered_by_the_side_that_holds() -> None:
+    """In its own frame SWITCH_LEFT holds by 4, SWITCH_RIGHT by 0 (D103)."""
+    for kind, holds in ((TileKind.SWITCH_LEFT, 4), (TileKind.SWITCH_RIGHT, 0)):
+        tracks = MIDDLE_TRACKS[kind]
+        for travel in range(6):
+            for rotation, _ in _steps(tracks, travel):
+                assert (travel + 3 - rotation) % 6 != holds
+
+
+@pytest.mark.parametrize("travel", range(6))
+def test_a_basin_faces_a_way_in_to_the_marble(travel: int) -> None:
+    rotation = basin_rotation(travel)
+    assert ((travel + 3) % 6 - rotation) % 6 in GOAL_BASIN_ENTRANCES
+
+
+def test_a_basin_only_palette_ends_every_route_in_the_basin() -> None:
+    basin = with_tiles({TileKind.STARTER: 1, TileKind.CURVE: 2, TileKind.GOAL_BASIN: 1})
+    found = list(search(basin, plate_offsets=STANDARD_SQUARE, max_middle=1))
+    assert found and all(r.tiles[-1][0] is TileKind.GOAL_BASIN for r in found)
+
+
+def test_the_old_kinds_sort_before_the_new_ones_at_a_tie() -> None:
+    assert [KIND_RANK[k] for k in (TileKind.CURVE, TileKind.CROSS, TileKind.GOAL_RAIL)] == sorted(
+        KIND_RANK[k] for k in (TileKind.CURVE, TileKind.CROSS, TileKind.GOAL_RAIL)
+    )
+    old = max(KIND_RANK[k] for k in (TileKind.CURVE, TileKind.CROSS, TileKind.GOAL_RAIL))
+    assert all(KIND_RANK[k] > old for k in (
+        TileKind.SWITCH_LEFT, TileKind.SWITCH_RIGHT, TileKind.GOAL_BASIN))
 
 
 def test_the_search_never_places_more_of_a_kind_than_the_inventory_holds() -> None:

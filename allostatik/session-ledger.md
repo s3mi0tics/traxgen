@@ -375,3 +375,7 @@ TASK-CLOSED s55-t50 DONE
 TASK-CLOSED s55-t55 DONE
 TASK-OPEN s55-t57 base=70598c7 scope=
 TASK-CLOSED s55-t57 DONE
+TASK-OPEN s55-t61 base=8c0ac06 scope=traxgen/heights.py,tests/test_heights.py,traxgen/track_graph.py,tests/test_track_graph.py,traxgen/route_search.py,tests/test_route_search.py,traxgen/validator.py,tests/test_validator.py
+TASK-OPEN s55-t62 base=8c0ac06 scope=scripts/probe_board_screen.py,tests/test_probe_board_screen.py
+TASK-OPEN s55-t65 base=8c0ac06 scope=scripts/analyze_run_times.py,tests/test_analyze_run_times.py
+TASK-OPEN s55-t63 base=8c0ac06 scope=

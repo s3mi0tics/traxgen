@@ -85,8 +85,8 @@ def test_exit_pair_flips_with_parity_and_returns_at_two() -> None:
     """The claim that makes this a parity model rather than a rotating one."""
     assert predicted_exits(0) == predicted_exits(2) == predicted_exits(4) == EVEN_EXITS
     assert predicted_exits(1) == predicted_exits(3) == predicted_exits(5) == ODD_EXITS
-    assert EVEN_EXITS == {DIR_E, DIR_NW}
-    assert ODD_EXITS == {DIR_NE, DIR_W}
+    assert {DIR_E, DIR_NW} == EVEN_EXITS
+    assert {DIR_NE, DIR_W} == ODD_EXITS
 
 
 def test_a_rotating_exit_set_would_not_fit_the_s2_observation() -> None:

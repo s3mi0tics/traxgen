@@ -111,7 +111,7 @@ import json
 import sys
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from traxgen.android import (
@@ -578,7 +578,7 @@ def main(argv: list[str] | None = None) -> int:
 
     sidecar = args.output_dir / "results.json"
     meta = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "held_goal": {
             "y": HELD_GOAL_POS.y,
             "x": HELD_GOAL_POS.x,

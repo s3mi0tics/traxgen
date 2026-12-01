@@ -30,7 +30,7 @@ def main() -> None:
 
     for layer in course.layer_construction_data:
         for cell in layer.cell_construction_datas:
-            for depth, cd in walk(cell.tree_node_data):
+            for _depth, cd in walk(cell.tree_node_data):
                 kind_counts[cd.kind] += 1
                 height_by_kind.setdefault(cd.kind, Counter())[cd.height_in_small_stacker] += 1
 
@@ -54,14 +54,18 @@ def main() -> None:
             print(f"\n  layer_id={layer.layer_id} cell@{cell.local_hex_position}:")
             for depth, cd in walk(cell.tree_node_data):
                 indent = "    " + "  " * depth
-                print(f"{indent}{cd.kind.name} h={cd.height_in_small_stacker} rot={cd.hex_rotation}")
+                print(
+                    f"{indent}{cd.kind.name} h={cd.height_in_small_stacker} rot={cd.hex_rotation}"
+                )
             shown += 1
         if shown >= 5:
             break
 
     print()
     print("=== Quick sanity questions ===")
-    has_stacker_nodes = kind_counts.get(TileKind.STACKER, 0) + kind_counts.get(TileKind.STACKER_SMALL, 0)
+    has_stacker_nodes = kind_counts.get(TileKind.STACKER, 0) + kind_counts.get(
+        TileKind.STACKER_SMALL, 0
+    )
     print(f"  Does STACKER/STACKER_SMALL appear as its own tree node?  "
           f"{'YES' if has_stacker_nodes else 'NO'}  (count={has_stacker_nodes})")
 

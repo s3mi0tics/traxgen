@@ -70,7 +70,7 @@ def main() -> None:
         kind_groups.setdefault(layer.layer_kind.name, []).append(layer)
     for kind_name, layers in sorted(kind_groups.items()):
         print(f"  {kind_name}: {len(layers)} layers (sample ids: "
-              f"{[l.layer_id for l in layers[:5]]}{'...' if len(layers) > 5 else ''})")
+              f"{[lay.layer_id for lay in layers[:5]]}{'...' if len(layers) > 5 else ''})")
 
     # --- Q2: Occupied local_hex_position extents per baseplate -----------
     print()

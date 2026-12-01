@@ -177,7 +177,8 @@ class EmulatorNotReadyError(AndroidAutomationError):
     """The emulator is not running, not visible to adb, or not booted."""
 
 
-class UiConditionTimeout(AndroidAutomationError):
+# Public name, imported by callers and tests; renaming to *Error would break them.
+class UiConditionTimeout(AndroidAutomationError):  # noqa: N818
     """A polled UI condition did not become true within its timeout."""
 
 

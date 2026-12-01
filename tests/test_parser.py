@@ -29,7 +29,7 @@ def _format_diffs(diffs: list) -> str:
 
 @pytest.mark.parametrize("code", ["GDZJZA3J3T"])
 def test_parse_matches_dump(code: str) -> None:
-    """Parsing a .course file produces a dict structurally identical to murmelbahn's /dump output."""
+    """Parsing a .course file gives a dict structurally identical to murmelbahn's /dump output."""
     course_bytes = (FIXTURES_DIR / f"{code}.course").read_bytes()
     expected = json.loads((FIXTURES_DIR / f"{code}.dump.txt").read_text())
 

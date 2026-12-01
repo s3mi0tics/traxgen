@@ -41,7 +41,7 @@ from traxgen.hex import HexVector
 
 
 def _name_to_camel(name: str) -> str:
-    """Convert SCREAMING_SNAKE_CASE to CamelCase. POWER_2022 -> Power2022, FLEX_TUBE_240 -> FlexTube240."""
+    """SCREAMING_SNAKE_CASE to CamelCase: POWER_2022 -> Power2022, FLEX_TUBE_240 -> FlexTube240."""
     return "".join(chunk.title() for chunk in name.split("_"))
 
 
@@ -128,7 +128,9 @@ def _balcony(b: WallBalconyConstructionData) -> dict[str, Any]:
         "retainer_id": b.retainer_id,
         "wall_side": _enum(b.wall_side),
         "wall_coordinate": _wall_coordinate(b.wall_coordinate),
-        "cell_construction_datas": None if b.cell_construction_data is None else _cell(b.cell_construction_data),
+        "cell_construction_datas": (
+            None if b.cell_construction_data is None else _cell(b.cell_construction_data)
+        ),
     }
 
 

@@ -23,7 +23,7 @@ FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
 def _first_diff_offset(a: bytes, b: bytes) -> int:
     """Offset of first differing byte, or len(shorter) if one is a prefix of the other."""
-    for i, (x, y) in enumerate(zip(a, b)):
+    for i, (x, y) in enumerate(zip(a, b, strict=False)):
         if x != y:
             return i
     return min(len(a), len(b))

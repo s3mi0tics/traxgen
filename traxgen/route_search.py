@@ -50,6 +50,7 @@ from traxgen.track_graph import (
     RAIL_PORT_Y,
     SWITCH_LEFT_TRACKS,
     SWITCH_RIGHT_TRACKS,
+    THREEWAY_TRACKS,
     TrackStatus,
     check_course,
 )
@@ -67,6 +68,7 @@ MIDDLE_TRACKS: Mapping[TileKind, Mapping[int, int | None]] = MappingProxyType(
         TileKind.CROSS: CROSS_TRACKS,
         TileKind.SWITCH_LEFT: SWITCH_LEFT_TRACKS,
         TileKind.SWITCH_RIGHT: SWITCH_RIGHT_TRACKS,
+        TileKind.THREEWAY: THREEWAY_TRACKS,
     }
 )
 
@@ -99,6 +101,7 @@ KIND_RANK: Mapping[TileKind, int] = MappingProxyType({
     TileKind.SWITCH_LEFT: 4,
     TileKind.SWITCH_RIGHT: 5,
     TileKind.GOAL_BASIN: 6,
+    TileKind.THREEWAY: 7,
 })
 
 

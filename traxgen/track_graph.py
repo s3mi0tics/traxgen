@@ -19,7 +19,7 @@ UNMEASURED, never a guess.
 
 First build: STARTER and GOAL_RAIL, flat on baseplates, no rails; CURVE since
 s46, CROSS since s47, SWITCH_LEFT and SWITCH_RIGHT since s48, for one marble
-per switch; GOAL_BASIN since s52.
+per switch; GOAL_BASIN since s52; THREEWAY since s55.
 
 Since s55-t12, tiles may stand on stackers and STRAIGHT rails join them
 (s55-t10, t11). A rail carries the marble from one piece's side to the far
@@ -238,10 +238,18 @@ def tracks_rule(tracks: Mapping[int, int | None]) -> PieceRule:
     return rule
 
 
+# THREEWAY's tracks, in its own frame: entered by side 1, 2 or 3 it leaves by 5;
+# entered by 5 it leaves by 2; sides 0 and 4 take no marble. Measured on the
+# goal-less ring board `MAUP8GIGME` (s55-t21), each side once, read by
+# `scripts/read_ring_exits.py`, which reads the CURVE and CROSS boards exactly.
+# The corpus agrees: rail ends on sides 1, 2, 3 and 5 only (s52-t13).
+THREEWAY_TRACKS: Mapping[int, int | None] = MappingProxyType({1: 5, 2: 5, 3: 5, 5: 2})
+
 curve_rule = tracks_rule(CURVE_TRACKS)
 cross_rule = tracks_rule(CROSS_TRACKS)
 switch_left_rule = tracks_rule(SWITCH_LEFT_TRACKS)
 switch_right_rule = tracks_rule(SWITCH_RIGHT_TRACKS)
+threeway_rule = tracks_rule(THREEWAY_TRACKS)
 
 
 PIECE_RULES: Mapping[TileKind, PieceRule] = MappingProxyType(
@@ -253,6 +261,7 @@ PIECE_RULES: Mapping[TileKind, PieceRule] = MappingProxyType(
         TileKind.CROSS: cross_rule,
         TileKind.SWITCH_LEFT: switch_left_rule,
         TileKind.SWITCH_RIGHT: switch_right_rule,
+        TileKind.THREEWAY: threeway_rule,
     }
 )
 

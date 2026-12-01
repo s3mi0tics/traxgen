@@ -312,3 +312,12 @@ def test_each_piece_stands_at_the_drops_still_ahead(two_rail_routes: list[Route]
 def test_min_rails_drops_routes_before_they_are_checked() -> None:
     few = list(islice(_candidates(PRO_VERTICAL_STARTER_SET, PLATES, 1, True, 2, 2), 500))
     assert few and all(len(r.rails) == 2 for r in few)
+
+
+def test_the_search_places_the_threeway(routes: list[Route]) -> None:
+    """s55-t22: measured in s55-t21, so the search grows routes through it."""
+    with_threeway = [r for r in routes if any(k is TileKind.THREEWAY for k, _, _ in r.middle)]
+    assert with_threeway
+    for route in with_threeway[:: max(1, len(with_threeway) // 50)]:
+        course = course_of(route, plate_offsets=STANDARD_SQUARE)
+        assert check_course(course).status is TrackStatus.VALID

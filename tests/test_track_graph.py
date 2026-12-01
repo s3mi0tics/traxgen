@@ -23,6 +23,7 @@ from traxgen.plates import is_buildable_on_plate
 from traxgen.serializer import serialize_course
 from traxgen.track_graph import (
     PIECE_RULES,
+    THREEWAY_TRACKS,
     Board,
     Doorway,
     Through,
@@ -158,11 +159,11 @@ def test_a_piece_with_no_rule_makes_the_course_unmeasured() -> None:
     course = course_of(
         (TileKind.STARTER, (0, 0), 0),
         (TileKind.GOAL_RAIL, (-1, 0), 3),
-        (TileKind.THREEWAY, (-4, 3), 0),
+        (TileKind.SPIRAL, (-4, 3), 0),
     )
     verdict = check_course(course)
     assert verdict.status is TrackStatus.UNMEASURED
-    assert "THREEWAY" in verdict.reason
+    assert "SPIRAL" in verdict.reason
 
 
 def test_two_valid_connections_are_two_routes_both_caught() -> None:
@@ -229,9 +230,9 @@ def test_a_ring_of_pieces_is_a_loop_named_at_its_doorway() -> None:
     assert not set(others) & set(RING)  # only one piece attached to the starter
     course = course_of(
         (TileKind.STARTER, (starter.y, starter.x), 1),
-        *((TileKind.THREEWAY, (c.y, c.x), 0) for c in RING),
+        *((TileKind.SPIRAL, (c.y, c.x), 0) for c in RING),
     )
-    verdict = check_course(course, rules={**PIECE_RULES, TileKind.THREEWAY: ring_rule})
+    verdict = check_course(course, rules={**PIECE_RULES, TileKind.SPIRAL: ring_rule})
     assert verdict.status is TrackStatus.INVALID
     assert verdict.reason.startswith("loop")
     # RING[0] is entered twice by *different* sides (from the starter, then from
@@ -247,7 +248,7 @@ def test_without_the_ring_rule_the_same_course_is_unmeasured() -> None:
     starter = CENTRE + HexVector(y=2 * HEX_DIRECTIONS[0][0], x=2 * HEX_DIRECTIONS[0][1])
     course = course_of(
         (TileKind.STARTER, (starter.y, starter.x), 1),
-        *((TileKind.THREEWAY, (c.y, c.x), 0) for c in RING),
+        *((TileKind.SPIRAL, (c.y, c.x), 0) for c in RING),
     )
     assert check_course(course).status is TrackStatus.UNMEASURED
 
@@ -549,9 +550,9 @@ def test_a_route_back_into_its_own_switch_is_unmeasured() -> None:
     course = course_of(
         (TileKind.STARTER, (RING[0].y, RING[0].x), 1),
         (TileKind.SWITCH_LEFT, (CENTRE.y, CENTRE.x), 0),
-        *((TileKind.THREEWAY, (c.y, c.x), 0) for c in RING[2:5]),
+        *((TileKind.SPIRAL, (c.y, c.x), 0) for c in RING[2:5]),
     )
-    verdict = check_course(course, rules={**PIECE_RULES, TileKind.THREEWAY: back_round})
+    verdict = check_course(course, rules={**PIECE_RULES, TileKind.SPIRAL: back_round})
     assert verdict.status is TrackStatus.UNMEASURED, verdict
     assert verdict.at == Doorway(cell=CENTRE, side=4)
 
@@ -673,12 +674,47 @@ def test_every_rail_landing_reads_as_the_app_played_it(name: str) -> None:
 
 def test_a_rail_end_at_an_unmeasured_piece_is_unmeasured() -> None:
     """Swap the CROSS in into_cross for a piece with a rule but no rail run: none exist yet,
-    so inject a rule for THREEWAY and check the rail end is still refused."""
+    so inject a rule for SPIRAL and check the rail end is still refused."""
     placed = {s.name: (s, p) for _, tests, _ in rail_landings.build_boards() for s, p in tests}
     spec, pad = placed["into_cross"]
     swapped = dataclasses.replace(spec, tiles=tuple(
-        (TileKind.THREEWAY if k is TileKind.CROSS else k, off, r, h) for k, off, r, h in spec.tiles
+        (TileKind.SPIRAL if k is TileKind.CROSS else k, off, r, h) for k, off, r, h in spec.tiles
     ))
-    rules = {**PIECE_RULES, TileKind.THREEWAY: PIECE_RULES[TileKind.CROSS]}
+    rules = {**PIECE_RULES, TileKind.SPIRAL: PIECE_RULES[TileKind.CROSS]}
     verdict = check_course(rail_landings.build([(swapped, pad)], "alone"), rules)
-    assert verdict.status is TrackStatus.UNMEASURED and "THREEWAY" in verdict.reason
+    assert verdict.status is TrackStatus.UNMEASURED and "SPIRAL" in verdict.reason
+
+
+
+# --- THREEWAY (s55-t22, from s55-t21's ring board) -----------------------------
+
+from traxgen.ring_board import ring_board  # noqa: E402
+
+# By entry piece side, as the app played it: the exit piece side, or None.
+THREEWAY_LIVE = {5: 2, 4: None, 3: 5, 2: 5, 1: 5, 0: None}
+
+
+def test_the_threeway_rule_is_the_measured_table() -> None:
+    for side, out in THREEWAY_LIVE.items():
+        assert THREEWAY_TRACKS.get(side) == out
+
+
+@pytest.mark.parametrize("rotation", range(6))
+def test_each_threeway_ring_reads_as_the_app_played_it(rotation: int) -> None:
+    """One ring alone, with its goals: VALID when the marble left by a side that has
+    a goal facing it (every side but the pad's), INVALID with no marble loaded otherwise."""
+    from traxgen.layout import world_placements
+    from traxgen.plates import STANDARD_SQUARE
+
+    plates = tuple(HexVector(y=y, x=x) for y, x in STANDARD_SQUARE)
+    ring = next(r for r in ring_board(TileKind.THREEWAY, goals=True).rings
+                if r.rotation == rotation)
+    tiles = [(TileKind.STARTER, ring.starter, 0), (TileKind.THREEWAY, ring.centre, rotation)]
+    tiles += [(TileKind.GOAL_RAIL, c, goal_rotation_for(side)) for side, c in ring.goals.items()]
+    course = build_course(plate_world_positions=plates, tiles=world_placements(plates, tiles))
+    verdict = check_course(course)
+    entered = (5 - ring.rotation) % 6
+    if THREEWAY_LIVE[entered] is None:
+        assert verdict.status is TrackStatus.INVALID and "no marble" in verdict.reason
+    else:
+        assert verdict.status is TrackStatus.VALID, verdict

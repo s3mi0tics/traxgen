@@ -44,7 +44,7 @@ from __future__ import annotations
 import io
 import math
 from collections import deque
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from PIL import Image, ImageChops, ImageFilter
@@ -52,6 +52,7 @@ from PIL import Image, ImageChops, ImageFilter
 from traxgen.android import FinishReading, FinishStatus
 from traxgen.domain import Course
 from traxgen.graph import course_plate_positions, placed_tiles
+from traxgen.heights import tile_heights
 from traxgen.hex import HEX_DIRECTIONS, HexVector
 from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import TOOLBAR_RECTS, screen_position
@@ -68,10 +69,6 @@ GAP_PX = 12
 # (-3,-1), 28 small each, against their cells' ground points (`PROBOOK12/before.png`,
 # per stack (-0.61, -7.16) and (-0.71, -7.14)). Not fitted to any trail.
 RAISE_PX = (-0.66, -7.15)
-# A stacker tower is 14 small stackers tall (docs/refs/tree-node-height-semantics.md).
-TOWER_SMALL = 14
-TOWERS = frozenset({TileKind.STACKER_TOWER_CLOSED, TileKind.STACKER_TOWER_OPENED})
-SMALL_HEIGHT = 0.36  # one small stacker, in the format's layer_height units
 
 # In-goal cut, fitted on s52-t4's four runs (ends in goals 3-35 px; held in a
 # switch one cell short, 60 px). Since then: generated routes 26-37 px (s52-t20,
@@ -167,32 +164,6 @@ def pieces(mask: Image.Image) -> list[list[Pixel]]:
         if len(piece) >= MIN_PIECE_PX:
             out.append(piece)
     return out
-
-
-def tile_heights(course: Course) -> Iterator[tuple[TileKind, Cell, int]]:
-    """Every tile's kind, world cell and height in small stackers above the baseplate.
-
-    A tile stands on its parent: its own `height_in_small_stacker` above the
-    parent's top, which is the parent's height, plus TOWER_SMALL for a stacker
-    tower. A layer above the baseplates adds its `layer_height` (5.04 = 14 small
-    on a LARGE_LAYER); baseplates count as 0 whether the file says 0.0 (generated)
-    or -0.2 (app-saved).
-    """
-    for layer in course.layer_construction_data:
-        base = (
-            0 if layer.layer_kind.name.startswith("BASE")
-            else round(layer.layer_height / SMALL_HEIGHT)
-        )
-        for cell in layer.cell_construction_datas:
-            world = layer.world_hex_position + cell.local_hex_position
-            stack = [(cell.tree_node_data, base)]
-            while stack:
-                node, below = stack.pop()
-                data = node.construction_data
-                height = below + data.height_in_small_stacker
-                yield data.kind, (world.y, world.x), height
-                top = height + (TOWER_SMALL if data.kind in TOWERS else 0)
-                stack.extend((child, top) for child in node.children)
 
 
 def screen_point(cell: Cell, height: int = 0) -> tuple[float, float]:

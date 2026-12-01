@@ -19,9 +19,16 @@ UNMEASURED, never a guess.
 
 First build: STARTER and GOAL_RAIL, flat on baseplates, no rails; CURVE since
 s46, CROSS since s47, SWITCH_LEFT and SWITCH_RIGHT since s48, for one marble
-per switch. Anything else
-in a course -- another piece, a stacked cell, a rail, a pillar, a wall, a
-raised layer -- reads UNMEASURED.
+per switch; GOAL_BASIN since s52.
+
+Since s55-t12, tiles may stand on stackers and STRAIGHT rails join them
+(s55-t10, t11). A rail carries the marble from one piece's side to the far
+piece's side when it runs down or flat within its length's limit; past the
+limit the app does not draw it, so it is no connection; rising, the marble
+does not finish. Pieces side by side join only at the same height; side by
+side at different heights reads UNMEASURED. Anything else in a course --
+another piece, a stacked cell, a pillar, a wall, a raised layer, another rail
+kind, a rail end on a pillar or above a piece's ground port -- reads UNMEASURED.
 """
 
 from __future__ import annotations
@@ -33,13 +40,24 @@ from types import MappingProxyType
 
 from traxgen.domain import Course
 from traxgen.graph import STARTER_INTRINSIC_PORTS, PlacedTile, course_plate_positions, placed_tiles
+from traxgen.heights import tile_heights
 from traxgen.hex import HexVector
 from traxgen.plates import half_hole_cells, is_on_plate
-from traxgen.types import TileKind
+from traxgen.types import RailKind, TileKind
 
 # The plate that completes a half-hole sits at this offset from the half-hole's
 # own plate (D066; `plates.is_buildable_on_plate`).
 HALF_HOLE_COMPLETER_OFFSET: tuple[int, int] = (5, 0)
+
+# A STRAIGHT rail's most drop, in small stackers, by its length (the hex distance
+# between its end cells). Measured on rail boards (s55-t11): every drop from 0
+# to these carried the marble, in every direction, and the two past them were
+# not drawn by the app. They are docs/refs/rail-specs.md's figures.
+RAIL_MAX_DROP: Mapping[int, int] = MappingProxyType({2: 5, 3: 7, 4: 8})
+# Where a rail meets a ground-port piece, above the piece's base: every STARTER,
+# CURVE and GOAL_BASIN rail end in the corpus, and every rail measured (s55-t10).
+RAIL_PORT_Y = 0.27
+RISES = "the rail rises"
 
 # GOAL_RAIL's way in, in its own frame. World side = (2 + hex_rotation) % 6,
 # which is the goal-side rule `(d + 1) % 6` seen from the goal's cell: a goal
@@ -259,14 +277,73 @@ def check_course(course: Course, rules: Mapping[TileKind, PieceRule] = PIECE_RUL
     if not is_on_plate(starters[0].layer_kind, starters[0].local_pos):
         return TrackVerdict(TrackStatus.UNMEASURED, "starter is off its plate's footprint")
 
-    walk = _Walk(by_cell, rules, Board(frozenset(course_plate_positions(course))))
+    heights = {cell: h for _, cell, h in tile_heights(course)}
+    rails = _rails(course)
+    if isinstance(rails, str):
+        return TrackVerdict(TrackStatus.UNMEASURED, rails)
+    beside = _side_by_side_at_two_heights(by_cell, heights, rails)
+    if beside is not None:
+        return TrackVerdict(TrackStatus.UNMEASURED, beside)
+    walk = _Walk(by_cell, rules, Board(frozenset(course_plate_positions(course))), heights, rails)
     return walk.launch(starters[0])
+
+
+# A rail end, keyed by the world cell and the world side it leaves by: the far
+# end's cell and side, and the rail's length.
+RailEnds = dict[tuple[tuple[int, int], int], tuple[HexVector, int, int]]
+
+
+def _rails(course: Course) -> RailEnds | str:
+    """Every rail end in world terms, or why the rails are outside what was measured."""
+    layers = {layer.layer_id: layer.world_hex_position for layer in course.layer_construction_data}
+    ends: RailEnds = {}
+    for rail in course.rail_construction_data:
+        if rail.rail_kind is not RailKind.STRAIGHT:
+            return f"a {rail.rail_kind.name} rail: only STRAIGHT is measured"
+        world: list[tuple[HexVector, int]] = []
+        for end in (rail.exit_1_identifier, rail.exit_2_identifier):
+            if end.retainer_id not in layers:
+                return f"a rail end on retainer {end.retainer_id}, not a layer: unmeasured"
+            if abs(end.exit_local_pos_y - RAIL_PORT_Y) > 0.01:
+                return f"a rail end at y {end.exit_local_pos_y:.2f}: only ground ports measured"
+            # The format's edge s faces world direction (2 - s) % 6 (s52-t9).
+            world.append((layers[end.retainer_id] + end.cell_local_hex_pos,
+                          (2 - end.side_hex_rot) % 6))
+        (a, sa), (b, sb) = world
+        length = max(abs(a.y - b.y), abs(a.x - b.x), abs(a.y - b.y + a.x - b.x))
+        if length not in RAIL_MAX_DROP:
+            return f"a rail {length} cells long: only 2, 3 and 4 are measured"
+        for key in (((a.y, a.x), sa), ((b.y, b.x), sb)):
+            if key in ends:
+                return f"two rails leave cell {key[0]} by side {key[1]}"
+        ends[((a.y, a.x), sa)] = (b, sb, length)
+        ends[((b.y, b.x), sb)] = (a, sa, length)
+    return ends
+
+
+def _side_by_side_at_two_heights(
+    by_cell: Mapping[tuple[int, int], PlacedTile],
+    heights: Mapping[tuple[int, int], int],
+    rails: RailEnds,
+) -> str | None:
+    """Why two neighbouring pieces put the course outside what was measured, or None."""
+    for cell, tile in by_cell.items():
+        for side in range(6):
+            nxt = tile.world_pos.neighbor(side)
+            if (nxt.y, nxt.x) not in by_cell:
+                continue
+            if (cell, side) in rails:
+                return f"cell {cell} has a rail and a piece beside it on side {side}"
+            if heights[cell] != heights[(nxt.y, nxt.x)]:
+                return (
+                    f"pieces side by side at heights {heights[cell]} and "
+                    f"{heights[(nxt.y, nxt.x)]}: unmeasured"
+                )
+    return None
 
 
 def _unmodelled(course: Course) -> str | None:
     """Why this course is outside the first build, or None."""
-    if course.rail_construction_data:
-        return "course has rails"
     if course.pillar_construction_data:
         return "course has pillars"
     if any(w.balcony_construction_datas for w in course.wall_construction_data):
@@ -297,10 +374,14 @@ class _Walk:
         by_cell: Mapping[tuple[int, int], PlacedTile],
         rules: Mapping[TileKind, PieceRule],
         board: Board,
+        heights: Mapping[tuple[int, int], int] | None = None,
+        rails: RailEnds | None = None,
     ) -> None:
         self.by_cell = by_cell
         self.rules = rules
         self.board = board
+        self.heights = heights or {}
+        self.rails = rails or {}
         self.on_route: set[Doorway] = set()
         self.done: set[Doorway] = set()
 
@@ -340,17 +421,40 @@ class _Walk:
                 return verdict
         return None
 
+    def _across(self, tile: PlacedTile, side: int) -> tuple[Doorway, str | None]:
+        """The doorway a marble leaving `tile` by `side` crosses into, and why it cannot,
+        if it cannot: by a rail when one leaves there, else into the neighbouring cell."""
+        here = (tile.world_pos.y, tile.world_pos.x)
+        rail = self.rails.get((here, side))
+        if rail is None:
+            nxt = tile.world_pos.neighbor(side)
+            return Doorway(cell=nxt, side=(side + 3) % 6, height=self.heights.get(here, 0)), None
+        far, far_side, length = rail
+        far_height = self.heights.get((far.y, far.x), 0)
+        door = Doorway(cell=far, side=far_side, height=far_height)
+        drop = self.heights.get(here, 0) - far_height
+        if drop < 0:
+            return door, f"{RISES} {-drop}: the marble does not get up it (s55-t11)"
+        if drop > RAIL_MAX_DROP[length]:
+            return door, (
+                f"the rail drops {drop}, past {RAIL_MAX_DROP[length]} for its length "
+                f"{length}: the app does not draw it (s55-t11)"
+            )
+        return door, None
+
     def _enter(self, tile: PlacedTile, side: int) -> TrackVerdict | None:
-        """The marble leaves `tile` by `side` into the neighbouring cell."""
-        nxt = tile.world_pos.neighbor(side)
-        door = Doorway(cell=nxt, side=(side + 3) % 6)
+        """The marble leaves `tile` by `side`, by a rail or into the neighbouring cell."""
+        door, blocked = self._across(tile, side)
+        nxt = door.cell
+        if blocked is not None:
+            return TrackVerdict(TrackStatus.INVALID, f"dead end: {blocked}", door)
         if door in self.on_route:
             return TrackVerdict(
                 TrackStatus.INVALID, "loop: a route comes back to this doorway", door
             )
         if door in self.done:
             return None
-        behind = self._tile_behind(tile, side)
+        behind = self.by_cell.get((nxt.y, nxt.x))
         if behind is None:
             return TrackVerdict(TrackStatus.INVALID, "dead end: nothing behind this doorway", door)
         if not is_on_plate(behind.layer_kind, behind.local_pos):
@@ -378,12 +482,14 @@ class _Walk:
         return verdict
 
     def _accepts(self, tile: PlacedTile, side: int) -> bool:
-        """Whether the neighbour across `side` is on its plate and takes the marble in there."""
-        behind = self._tile_behind(tile, side)
-        if behind is None or not is_on_plate(behind.layer_kind, behind.local_pos):
+        """Whether the piece across `side` (beside it, or at a rail's far end) is on its
+        plate and takes the marble in there; a rail the marble cannot cross is no connection."""
+        door, blocked = self._across(tile, side)
+        behind = self.by_cell.get((door.cell.y, door.cell.x))
+        # A rising rail is drawn and a marble loads onto it (s55-t11, L2d-2); it
+        # then fails in `_enter`. A rail past its limit is not drawn at all.
+        if behind is None or (blocked is not None and not blocked.startswith(RISES)):
             return False
-        return self.rules[behind.kind](behind, (side + 3) % 6, self.board).accepts
-
-    def _tile_behind(self, tile: PlacedTile, side: int) -> PlacedTile | None:
-        nxt = tile.world_pos.neighbor(side)
-        return self.by_cell.get((nxt.y, nxt.x))
+        if not is_on_plate(behind.layer_kind, behind.local_pos):
+            return False
+        return self.rules[behind.kind](behind, door.side, self.board).accepts

@@ -554,3 +554,94 @@ def test_a_route_back_into_its_own_switch_is_unmeasured() -> None:
     verdict = check_course(course, rules={**PIECE_RULES, TileKind.THREEWAY: back_round})
     assert verdict.status is TrackStatus.UNMEASURED, verdict
     assert verdict.at == Doorway(cell=CENTRE, side=4)
+
+
+# --- straight rails and heights (s55-t12, from s55-t10 and t11's live runs) ------
+
+import dataclasses  # noqa: E402
+
+import scripts.probe_rails as probe_rails  # noqa: E402
+import scripts.rail_board as rail_board  # noqa: E402
+from traxgen.types import RailKind  # noqa: E402
+
+# Each rail_board test as the app played it (s55-t11): finished, or why not.
+RAIL_BOARD_LIVE = {
+    **{(length, drop, 0): "finished"
+       for length, drops in ((2, (0, 3, 5)), (3, (0, 4, 7)), (4, (0, 5, 8))) for drop in drops},
+    **{(2, 2, d): "finished" for d in (1, 2, 3, 4, 5)},
+    (2, 7, 0): "no marble",
+    (3, 9, 0): "no marble",
+    (2, -2, 0): "not finished",
+}
+
+
+def _alone(test: rail_board.Test, pad: HexVector) -> Course:
+    return rail_board.build_board("alone", [(test, pad)])
+
+
+@pytest.mark.parametrize("key", sorted(RAIL_BOARD_LIVE))
+def test_every_rail_board_test_reads_as_the_app_played_it(key: tuple[int, int, int]) -> None:
+    placed = {
+        (t.length, t.drop, t.direction): (t, p)
+        for _, tests, _ in rail_board.build_boards() for t, p in tests
+    }
+    verdict = check_course(_alone(*placed[key]))
+    live = RAIL_BOARD_LIVE[key]
+    if live == "finished":
+        assert verdict.status is TrackStatus.VALID, verdict
+    elif live == "no marble":
+        assert verdict.status is TrackStatus.INVALID and "no marble loads" in verdict.reason
+    else:
+        assert verdict.status is TrackStatus.INVALID and "rail rises" in verdict.reason
+
+
+def test_the_rail_boards_play_as_whole_boards_too() -> None:
+    """Several launch pads on one board are refused as UNMEASURED: one starter is measured."""
+    for _, _tests, course in rail_board.build_boards():
+        assert check_course(course).status is TrackStatus.UNMEASURED
+
+
+@pytest.mark.parametrize("case", probe_rails.build_cases(), ids=lambda c: c.name)
+def test_the_first_rail_courses_are_valid(case: probe_rails.Case) -> None:
+    """s55-t10: all four finished by trail."""
+    assert check_course(case.course).status is TrackStatus.VALID
+
+
+def _first_rail_course() -> Course:
+    return probe_rails.build_cases()[0].course
+
+
+def test_a_rail_of_another_kind_is_unmeasured() -> None:
+    course = _first_rail_course()
+    [rail] = course.rail_construction_data
+    other = dataclasses.replace(rail, rail_kind=RailKind.BERNOULLI_SMALL_LEFT)
+    verdict = check_course(dataclasses.replace(course, rail_construction_data=(other,)))
+    assert verdict.status is TrackStatus.UNMEASURED and "BERNOULLI" in verdict.reason
+
+
+def test_a_rail_end_off_a_layer_or_above_the_ground_port_is_unmeasured() -> None:
+    course = _first_rail_course()
+    [rail] = course.rail_construction_data
+    off = dataclasses.replace(
+        rail, exit_1_identifier=dataclasses.replace(rail.exit_1_identifier, retainer_id=1000)
+    )
+    high = dataclasses.replace(
+        rail, exit_2_identifier=dataclasses.replace(rail.exit_2_identifier, exit_local_pos_y=2.79)
+    )
+    for bad in (off, high):
+        verdict = check_course(dataclasses.replace(course, rail_construction_data=(bad,)))
+        assert verdict.status is TrackStatus.UNMEASURED
+
+
+def test_pieces_side_by_side_at_two_heights_are_unmeasured() -> None:
+    """The flat route from the record, with its goal lifted: no run has measured that."""
+    course = course_of((TileKind.STARTER, (0, 0), 0), (TileKind.GOAL_RAIL, (-1, 0), 3))
+    lifted = probe_rails.raised(course, {HexVector(y=-1, x=0): 2})
+    verdict = check_course(lifted)
+    assert verdict.status is TrackStatus.UNMEASURED and "heights" in verdict.reason
+
+
+def test_without_its_rail_a_raised_pad_loads_no_marble() -> None:
+    course = _first_rail_course()
+    verdict = check_course(dataclasses.replace(course, rail_construction_data=()))
+    assert verdict.status is TrackStatus.INVALID and "no marble loads" in verdict.reason

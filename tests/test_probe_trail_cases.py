@@ -238,3 +238,11 @@ def test_upload_keeps_the_code_of_a_case_whose_bytes_are_unchanged(
     again = json.loads((tmp_path / "cases.json").read_text())
     assert again[0]["code"] == "KEEPCODE01"
     assert all("code" not in r for r in again[1:])
+
+
+def test_the_cases_are_searched_with_the_s54_kinds_only() -> None:
+    """s55-t9: the search learned switches and the goal basin; the cases must not."""
+    assert set(probe.SEARCH_SET.tiles) == probe.CASE_KINDS
+    assert {
+        TileKind.STARTER, TileKind.CURVE, TileKind.CROSS, TileKind.GOAL_RAIL
+    } == probe.CASE_KINDS

@@ -270,3 +270,4 @@ TASK-CLOSED s55-t7 DONE
 TASK-OPEN s55-t8 base=91e575a scope=traxgen/route_search.py,tests/test_route_search.py,traxgen/__main__.py,tests/test_main.py,scripts/deliver.py,tests/test_deliver.py
 TASK-CLOSED s55-t8 DONE
 TASK-OPEN s55-t9 base=d6cb77d scope=scripts/probe_trail_cases.py,tests/test_probe_trail_cases.py
+TASK-CLOSED s55-t9 DONE

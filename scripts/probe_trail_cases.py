@@ -156,17 +156,29 @@ def side_gap(a: int, b: int) -> int:
     return min((a - b) % 6, (b - a) % 6)
 
 
+# The kinds the route search held when these cases were built (s54-t6). The
+# search has learned more since (s55-t8); searching with these alone rebuilds
+# every case byte for byte, so the uploaded codes still name these courses.
+CASE_KINDS = frozenset({TileKind.STARTER, TileKind.CURVE, TileKind.CROSS, TileKind.GOAL_RAIL})
+SEARCH_SET: Inventory = replace(
+    PRO_VERTICAL_STARTER_SET,
+    tiles=MappingProxyType(
+        {k: n for k, n in PRO_VERTICAL_STARTER_SET.tiles.items() if k in CASE_KINDS}
+    ),
+)
+
+
 @cache
 def short_routes() -> tuple[Route, ...]:
     """Every VALID route up to SHORT_MIDDLE pieces, by `order_key` -- `generate_routes`' order."""
-    found = search(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=SHORT_MIDDLE)
+    found = search(SEARCH_SET, plate_offsets=STANDARD_SQUARE, max_middle=SHORT_MIDDLE)
     return tuple(sorted(found, key=order_key))
 
 
 @cache
 def long_course() -> Course:
     (course,) = generate_routes(
-        PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=LONG_MIDDLE
+        SEARCH_SET, plate_offsets=STANDARD_SQUARE, max_middle=LONG_MIDDLE
     )
     return course
 

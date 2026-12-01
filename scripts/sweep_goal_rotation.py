@@ -174,7 +174,18 @@ class SweepCell:
 
 
 def _assert_control_matches_generator(base: Course) -> None:
-    """The positive-control variant must serialize byte-identically to generate_minimal()."""
+    """The positive-control variant must serialize byte-identically to generate_minimal().
+
+    The two sides are built by different code: `build_variant` hands its tiles
+    to `layout.build_course`, while `generate_minimal()` builds its layer
+    inline. So this catches generator drift and `build_course` drift, as well
+    as `build_variant` rebuilding the cells wrongly (plan item 7(a), s55-t47;
+    before then the variant copied the generator's layer, and generator drift
+    reached both sides). It still cannot detect generator-vs-app drift: nothing
+    here reads the app's bytes. That was settled on 2026-08-07 by diffing
+    `generate_minimal()` against FLW4TMLP5V's raw bytes, and nothing re-checks
+    it. See `scripts/sweep_starter_rotation._assert_control_matches_generator`.
+    """
     control = build_variant(
         base,
         starter_rot=0,

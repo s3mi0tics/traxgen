@@ -41,8 +41,10 @@ burst decides, labelled a guess (s55, Colby's pick of s54-t7's option 1).
 A DROP, SPIRAL or funnel on a transparent level drops the marble out of sight
 into the CATCH below it (s55-t26), so a route there is two trails: the pad's,
 which ends in the drop piece, and the CATCH's, from its exit to the goal. The
-CATCH is a second origin, and a trail ending within HANDOFF_PX of a drop piece
-hands its marble on rather than being judged (s55-t40). That holds only where the
+CATCH is a second origin, and a trail ending within HANDOFF_PX of a drop piece's
+column (its screen point and one cell step up the screen above it: a SPIRAL's
+trail circles its bowl there, s55-t60) hands its marble on rather than being
+judged (s55-t40). That holds only where the
 goal is drawn clear of the raised part of the route; elsewhere a trail on top of
 the level and one on the ground land on the same pixels, and the course is refused.
 """
@@ -99,6 +101,14 @@ STRETCH_PX = min(math.hypot(*v) for v in _STEPS)
 # A trail's end is inside a piece's cell when it is within half that step of the
 # piece's screen point; a marble whose trail ends there went into the piece.
 HANDOFF_PX = STRETCH_PX / 2
+# A drop piece stands up from its screen point, and a SPIRAL's trail circles its
+# bowl above that point before the marble drops (s55-t60: ends 35-37 px up the
+# screen). So the hand-off is a column: within HANDOFF_PX of the segment from the
+# piece's screen point up the screen, along RAISE_PX's direction, one cell step
+# (STRETCH_PX) long. The piece's drawn height is not measured; one cell step bounds
+# it with the same yardstick the hidden-goal rule uses, not fitted to a run.
+_UP = math.hypot(*RAISE_PX)
+COLUMN_PX = (RAISE_PX[0] / _UP * STRETCH_PX, RAISE_PX[1] / _UP * STRETCH_PX)
 
 # Pieces that drop a marble out of sight (s55-t26) into the CATCH in the same cell
 # below; the trail picks up again where the marble leaves the CATCH (s55-t40).
@@ -193,6 +203,13 @@ def screen_point(cell: Cell, height: int = 0) -> tuple[float, float]:
     """Where a tile on `cell`, `height` small stackers up, is drawn on the standard square."""
     x, y = screen_position(HexVector(y=cell[0], x=cell[1]))
     return (x + RAISE_PX[0] * height, y + RAISE_PX[1] * height)
+
+
+def drop_column(cell: Cell, height: int) -> tuple[tuple[float, float], tuple[float, float]]:
+    """The screen segment a drop piece on `cell`, `height` small stackers up, stands on:
+    its screen point, and one cell step straight up the screen from it."""
+    x, y = screen_point(cell, height)
+    return (x, y), (x + COLUMN_PX[0], y + COLUMN_PX[1])
 
 
 def heading(piece: Sequence[Pixel], end: Pixel) -> int | None:
@@ -390,22 +407,25 @@ def judge_trail(before_png: bytes, last_png: bytes, layout: TrailLayout) -> Trai
     beside others that have one is a pad that loaded no marble, which the app
     does where a pad has no valid connection (s52-t19).
 
-    A trail ending in a drop piece's cell handed its marble to the CATCH below
-    (s55-t40): it is not judged, the CATCH's own trail is. A marble handed on with
-    no trail leaving any CATCH went out of sight, which is no verdict.
+    A trail ending in a drop piece's column (`drop_column`) handed its marble to the
+    CATCH below (s55-t40, t60): it is not judged, the CATCH's own trail is. A
+    marble handed on with no other trail on screen went out of sight, which is no
+    verdict. The CATCH's trail may be claimed by the pad rather than the CATCH
+    (s55-t60: a CATCH beside its pad starts within NEAR_PX of it); it is judged the
+    same either way, so who owns it does not matter here.
     """
     ends = read(
         Image.open(io.BytesIO(before_png)), Image.open(io.BytesIO(last_png)),
         layout.pads, layout.goals, layout.heights, layout.relays,
     )
-    tops = [screen_point(cell, h) for cell, h in layout.drops]
+    columns = [drop_column(cell, h) for cell, h in layout.drops]
     handed = [
         e for e in ends
-        if e.end is not None and any(math.dist(e.end, t) <= HANDOFF_PX for t in tops)
+        if e.end is not None
+        and any(_segment_px(e.end, a, b) <= HANDOFF_PX for a, b in columns)
     ]
     seen = [e for e in ends if e.end is not None and e not in handed]
-    relays = {name for name, _ in layout.relays}
-    if handed and not any(e.pad in relays for e in seen):
+    if handed and not seen:
         return TrailReading(
             None,
             f"{len(handed)} trails end in a drop piece and no trail leaves its CATCH",

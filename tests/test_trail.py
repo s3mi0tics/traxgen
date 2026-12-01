@@ -28,6 +28,7 @@ from traxgen.trail import (
     TrailReading,
     TrailUnreadableError,
     decide_finish,
+    drop_column,
     judge_trail,
     screen_point,
     tile_heights,
@@ -476,3 +477,63 @@ def test_the_level_runs_read_right() -> None:
         table[(finished, reading)] = table.get((finished, reading), 0) + 1
     assert table.get((False, True), 0) == 0
     assert table == {(True, True): 8, (True, None): 12, (False, None): 3}
+
+
+def test_a_pad_trail_ending_up_the_drop_pieces_column_is_handed_on() -> None:
+    """s55-t60: a SPIRAL's trail circles its bowl above the piece's screen point, so
+    the pad's trail ends up the screen from it, past HANDOFF_PX from the point."""
+    before, _ = _level_frames(False, None)
+    last = Image.open(io.BytesIO(before)).copy()
+    pad = screen_point((-6, 4), 7)
+    base, top = drop_column((-4, 2), 6)
+    up = (base[0] + 0.6 * (top[0] - base[0]), base[1] + 0.6 * (top[1] - base[1]))
+    assert math.dist(up, base) > 31.0
+    catch, goal = screen_point((-4, 2)), screen_point((-5, 2))
+    draw = ImageDraw.Draw(last)
+    draw.line([(pad[0] - 30, pad[1] + 5), base, up], fill=(230, 40, 140), width=5)
+    draw.line([(catch[0] + 6, catch[1] + 6), goal], fill=(230, 40, 140), width=5)
+    reading = judge_trail(before, png(last), LEVEL)
+    assert reading.finished is True, reading.reason
+
+
+def test_a_pad_trail_ending_beside_the_drop_piece_is_not_handed_on() -> None:
+    """The column runs up the screen only: the same distance sideways is a trail that
+    stopped on the level, judged as it ends."""
+    before, _ = _level_frames(False, None)
+    last = Image.open(io.BytesIO(before)).copy()
+    pad = screen_point((-6, 4), 7)
+    base, top = drop_column((-4, 2), 6)
+    # Across the column, on the side away from the pad, so the walk ends there.
+    ux, uy = (top[1] - base[1]) / math.dist(base, top), -(top[0] - base[0]) / math.dist(base, top)
+    if (ux * (base[0] - pad[0]) + uy * (base[1] - pad[1])) < 0:
+        ux, uy = -ux, -uy
+    side = (base[0] + 0.6 * math.dist(base, top) * ux, base[1] + 0.6 * math.dist(base, top) * uy)
+    catch, goal = screen_point((-4, 2)), screen_point((-5, 2))
+    draw = ImageDraw.Draw(last)
+    draw.line([(pad[0] - 30, pad[1] + 5), base, side], fill=(230, 40, 140), width=5)
+    draw.line([(catch[0] + 6, catch[1] + 6), goal], fill=(230, 40, 140), width=5)
+    assert judge_trail(before, png(last), LEVEL).finished is False
+
+
+DELIVER_3 = Path("screenshots/deliver/20261201-055747")
+
+
+def test_s55_t53s_four_level_runs_read_finished_by_trail() -> None:
+    """s55-t53, live: all four finished by burst (30, 33, 34, 21). The two SPIRAL
+    courses (c2, c4) read not finished before s55-t60: the pad's trail ended in the
+    spiral's bowl, 35-37 px up the screen from its point, outside HANDOFF_PX."""
+    if not (DELIVER_3 / "deliver.json").exists():
+        pytest.skip("no s55-t53 run on this machine")
+    got = {}
+    for row in json.loads((DELIVER_3 / "deliver.json").read_text())["rows"]:
+        folder = DELIVER_3 / row["code"]
+        n = json.loads((folder / "frames.json").read_text())["frames"]
+        reading = judge_trail(
+            (folder / "before.png").read_bytes(),
+            (folder / f"after_{n - 1:02d}.png").read_bytes(),
+            trail_layout(parse_course((DELIVER_3 / row["file"]).read_bytes())),
+        )
+        got[row["code"]] = reading.finished
+    assert got == {
+        "P5X6ED4FYH": True, "WRHWR4OWJN": True, "NKTHN5GQFC": True, "5G54M37F4X": True,
+    }

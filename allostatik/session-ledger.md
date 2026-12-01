@@ -299,3 +299,4 @@ TASK-OPEN s55-t22 base=ad47222 scope=traxgen/track_graph.py,tests/test_track_gra
 TASK-CLOSED s55-t22 DONE
 TASK-OPEN s55-t23 base=ec09ac5 scope=tests/test_main.py,tests/test_deliver.py,tests/test_route_search.py
 TASK-CLOSED s55-t23 DONE
+TASK-OPEN s55-t24 base=60b05e2 scope=tests/test_search_routes.py

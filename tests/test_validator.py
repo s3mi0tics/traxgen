@@ -23,7 +23,13 @@ from traxgen.domain import (
     WallCoordinate,
 )
 from traxgen.hex import HexVector
-from traxgen.inventory import CORE_STARTER_SET, PRO_VERTICAL_STARTER_SET, PillarKind, WallKind
+from traxgen.inventory import (
+    CORE_STARTER_SET,
+    PRO_VERTICAL_STARTER_SET,
+    Inventory,
+    PillarKind,
+    WallKind,
+)
 from traxgen.types import (
     CourseElementGeneration,
     CourseKind,
@@ -45,6 +51,10 @@ from traxgen.validator import (
 )
 
 # --- Builders -------------------------------------------------------------
+
+_ORIGIN = HexVector(y=0, x=0)
+_EAST = HexVector(y=0, x=1)
+
 
 def _empty_course() -> Course:
     """Minimal valid Course with no layers/rails/pillars/walls."""
@@ -109,7 +119,7 @@ def _cell_with_h(
 def _layer(
     *cells: CellConstructionData, layer_id: int = 0,
     kind: LayerKind = LayerKind.BASE_LAYER,
-    world_hex_position: HexVector = HexVector(y=0, x=0),
+    world_hex_position: HexVector = _ORIGIN,
 ) -> LayerConstructionData:
     """Build a layer from the given cells."""
     return LayerConstructionData(
@@ -373,7 +383,7 @@ def test_budget_tiles_baseplate_piece_at_limit_passes() -> None:
 
 
 def test_budget_tiles_baseplate_non_baseplate_layers_do_not_count() -> None:
-    """Non-baseplate LayerKinds (LARGE_LAYER, SMALL_LAYER, LARGE_GHOST_LAYER) don't consume baseplate budget.
+    """Non-baseplate LayerKinds (LARGE, SMALL, LARGE_GHOST) don't consume baseplate budget.
 
     GDZJZA3J3T has 4 LARGE_LAYER + 1 SMALL_LAYER + 15 BASE_LAYER_PIECE.
     Only the 15 baseplate-kinds should count; adding lots of clear layers
@@ -391,7 +401,12 @@ def test_budget_tiles_baseplate_non_baseplate_layers_do_not_count() -> None:
         _layer(layer_id=400, kind=LayerKind.LARGE_GHOST_LAYER),
     ]
     course = _course_with(*baseplates, *clears)
-    assert _budget_tiles_violations(validate(course, PRO_VERTICAL_STARTER_SET)) == []
+    # The levels are over the set's one transparent level (s55-t43); only the
+    # baseplate count is this test's subject.
+    assert [
+        v for v in _budget_tiles_violations(validate(course, PRO_VERTICAL_STARTER_SET))
+        if v.message.startswith("Baseplate")
+    ] == []
 
 
 # --- Switch pool ----------------------------------------------------------
@@ -781,7 +796,7 @@ def test_budget_structural_wall_unmappable_distance_silently_skipped() -> None:
         for i in range(2)
     )
     bogus_wall = _wall(tower1=HexVector(y=10, x=0), tower2=HexVector(y=10, x=5))
-    course = _course_with(_layer(), walls=long_walls + (bogus_wall,))
+    course = _course_with(_layer(), walls=(*long_walls, bogus_wall))
     assert _structural_violations(validate(course, PRO_VERTICAL_STARTER_SET)) == []
 
 
@@ -1103,7 +1118,7 @@ def test_budget_rails_invalid_span_does_not_count_toward_buckets() -> None:
     # Bucket check: SHORT = 9/9, fine. Invalid span: 1 violation. Total: 1.
     valid = tuple(_straight(2, offset=i) for i in range(9))
     bad = _rail(RailKind.STRAIGHT, p1=HexVector(y=0, x=0), p2=HexVector(y=0, x=5))
-    course = _course_with(_layer(), rails=valid + (bad,))
+    course = _course_with(_layer(), rails=(*valid, bad))
     violations = _rail_violations(validate(course, PRO_VERTICAL_STARTER_SET))
     assert len(violations) == 1
     assert "invalid span" in violations[0].message
@@ -1595,8 +1610,8 @@ def _cell_with_rot(kind: TileKind, *, rot: int, y: int = 0, x: int = 0) -> CellC
 
 def _rail_with_rot(
     *, rot_1: int, rot_2: int,
-    p1: HexVector = HexVector(y=0, x=0),
-    p2: HexVector = HexVector(y=0, x=1),
+    p1: HexVector = _ORIGIN,
+    p2: HexVector = _EAST,
     retainer_1: int = 0, retainer_2: int = 0,
 ) -> RailConstructionData:
     """Build a STRAIGHT rail with explicit side_hex_rot values on each endpoint."""
@@ -2216,8 +2231,8 @@ def _rail_endpoint_missing_violations(
 
 def _rail_with_retainers(
     *, retainer_1: int, retainer_2: int,
-    p1: HexVector = HexVector(y=0, x=0),
-    p2: HexVector = HexVector(y=0, x=1),
+    p1: HexVector = _ORIGIN,
+    p2: HexVector = _EAST,
 ) -> RailConstructionData:
     """Build a STRAIGHT rail whose endpoints explicitly reference the given retainer IDs."""
     return RailConstructionData(
@@ -2358,8 +2373,8 @@ def _pillar_endpoint_missing_violations(
 
 def _pillar(
     *, lower_id: int, upper_id: int,
-    lower_pos: HexVector = HexVector(y=0, x=0),
-    upper_pos: HexVector = HexVector(y=0, x=0),
+    lower_pos: HexVector = _ORIGIN,
+    upper_pos: HexVector = _ORIGIN,
 ) -> PillarConstructionData:
     """Build a pillar with explicit lower/upper layer IDs."""
     return PillarConstructionData(
@@ -2614,7 +2629,7 @@ def test_wall_endpoint_missing_strict_raises() -> None:
 # This is our canary for assumption drift as we add more rules. If this
 # starts failing after a rule change, we investigate before shipping.
 
-def _unlimited_inventory() -> Inventory:  # type: ignore[name-defined]
+def _unlimited_inventory() -> Inventory:
     """Build an inventory with huge budgets for every TileKind, rail, and structural piece."""
     from types import MappingProxyType
 
@@ -2701,3 +2716,211 @@ def test_a_rail_one_past_its_limit_is_an_error(length: int, drop: int) -> None:
 @pytest.mark.parametrize(("length", "drop"), [(2, 0), (2, 5), (3, 7), (4, 8), (2, -2)])
 def test_a_rail_within_its_limit_is_silent(length: int, drop: int) -> None:
     assert _drop_violations(length, drop) == []
+
+
+# --- s55-t43: rail ends on level pieces and towers, transparent levels, pillar stackers ---
+#
+# Each test builds a small course by hand: a baseplate (layer 129), and where
+# needed a LARGE_LAYER level (layer 1000) whose height is given in small
+# stackers. The level sits over the baseplate's origin, so a level cell (0,0)
+# and a baseplate cell (0,0) are the same world cell.
+
+_BASE_ID = 129
+_LEVEL_ID = 1000
+_TOWER_RETAINER = 1001
+
+
+def _level(*cells: CellConstructionData, small: int = 6, layer_id: int = _LEVEL_ID,
+           kind: LayerKind = LayerKind.LARGE_LAYER) -> LayerConstructionData:
+    """A level `small` small stackers up, over the baseplate's origin."""
+    return LayerConstructionData(
+        layer_id=layer_id, layer_kind=kind, layer_height=small * 0.36,
+        world_hex_position=_ORIGIN, cell_construction_datas=cells,
+    )
+
+
+def _end(retainer: int, y: int, x: int) -> RailConstructionExitIdentifier:
+    """A rail end at a ground port's height (0.27) on the named retainer's cell."""
+    return RailConstructionExitIdentifier(
+        retainer_id=retainer, cell_local_hex_pos=HexVector(y=y, x=x),
+        side_hex_rot=0, exit_local_pos_y=0.27,
+    )
+
+
+def _straight_between(a: RailConstructionExitIdentifier,
+                      b: RailConstructionExitIdentifier) -> RailConstructionData:
+    return RailConstructionData(a, b, RailKind.STRAIGHT)
+
+
+def _drop_rule(violations: list[Violation]) -> list[Violation]:
+    return [v for v in violations if v.rule is Rule.RAIL_DROP_LIMIT]
+
+
+def _level_rail_course(pad_h: int, *, level_end_on: int = _LEVEL_ID) -> Course:
+    """A pad `pad_h` up on the baseplate, a short rail (2 cells) to a DROP on a level 6 up,
+    and a CATCH under the DROP in the same world cell: s55-t37's layout."""
+    base = _layer(
+        _cell(TileKind.CATCH, y=0, x=0),
+        _cell_with_h(TileKind.STARTER, h=pad_h, y=0, x=2),
+        layer_id=_BASE_ID, kind=LayerKind.BASE_LAYER_PIECE,
+    )
+    level = _level(_cell(TileKind.DROP, y=0, x=0))
+    rail = _straight_between(_end(_BASE_ID, 0, 2), _end(level_end_on, 0, 0))
+    return _course_with(base, level, rails=(rail,))
+
+
+@pytest.mark.parametrize("pad_h", [7, 8, 11])
+def test_a_rail_onto_a_level_piece_over_a_catch_within_its_limit_is_silent(pad_h: int) -> None:
+    """Falls of 1, 2 and 5 onto the DROP 6 up: the old rule skipped this cell (two tiles)."""
+    course = _level_rail_course(pad_h)
+    assert _drop_rule(validate(course, _unlimited_inventory())) == []
+
+
+def test_a_rail_onto_a_level_piece_past_its_limit_is_an_error() -> None:
+    """A fall of 6 onto the DROP 6 up is past a short rail's 5; read now, skipped before."""
+    [v] = _drop_rule(validate(_level_rail_course(12), _unlimited_inventory()))
+    assert v.severity is Severity.ERROR
+    assert "12.0 and 6.0" in v.message
+
+
+def test_a_rail_end_naming_the_baseplate_is_read_at_the_baseplate_piece() -> None:
+    """s55-t37's first run: the level end named the baseplate, so it met the CATCH at 0.
+
+    The app drew that board empty. The end resolves on the layer it names, so the
+    pad 8 up against the CATCH at 0 is past the limit.
+    """
+    [v] = _drop_rule(validate(_level_rail_course(8, level_end_on=_BASE_ID), _unlimited_inventory()))
+    assert "8.0 and 0.0" in v.message
+
+
+def _tower_rail_course(child_h: int, pad_h: int) -> Course:
+    """A stacker tower on the baseplate with a CURVE `child_h` above its top, and a short
+    rail from the tower's retainer to a pad `pad_h` up two cells away."""
+    tower = TileTowerTreeNodeData(
+        index=0,
+        construction_data=TileTowerConstructionData(
+            kind=TileKind.STACKER_TOWER_CLOSED, height_in_small_stacker=0, hex_rotation=0,
+            retainer_id=_TOWER_RETAINER,
+        ),
+        children=(_node(TileKind.CURVE, index=1, h=child_h),),
+    )
+    base = _layer(
+        CellConstructionData(local_hex_position=_ORIGIN, tree_node_data=tower),
+        _cell_with_h(TileKind.STARTER, h=pad_h, y=0, x=2),
+        layer_id=_BASE_ID, kind=LayerKind.BASE_LAYER_PIECE,
+    )
+    rail = _straight_between(_end(_TOWER_RETAINER, 0, 0), _end(_BASE_ID, 0, 2))
+    return _course_with(base, rails=(rail,))
+
+
+def test_a_rail_end_on_a_tower_is_read_at_the_tower_child() -> None:
+    """The tower is 14 tall, so its child stands at 14: a pad at 10 is within 5."""
+    assert _drop_rule(validate(_tower_rail_course(0, 10), _unlimited_inventory())) == []
+
+
+def test_a_rail_end_on_a_tower_past_its_limit_is_an_error() -> None:
+    """Tower child at 14 + 2 = 16 against a pad at 10: 6, past a short rail's 5."""
+    [v] = _drop_rule(validate(_tower_rail_course(2, 10), _unlimited_inventory()))
+    assert "16.0 and 10.0" in v.message
+
+
+def test_a_rail_end_on_a_cell_with_a_stacked_pair_is_not_read() -> None:
+    """A layer cell whose tree holds two tiles names no single tile: the rail is skipped."""
+    stacked = CellConstructionData(
+        local_hex_position=_ORIGIN,
+        tree_node_data=_node(TileKind.CURVE, children=(_node(TileKind.CURVE, index=1, h=20),)),
+    )
+    base = _layer(
+        stacked, _cell(TileKind.STARTER, y=0, x=2),
+        layer_id=_BASE_ID, kind=LayerKind.BASE_LAYER_PIECE,
+    )
+    rail = _straight_between(_end(_BASE_ID, 0, 0), _end(_BASE_ID, 0, 2))
+    assert _drop_rule(validate(_course_with(base, rails=(rail,)), _unlimited_inventory())) == []
+
+
+# Transparent levels against inventory.transparent_levels.
+
+def _level_messages(course: Course, inventory=PRO_VERTICAL_STARTER_SET) -> list[Violation]:
+    return [
+        v for v in _budget_tiles_violations(validate(course, inventory))
+        if v.message.startswith("Transparent level")
+    ]
+
+
+def test_one_level_fits_colbys_set() -> None:
+    base = _layer(layer_id=_BASE_ID, kind=LayerKind.BASE_LAYER_PIECE)
+    assert _level_messages(_course_with(base, _level())) == []
+
+
+@pytest.mark.parametrize("second", [LayerKind.LARGE_LAYER, LayerKind.SMALL_LAYER])
+def test_two_levels_are_over_colbys_set(second: LayerKind) -> None:
+    """The PRO Vertical set has one transparent level; a large or small second is one over."""
+    base = _layer(layer_id=_BASE_ID, kind=LayerKind.BASE_LAYER_PIECE)
+    course = _course_with(base, _level(), _level(layer_id=1002, kind=second, small=12))
+    [v] = _level_messages(course)
+    assert v.severity is Severity.ERROR
+    assert "placed 2, allowed 1" in v.message
+
+
+def test_two_levels_fit_the_core_set() -> None:
+    base = _layer(layer_id=_BASE_ID, kind=LayerKind.BASE_LAYER_PIECE)
+    course = _course_with(base, _level(), _level(layer_id=1002, small=12))
+    assert _level_messages(course, CORE_STARTER_SET) == []
+
+
+# A level's pillars are stacks of stackers.
+
+def _pillared_level(small: int, *, on_tower: bool = False) -> Course:
+    """A level `small` up on three pillars from empty baseplate cells, or one from a tower."""
+    cells = []
+    pillars = [
+        _pillar(lower_id=_BASE_ID, upper_id=_LEVEL_ID,
+                lower_pos=HexVector(y=y, x=x), upper_pos=HexVector(y=y, x=x))
+        for y, x in ((-2, 2), (0, -2), (2, 0))
+    ]
+    if on_tower:
+        tower = TileTowerTreeNodeData(
+            index=0,
+            construction_data=TileTowerConstructionData(
+                kind=TileKind.STACKER_TOWER_CLOSED, height_in_small_stacker=0,
+                hex_rotation=0, retainer_id=_TOWER_RETAINER,
+            ),
+        )
+        cells.append(CellConstructionData(local_hex_position=HexVector(y=-2, x=2),
+                                          tree_node_data=tower))
+        pillars[0] = _pillar(lower_id=_TOWER_RETAINER, upper_id=_LEVEL_ID,
+                             upper_pos=HexVector(y=-2, x=2))
+    base = _layer(*cells, layer_id=_BASE_ID, kind=LayerKind.BASE_LAYER_PIECE)
+    return _course_with(base, _level(small=small), pillars=tuple(pillars))
+
+
+def test_a_level_6_up_on_three_pillars_fits_colbys_stackers() -> None:
+    """s55's level courses: 3 pillars of 6, 18 of the set's 49 units."""
+    assert _stacker_violations(validate(_pillared_level(6), PRO_VERTICAL_STARTER_SET)) == []
+
+
+def test_pillar_stackers_count_against_the_budget() -> None:
+    """Three pillars of 18 are 54 units, past the set's 49 (20 large, 9 small)."""
+    [v] = _stacker_violations(validate(_pillared_level(18), PRO_VERTICAL_STARTER_SET))
+    assert "54 small-stacker units" in v.message
+
+
+def test_odd_pillars_need_small_stackers() -> None:
+    """Three pillars of 5 each need a small stacker; an inventory with none is short."""
+    from dataclasses import replace
+    from types import MappingProxyType
+
+    no_small = replace(
+        PRO_VERTICAL_STARTER_SET,
+        tiles=MappingProxyType({**PRO_VERTICAL_STARTER_SET.tiles, TileKind.STACKER_SMALL: 0}),
+    )
+    [v] = _stacker_violations(validate(_pillared_level(5), no_small))
+    assert "3 odd-height stack(s)" in v.message
+
+
+def test_a_pillar_on_a_tower_counts_only_the_stackers_above_it() -> None:
+    """A level 20 up with one pillar on a tower (top at 14): 6 + 20 + 20 = 46 units, which fit;
+    counting the towered pillar from the baseplate would be 60."""
+    assert _stacker_violations(
+        validate(_pillared_level(20, on_tower=True), PRO_VERTICAL_STARTER_SET)
+    ) == []

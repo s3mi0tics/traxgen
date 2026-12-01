@@ -2,6 +2,7 @@
 
     uv run python -m scripts.probe_board_screen build --plates lone --build-only
     uv run python -m scripts.probe_board_screen build --plates lone          # build and upload both
+    uv run python -m scripts.probe_board_screen build --plates square --goal-kind GOAL_RAIL
     uv run python -m scripts.probe_board_screen fit lone <with_frames_dir> <without_frames_dir>
 
 `--plates` takes a preset (`lone`, `pair`, `square`) or `y,x;y,x;...` world plate positions.
@@ -24,9 +25,21 @@ basin (reusing `read_ring_board`'s diff and grouping), and least-squares fits
 (px, py) = A * (y, x, 1) over every pairing of groups to cells, keeping the
 pairing with the smallest RMS residual. Fewer groups than cells is allowed --
 a basin under the toolbar shows nothing -- down to `MIN_POINTS`. A group's
-centre is the drawn piece's centre, which sits a little above the cell's floor;
-`STANDARD_SQUARE_SCREEN` was fitted from goal-rail groups the same way, so the
-two maps mean the same thing.
+centre is the drawn piece's centre, which sits a little above the cell's floor.
+`STANDARD_SQUARE_SCREEN` was not fitted that way: its groups were whole rings,
+fitted to each ring's centre cell, so the two maps differ (below).
+
+Goal rails (s55-t62). `--goal-kind GOAL_RAIL` puts goal rails on the same cells,
+all at `RAIL_ROTATION`, the rotation the ring boards gave the goal on a ring's
+side `RAIL_SIDE` (`graph.goal_rotation_for`). It is the control for the basin
+square, which fitted up to ~25 px from `STANDARD_SQUARE_SCREEN` (s55-t54).
+s55-t62 found most of why offline: that map was fitted to whole rings of five
+goals (no goal on the launch pad's side 5), and a ring's pixels centre about a
+fifth of a cell step off its centre cell, so the map puts every cell ~18 px
+right of and below where a piece standing there is drawn. Real trail ends, in
+basins and in goal rails alike, sit near where the basin map puts the cell.
+One rotation for every rail keeps each rail's own offset from its cell the same
+everywhere, so it moves the fitted map's translation and nothing else.
 
 Validated offline (tests/test_probe_board_screen.py): on frames drawn at
 `ring_board.screen_position`, and on the curve ring board's real frames
@@ -57,6 +70,7 @@ from scripts.read_ring_board import (
 )
 from traxgen.android import DEFAULT_SCREENSHOT_DIR
 from traxgen.domain import Course
+from traxgen.graph import goal_rotation_for
 from traxgen.hex import HexVector
 from traxgen.layout import build_course, world_placements
 from traxgen.plates import STANDARD_SQUARE
@@ -84,6 +98,13 @@ MIN_PAIRING_MARGIN: float = 0.5
 MIN_POINTS: int = 4
 # Grouping gap, in downscaled (x4) pixels: one basin's pixels join, basins 3 cells apart don't.
 BASIN_GAP: int = 4
+# The calibration piece kinds, and the goal rail's rotation: the one a ring board
+# gave the goal on the ring's side 4 (rotation 5). Of the five ring sides its drawn
+# pixels sit nearest `STANDARD_SQUARE_SCREEN`'s cell point (s55-t62, TKLKNFJGT3:
+# +0.7 to +4.5 px across, -5.7 to -7.8 px down, at the five rings where it shows).
+GOAL_KINDS: tuple[TileKind, ...] = (TileKind.GOAL_BASIN, TileKind.GOAL_RAIL)
+RAIL_SIDE: int = 4
+RAIL_ROTATION: int = goal_rotation_for(RAIL_SIDE)
 
 Plates = tuple[HexVector, ...]
 
@@ -157,14 +178,22 @@ class Calibration:
     plates: Plates
     cells: tuple[HexVector, ...]
     anchor: HexVector
+    goal_kind: TileKind
+    goal_rotation: int
     with_goals: Course
     bare: Course
 
 
 def calibration_course(
-    plate_offsets: tuple[tuple[int, int], ...] | Plates, n: int = CALIBRATION_CELLS
+    plate_offsets: tuple[tuple[int, int], ...] | Plates,
+    n: int = CALIBRATION_CELLS,
+    goal_kind: TileKind = TileKind.GOAL_BASIN,
 ) -> Calibration:
-    """GOAL_BASINs on `n` well-spread cells plus a STARTER anchor; and the anchor-only twin."""
+    """`goal_kind` goals on `n` well-spread cells plus a STARTER anchor; and the anchor-only
+    twin. Basins at rotation 0, goal rails at `RAIL_ROTATION`."""
+    if goal_kind not in GOAL_KINDS:
+        raise ValueError(f"goal kind must be one of {[k.name for k in GOAL_KINDS]}")
+    rotation = RAIL_ROTATION if goal_kind is TileKind.GOAL_RAIL else 0
     plates = tuple(
         p if isinstance(p, HexVector) else HexVector(y=p[0], x=p[1]) for p in plate_offsets
     )
@@ -173,15 +202,18 @@ def calibration_course(
     if min(hex_distance(anchor, c) for c in cells) < 2:
         raise ValueError(f"no anchor cell clear of the basins on {len(plates)} plate(s)")
     anchor_tile = (TileKind.STARTER, anchor, 0)
-    basins = [(TileKind.GOAL_BASIN, c, 0) for c in cells]
-    title = f"traxgen-board-screen-{len(plates)}p"
+    goals = [(goal_kind, c, rotation) for c in cells]
+    rail = "-rail" if goal_kind is TileKind.GOAL_RAIL else ""
+    title = f"traxgen-board-screen-{len(plates)}p{rail}"
     return Calibration(
         plates=plates,
         cells=tuple(cells),
         anchor=anchor,
+        goal_kind=goal_kind,
+        goal_rotation=rotation,
         with_goals=build_course(
             plate_world_positions=plates,
-            tiles=world_placements(plates, [anchor_tile, *basins]),
+            tiles=world_placements(plates, [anchor_tile, *goals]),
             title=title,
         ),
         bare=build_course(
@@ -252,6 +284,8 @@ def _write(name: str, cal: Calibration, upload: bool) -> dict[str, object]:
         "plates": [[p.y, p.x] for p in cal.plates],
         "cells": [[c.y, c.x] for c in cal.cells],
         "anchor": [cal.anchor.y, cal.anchor.x],
+        "goal_kind": cal.goal_kind.name,
+        "goal_rotation": cal.goal_rotation,
     }
     for key, course, suffix in (("with_goals", cal.with_goals, ""), ("bare", cal.bare, "-bare")):
         data = serialize_course(course)
@@ -279,6 +313,12 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--name", help="output name (default: the --plates value)")
     b.add_argument("--cells", type=int, default=CALIBRATION_CELLS)
     b.add_argument("--build-only", action="store_true", help="no upload")
+    b.add_argument(
+        "--goal-kind",
+        choices=[k.name for k in GOAL_KINDS],
+        default=TileKind.GOAL_BASIN.name,
+        help=f"calibration piece; GOAL_RAIL is placed at rotation {RAIL_ROTATION}",
+    )
     f = sub.add_parser("fit", help="fit the map from the two renders' frame folders")
     f.add_argument("name")
     f.add_argument(
@@ -290,11 +330,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "build":
-        name = args.name or args.plates.replace(";", "_").replace(",", ".")
-        cal = calibration_course(parse_plates(args.plates), args.cells)
+        kind = TileKind[args.goal_kind]
+        rail = "-rail" if kind is TileKind.GOAL_RAIL else ""
+        name = args.name or args.plates.replace(";", "_").replace(",", ".") + rail
+        cal = calibration_course(parse_plates(args.plates), args.cells, kind)
         manifest = _write(name, cal, upload=not args.build_only)
         print(f"plates {manifest['plates']}")
-        print(f"basins {manifest['cells']}  anchor {manifest['anchor']}")
+        print(
+            f"{kind.name} r{cal.goal_rotation} at {manifest['cells']}  anchor {manifest['anchor']}"
+        )
         for key in ("with_goals", "bare"):
             entry = manifest[key]
             print(f"{key}: {entry['file']} {entry['bytes']} B code={entry.get('code')}")  # type: ignore[index]

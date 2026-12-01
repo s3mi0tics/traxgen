@@ -275,3 +275,4 @@ TASK-OPEN s55-t10 base=7b4448d scope=scripts/probe_rails.py,tests/test_probe_rai
 TASK-CLOSED s55-t10 DONE
 TASK-OPEN s55-t11 base=fcf21a1 scope=scripts/rail_board.py,tests/test_rail_board.py
 TASK-CLOSED s55-t11 DONE
+TASK-OPEN s55-t12 base=0414319 scope=traxgen/heights.py,traxgen/trail.py,traxgen/track_graph.py,tests/test_track_graph.py,tests/test_heights.py

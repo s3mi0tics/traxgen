@@ -15,8 +15,9 @@ from PIL import Image, ImageDraw
 
 from traxgen.android import DEFAULT_SCREENSHOT_DIR, FinishReading, FinishStatus, judge_finish
 from traxgen.domain import Course
-from traxgen.hex import HexVector
+from traxgen.hex import HEX_DIRECTIONS, HexVector
 from traxgen.layout import TilePlacement, build_course, owning_plate
+from traxgen.parser import parse_course
 from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import screen_position
 from traxgen.trail import (
@@ -59,7 +60,10 @@ def course(
 
 
 def test_the_layout_is_the_course_files_pads_and_goals() -> None:
-    assert trail_layout(course(ROUTE)) == TrailLayout((("pad -6,4", (-6, 4)),), ((-4, 2),))
+    """The goal rail at rotation 4 catches a marble travelling W (3): it arrives from (-4,3)."""
+    assert trail_layout(course(ROUTE)) == TrailLayout(
+        (("pad -6,4", (-6, 4)),), ((-4, 2),), (((-4, 2), 3),)
+    )
 
 
 def test_another_board_is_refused_not_read_through_the_wrong_map() -> None:
@@ -129,6 +133,84 @@ def test_no_trail_at_all_is_no_verdict_not_a_miss() -> None:
     """#24: a run can leave no trail; that says nothing about where the marble went."""
     reading = judge_trail(*frames(), LAYOUT)
     assert reading.finished is None
+
+
+# --- a goal rail catches from one direction only (s55-t1, #81) ------------------
+
+def _screen_heading(start: tuple[int, int], to: tuple[int, int]) -> int:
+    """The world direction whose screen step points most nearly from cell `start` to `to`."""
+    (sx, sy), (tx, ty) = (screen_position(HexVector(y=c[0], x=c[1])) for c in (start, to))
+    o = screen_position(HexVector(0, 0))
+    steps = [screen_position(HexVector(*HEX_DIRECTIONS[d])) for d in range(6)]
+    return max(
+        range(6),
+        key=lambda d: ((tx - sx) * (steps[d][0] - o[0]) + (ty - sy) * (steps[d][1] - o[1]))
+        / math.dist(steps[d], o),
+    )
+
+
+# A's trail runs (-3,2) -> (-2,3), two cells, along one screen direction.
+A_HEADING = _screen_heading((-3, 2), (-2, 3))
+
+
+def test_a_trail_arriving_the_way_the_rail_catches_is_a_finish() -> None:
+    layout = TrailLayout(LAYOUT.pads, LAYOUT.goals, (((-2, 3), A_HEADING),))
+    reading = judge_trail(*frames(((-3, 2), (-2, 3), 1.0)), layout)
+    assert reading.finished is True
+    assert reading.ends[0].heading == A_HEADING
+
+
+@pytest.mark.parametrize("turn", [1, 2, 3, 4, 5])
+def test_a_trail_reaching_a_turned_rail_is_unread_never_a_finish(turn: int) -> None:
+    """NEJM79WSO7: the marble stops at the rail's foot, nearer its centre than real finishes."""
+    layout = TrailLayout(LAYOUT.pads, LAYOUT.goals, (((-2, 3), (A_HEADING + turn) % 6),))
+    reading = judge_trail(*frames(((-3, 2), (-2, 3), 1.0)), layout)
+    assert reading.finished is None
+    assert "against its catching direction" in reading.reason
+
+
+def test_a_miss_elsewhere_still_decides_beside_an_unread_rail() -> None:
+    layout = TrailLayout(LAYOUT.pads, LAYOUT.goals, (((-2, 3), (A_HEADING + 3) % 6),))
+    reading = judge_trail(*frames(((-3, 2), (-2, 3), 1.0), ((2, -4), (3, -5), 0.3)), layout)
+    assert reading.finished is False
+
+
+def test_a_goal_with_no_catching_direction_keeps_the_distance_rule() -> None:
+    """GOAL_BASIN takes a marble from its three entrances; distance alone decides there."""
+    assert judge_trail(*frames(((-3, 2), (-2, 3), 1.0)), LAYOUT).finished is True
+
+
+DATASET = Path("screenshots/trail_cases/s54t7_dataset.json")
+# The two finishes s54-t7 found no pixel rule reads: a trail lost green on green
+# on a ladder, and a pad claiming its neighbour's trail (s52-t4).
+KNOWN_LOST = {"95LZ9N3ISO", "TKLKNFJGT3"}
+
+
+def test_the_labelled_runs_give_no_false_finish() -> None:
+    """s54-t7's labelled set, through judge_trail: no miss reads finished, and every
+    finish reads finished but the two s54-t7 named. Labels predate the rule."""
+    if not DATASET.exists():
+        pytest.skip("no s54-t7 dataset on this machine")
+    false_finish, lost, read_right = [], [], 0
+    for entry in json.loads(DATASET.read_text()):
+        if not Path(entry["last"]).exists():
+            continue
+        layout = trail_layout(parse_course(Path(entry["course_path"]).read_bytes()))
+        reading = judge_trail(
+            Path(entry["before"]).read_bytes(), Path(entry["last"]).read_bytes(), layout
+        )
+        finished = all(p["truth"] == "finished" for p in entry["pads"])
+        if reading.finished is True and not finished:
+            false_finish.append(entry["code"])
+        elif finished and reading.finished is not True and reading.ends and any(
+            e.end is not None for e in reading.ends
+        ):
+            lost.append(entry["code"])
+        elif finished and reading.finished is True:
+            read_right += 1
+    assert false_finish == []
+    assert set(lost) <= KNOWN_LOST
+    assert read_right >= 13
 
 
 # --- which reading decides ----------------------------------------------------

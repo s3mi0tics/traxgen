@@ -21,6 +21,14 @@ split into 8-connected pieces. The launch pad's raised top hides a trail's first
 stretch, so a piece belongs to a pad when any of its pixels is within NEAR_PX of
 the pad's centre, and its end is its pixel farthest from that centre. Pads less
 than about two cells apart can claim each other's trails (s52-t4, ring boards).
+
+A goal rail catches a marble travelling one way only. A marble that rolls at a
+turned rail stops against its foot, inside the goal's cell and nearer its centre
+than real finishes (`NEJM79WSO7`, 11-12 px; s54-t6, #81). So an end at a goal
+rail is a finish only when the trail's final stretch points the way the rail
+catches. When it points elsewhere the trail is unread there, never a miss: a
+trail can double back or vanish green on green (s54-t7, `95LZ9N3ISO`), so the
+burst decides, labelled a guess (s55, Colby's pick of s54-t7's option 1).
 """
 
 from __future__ import annotations
@@ -35,7 +43,7 @@ from PIL import Image, ImageChops
 from traxgen.android import FinishReading, FinishStatus
 from traxgen.domain import Course
 from traxgen.graph import course_plate_positions, placed_tiles
-from traxgen.hex import HexVector
+from traxgen.hex import HEX_DIRECTIONS, HexVector
 from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import TOOLBAR_RECTS, screen_position
 from traxgen.types import TileKind
@@ -51,6 +59,17 @@ IN_GOAL_PX = 45.0
 LAUNCH_PADS = frozenset({TileKind.STARTER})
 GOALS = frozenset({TileKind.GOAL_RAIL, TileKind.GOAL_BASIN})
 # Start and goal pieces whose trail ending has never been seen in a run.
+# The final stretch is the trail within one cell's shortest screen step of its end
+# (62.5 px, world E/W): the rail's length plus the step into the cell. Taken from
+# the screen map, not fitted; s54-t7 found every verdict the same at 45 and 90 px.
+_ORIGIN = screen_position(HexVector(0, 0))
+_STEPS = tuple(
+    (screen_position(HexVector(*HEX_DIRECTIONS[d]))[0] - _ORIGIN[0],
+     screen_position(HexVector(*HEX_DIRECTIONS[d]))[1] - _ORIGIN[1])
+    for d in range(6)
+)
+STRETCH_PX = min(math.hypot(*v) for v in _STEPS)
+
 UNREAD_ENDS = frozenset({
     TileKind.CATCH, TileKind.DOME_STARTER, TileKind.FINISH_TRIGGER, TileKind.FINISH_ARENA,
     TileKind.LIFT_SMALL, TileKind.LIFT_LARGE, TileKind.ELEVATOR,
@@ -67,6 +86,7 @@ class TrailEnd:
     goal: Cell | None
     distance_px: float | None
     pixels: int
+    heading: int | None = None  # world direction of the final stretch; None: no end
 
     @property
     def in_goal(self) -> bool:
@@ -77,6 +97,9 @@ class TrailEnd:
 class TrailLayout:
     pads: tuple[tuple[str, Cell], ...]
     goals: tuple[Cell, ...]
+    # Each GOAL_RAIL's cell and the travel direction it catches. A goal missing
+    # here (GOAL_BASIN) catches from any side.
+    catches: tuple[tuple[Cell, int], ...] = ()
 
 
 class TrailUnreadableError(ValueError):
@@ -121,6 +144,31 @@ def pieces(mask: Image.Image) -> list[list[Pixel]]:
     return out
 
 
+def heading(piece: Sequence[Pixel], end: Pixel) -> int | None:
+    """The world direction the trail runs along on screen as it reaches `end`.
+
+    Nearest of the six screen directions rather than a cosine cut: on screen they
+    are not 60 degrees apart (NE and NW 37, E and SE 81), so no one cut is fair.
+    None when the stretch has no length.
+    """
+    near = [q for q in piece if math.dist(q, end) <= STRETCH_PX]
+    vx = end[0] - sum(q[0] for q in near) / len(near)
+    vy = end[1] - sum(q[1] for q in near) / len(near)
+    if math.hypot(vx, vy) == 0:
+        return None
+    return max(
+        range(6), key=lambda d: (vx * _STEPS[d][0] + vy * _STEPS[d][1]) / math.hypot(*_STEPS[d])
+    )
+
+
+def catching_direction(rail_rotation: int) -> int:
+    """The travel direction a goal rail at `rail_rotation` catches.
+
+    `graph.goal_rotation_for` inverted: a rail at (d + 1) % 6 catches direction d.
+    """
+    return (rail_rotation + 5) % 6
+
+
 def read(
     before: Image.Image, last: Image.Image, pads: Sequence[tuple[str, Cell]], goals: Sequence[Cell]
 ) -> list[TrailEnd]:
@@ -138,9 +186,9 @@ def read(
             end = max(piece, key=lambda q: math.dist(q, centre))
             if goal_px:
                 d, goal = min((math.dist(end, gp), cell) for gp, cell in goal_px)
-                out.append(TrailEnd(name, end, goal, round(d, 1), len(piece)))
+                out.append(TrailEnd(name, end, goal, round(d, 1), len(piece), heading(piece, end)))
             else:
-                out.append(TrailEnd(name, end, None, None, len(piece)))
+                out.append(TrailEnd(name, end, None, None, len(piece), heading(piece, end)))
     return out
 
 
@@ -163,11 +211,20 @@ def trail_layout(course: Course) -> TrailLayout:
     goals = tuple((t.world_pos.y, t.world_pos.x) for t in tiles if t.kind in GOALS)
     if not pads or not goals:
         raise TrailUnreadableError("no launch pad or no goal")
-    return TrailLayout(pads, goals)
+    catches = tuple(
+        ((t.world_pos.y, t.world_pos.x), catching_direction(t.hex_rotation))
+        for t in tiles
+        if t.kind is TileKind.GOAL_RAIL
+    )
+    return TrailLayout(pads, goals, catches)
 
 
 def judge_trail(before_png: bytes, last_png: bytes, layout: TrailLayout) -> TrailReading:
     """Finished when every trail ends in a goal; not finished when any ends elsewhere.
+
+    An end in a goal rail's cell whose final stretch does not point the way the
+    rail catches is unread: no verdict, so the burst decides. A miss elsewhere
+    still decides first, since that trail's reading is not in doubt.
 
     No trail at all is no verdict, never a miss: a run that left no trail on
     screen (#24) says nothing about where its marble went. A pad with no trail
@@ -185,6 +242,15 @@ def judge_trail(before_png: bytes, last_png: bytes, layout: TrailLayout) -> Trai
     if out:
         return TrailReading(
             False, f"{len(out)} of {len(seen)} trails end outside a goal", tuple(ends)
+        )
+    catch = dict(layout.catches)
+    against = [e for e in seen if e.goal in catch and e.heading != catch[e.goal]]
+    if against:
+        return TrailReading(
+            None,
+            f"{len(against)} of {len(seen)} trails reach a goal rail"
+            " against its catching direction",
+            tuple(ends),
         )
     return TrailReading(True, f"{len(seen)} of {len(seen)} trails end in a goal", tuple(ends))
 

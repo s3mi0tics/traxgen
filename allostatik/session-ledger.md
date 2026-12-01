@@ -390,3 +390,7 @@ TASK-CLOSED s55-t66 DONE
 TASK-OPEN s55-t67 base=d5c2087 scope=tests/test_height_pieces.py,tests/test_probe_corpus_rails.py,scripts/perpetual_probe.py,traxgen/heights.py,tests/test_heights.py,traxgen/track_graph.py,tests/test_track_graph.py,traxgen/route_search.py,tests/test_route_search.py,traxgen/validator.py,tests/test_validator.py
 TASK-CLOSED s55-t67 DONE
 TASK-OPEN s55-t68 base=56bc522 scope=
+TASK-CLOSED s55-t68 DONE
+TASK-OPEN s55-t70 base=dbc8161 scope=traxgen/trail.py,tests/test_trail.py
+TASK-OPEN s55-t71 base=dbc8161 scope=scripts/probe_corpus_rails.py,tests/test_probe_corpus_rails.py
+TASK-OPEN s55-t73 base=dbc8161 scope=scripts/deliver.py,tests/test_deliver.py

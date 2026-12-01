@@ -321,3 +321,4 @@ TASK-OPEN s55-t33 base=8bfcb35 scope=traxgen/route_search.py,tests/test_route_se
 TASK-CLOSED s55-t33 DONE
 TASK-OPEN s55-t34 base=3028fd5 scope=scripts/deliver.py,tests/test_deliver.py
 TASK-CLOSED s55-t34 DONE
+TASK-OPEN s55-t35 base=78e7395 scope=

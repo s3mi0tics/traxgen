@@ -756,13 +756,16 @@ def test_every_height_piece_course_reads_as_the_app_played_it(name: str) -> None
     if live == "finished":
         assert verdict.status is TrackStatus.VALID, verdict
     elif live == "bounced":
-        assert verdict.status is TrackStatus.INVALID and "must fall" in verdict.reason, verdict
+        # A level tile stands 1 above its layer_height (s55-t61): the "flat" rail rises 1,
+        # and the ordinary rising rule says why it bounced.
+        assert verdict.status is TrackStatus.INVALID and "rail rises 1:" in verdict.reason, verdict
     else:
         assert verdict.status is TrackStatus.UNMEASURED and "CANNON" in verdict.reason
 
 
 def _with_gap(name: str, gap: int) -> Course:
-    """The named level course with its level moved so the drop piece stands `gap` up."""
+    """The named level course with its level's layer_height moved to `gap` small stackers, so
+    the drop piece stands `gap` + 1 up (s55-t61)."""
     [test] = [t for t in height_pieces.TESTS if t.name == name]
     _, course = height_pieces.build(test)
     layers = tuple(
@@ -776,7 +779,25 @@ def _with_gap(name: str, gap: int) -> Course:
 @pytest.mark.parametrize("gap", [5, 7])
 def test_a_drop_at_an_unmeasured_gap_is_unmeasured(gap: int) -> None:
     verdict = check_course(_with_gap("drop_side2_adjacent", gap))
-    assert verdict.status is TrackStatus.UNMEASURED and "only 6 measured" in verdict.reason
+    assert verdict.status is TrackStatus.UNMEASURED and "only 7 measured" in verdict.reason
+    assert f"DROP {gap + 1} above" in verdict.reason
+
+
+def test_the_played_level_reads_as_the_drop_gap() -> None:
+    """The level the drops were played on (layer_height 2.16) puts the drop piece
+    LEVEL_DROP_GAP = 7 above its CATCH: 6 for the level, 1 for LEVEL_RAISE (s55-t61)."""
+    from traxgen.track_graph import LEVEL_DROP_GAP
+
+    assert LEVEL_DROP_GAP == 7
+    assert check_course(_with_gap("drop_side2_adjacent", 6)).status is TrackStatus.VALID
+
+
+def test_the_catch_side_step_keeps_its_baseplate_gap() -> None:
+    """A CATCH's side step was played between baseplate pieces 6 apart (s55-t26, t57): the
+    level raise does not touch it, and the old name still reads it for perpetual_probe."""
+    from traxgen.track_graph import CATCH_STEP_GAP, DROP_GAP
+
+    assert CATCH_STEP_GAP == DROP_GAP == 6
 
 
 def test_a_drop_with_no_catch_below_is_unmeasured() -> None:

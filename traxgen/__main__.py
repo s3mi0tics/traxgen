@@ -18,6 +18,10 @@ real generator -- the same seam `scripts/emulator.py` uses for ``adb``.
 ``--search`` (standard square only) hands out courses grown by `traxgen.route_search`,
 each VALID by the graph checker, and prints the checker's verdict beside the claim.
 ``--count N`` writes N of them, as ``<stem>-1.course`` .. ``<stem>-N.course`` when N > 1.
+``--pieces KIND=N,...`` is the build palette (vision.md's user story): the pieces to
+build with, which replace the set's tiles while its plates and structure stay. Every
+course is searched and validated against the palette. A kind the search cannot place
+yet is named on stderr rather than silently dropped.
 
 Exit codes: 0 wrote the course(s); 1 a course failed strict validation (nothing
 written); 2 usage, or an output path that cannot take a course (nothing written);
@@ -32,8 +36,10 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
+from types import MappingProxyType
 from typing import TextIO
 
 from traxgen.domain import Course
@@ -46,9 +52,10 @@ from traxgen.generator import (
 from traxgen.graph import ConnectionStatus, start_goal_status
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 from traxgen.plates import STANDARD_SQUARE
-from traxgen.route_search import NoRouteError, generate_routes
+from traxgen.route_search import MIDDLE_TRACKS, NoRouteError, generate_routes
 from traxgen.serializer import serialize_course
 from traxgen.track_graph import check_course
+from traxgen.types import TileKind
 from traxgen.validator import ValidationError, validate_strict
 
 Generator = Callable[[Inventory], Sequence[Course]]
@@ -148,6 +155,14 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     gen.add_argument(
+        "--pieces",
+        default=None,
+        help=(
+            "with --search: the pieces to build with, as KIND=N,... (e.g. "
+            "STARTER=1,GOAL_RAIL=1,CURVE=4); replaces the set's tiles"
+        ),
+    )
+    gen.add_argument(
         "--no-validate",
         action="store_true",
         help="skip strict validation before writing (for probing the validator itself)",
@@ -158,9 +173,14 @@ def build_parser() -> argparse.ArgumentParser:
 def _usage_problem(args: argparse.Namespace) -> str | None:
     """Why this flag combination is not a command, or None if it is."""
     if not args.search:
-        if args.count is not None or args.max_pieces is not None:
-            return "--count and --max-pieces need --search"
+        if args.count is not None or args.max_pieces is not None or args.pieces is not None:
+            return "--count, --max-pieces and --pieces need --search"
         return None
+    if args.pieces is not None:
+        try:
+            parse_pieces(args.pieces)
+        except ValueError as exc:
+            return f"--pieces: {exc}"
     if args.board != SEARCH_BOARD:
         return f"--search needs --board {SEARCH_BOARD}"
     if args.measured_only:
@@ -170,6 +190,44 @@ def _usage_problem(args: argparse.Namespace) -> str | None:
     if args.max_pieces is not None and args.max_pieces < 0:
         return "--max-pieces must be at least 0"
     return None
+
+
+def parse_pieces(text: str) -> dict[TileKind, int]:
+    """`KIND=N,KIND=N` as counts.
+
+    A kind named twice, an unknown kind or a count that is not a whole number
+    is a ValueError, whose message says which.
+    """
+    counts: dict[TileKind, int] = {}
+    for part in (p.strip() for p in text.split(",")):
+        if not part:
+            continue
+        name, sep, number = part.partition("=")
+        name = name.strip().upper()
+        if not sep or not number.strip().isdigit():
+            raise ValueError(f"{part!r} is not KIND=N")
+        try:
+            kind = TileKind[name]
+        except KeyError:
+            raise ValueError(f"no piece called {name}") from None
+        if kind in counts:
+            raise ValueError(f"{name} named twice")
+        counts[kind] = int(number)
+    return counts
+
+
+def palette(base: Inventory, counts: Mapping[TileKind, int]) -> Inventory:
+    """`base` with its tiles replaced by `counts`: plates, levels and marbles stay."""
+    named = ",".join(f"{k.name}={n}" for k, n in counts.items())
+    return replace(
+        base,
+        name=f"palette {named} on {base.name}",
+        tiles=MappingProxyType({k: n for k, n in counts.items() if n > 0}),
+    )
+
+
+# Pieces the search places: the launch pad, the goal rail and its middle pieces.
+SEARCHED = frozenset({TileKind.STARTER, TileKind.GOAL_RAIL, *MIDDLE_TRACKS})
 
 
 def _single(make: Callable[[Inventory], Course]) -> Generator:
@@ -225,6 +283,12 @@ def main(
         parser.error(problem)
 
     inventory = SETS[args.set]
+    if args.pieces is not None:
+        counts = parse_pieces(args.pieces)
+        inventory = palette(inventory, counts)
+        unused = sorted(k.name for k, n in counts.items() if n and k not in SEARCHED)
+        if unused:
+            print(f"not placed by the search yet: {', '.join(unused)}", file=stderr)
     out: Path = args.out if args.out is not None else Path(f"{args.set}.course")
 
     # An injected generator wins over `--board`, which is what lets a test hand

@@ -335,3 +335,76 @@ def test_a_missing_parent_refuses_the_run(count: str, tmp_path: Path) -> None:
     assert main(argv, stdout=io.StringIO(), stderr=stderr) == 2
     assert list(tmp_path.iterdir()) == []
     assert "is not a directory" in stderr.getvalue()
+
+
+# --- the build palette (s55-t6) -------------------------------------------------
+
+
+def _kinds(path: Path) -> dict[str, int]:
+    found: dict[str, int] = {}
+    for t in graph.placed_tiles(parse_course(path.read_bytes())):
+        found[t.kind.name] = found.get(t.kind.name, 0) + 1
+    return found
+
+
+def test_pieces_holds_every_course_to_the_palette(tmp_path: Path) -> None:
+    out = tmp_path / "p.course"
+    argv = [*SEARCH, "--count", "5", "--pieces", "STARTER=1,GOAL_RAIL=1,CURVE=2", "--out", str(out)]
+    assert main(argv, stdout=io.StringIO()) == 0
+    files = sorted(tmp_path.iterdir())
+    assert len(files) == 5
+    for f in files:
+        kinds = _kinds(f)
+        assert set(kinds) <= {"STARTER", "GOAL_RAIL", "CURVE"}
+        assert kinds.get("CURVE", 0) <= 2
+        assert check_course(parse_course(f.read_bytes())).status is TrackStatus.VALID
+
+
+def test_a_palette_with_no_middle_pieces_gives_launch_pad_beside_goal(tmp_path: Path) -> None:
+    out = tmp_path / "p.course"
+    assert main([*SEARCH, "--pieces", "STARTER=1,GOAL_RAIL=1", "--out", str(out)],
+                stdout=io.StringIO()) == 0
+    assert _kinds(out) == {"STARTER": 1, "GOAL_RAIL": 1}
+
+
+def test_a_palette_may_hold_more_than_the_set(tmp_path: Path) -> None:
+    """The palette is what to build with, not what is owned: 40 curves is a request."""
+    out = tmp_path / "p.course"
+    argv = [*SEARCH, "--max-pieces", "5", "--pieces", "STARTER=1,GOAL_RAIL=1,CURVE=40",
+            "--out", str(out)]
+    assert main(argv, stdout=io.StringIO()) == 0
+
+
+def test_a_palette_with_no_launch_pad_finds_nothing_and_writes_nothing(tmp_path: Path) -> None:
+    stderr = io.StringIO()
+    code = main([*SEARCH, "--pieces", "CURVE=3,GOAL_RAIL=1", "--out", str(tmp_path / "p.course")],
+                stderr=stderr)
+    assert code == 3
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_piece_the_search_cannot_place_is_named(tmp_path: Path) -> None:
+    stderr = io.StringIO()
+    argv = [*SEARCH, "--pieces", "STARTER=1,GOAL_RAIL=1,SPIRAL=1", "--out", str(tmp_path / "p")]
+    assert main(argv, stdout=io.StringIO(), stderr=stderr) == 0
+    assert "not placed by the search yet: SPIRAL" in stderr.getvalue()
+
+
+@pytest.mark.parametrize(
+    "pieces", ["FOO=1", "CURVE", "CURVE=x", "CURVE=1,CURVE=2", "CURVE=-1"]
+)
+def test_a_malformed_palette_exits_2_and_writes_nothing(
+    pieces: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit) as exc:
+        main([*SEARCH, "--pieces", pieces], stderr=io.StringIO())
+    assert exc.value.code == 2
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_pieces_without_search_is_a_usage_error(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["generate", "--set", "vertical-starter", "--pieces", "CURVE=1",
+              "--out", str(tmp_path / "x")])
+    assert exc.value.code == 2

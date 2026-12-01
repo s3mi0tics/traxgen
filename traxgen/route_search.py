@@ -620,30 +620,48 @@ def sample_routes(
     min_rails: int = 0,
     levels: bool = False,
     accept: Callable[[Route], bool] = lambda _r: True,
+    check: Callable[[Route], bool] = lambda _r: True,
 ) -> list[Route]:
-    """Up to `n` VALID routes that `accept` passes, each from a different start (launch
-    pad or level), spread evenly over the starts and as long as each start allows.
+    """Up to `n` VALID routes that `accept` and `check` pass, each from a different start
+    (launch pad or level), spread evenly over the starts and over the middle kinds, and
+    as long as each start allows.
 
     Walks only the starts it visits, never the whole candidate list (s55-t41). Pick
     `i` comes from start `i * len(starts) // n`, or the first later start not yet
-    taken that has a pick. A start's pick is its first route by `order_key` that
-    `accept` passes and the checker and validator call VALID; since `order_key` puts
-    the most middle pieces first, that is the deepest the start reaches. A first pass
-    takes only starts reaching `max_middle`; if that leaves fewer than `n`, a second
-    takes shallower ones. Deterministic. Fewer than `n` when fewer starts have a pick.
+    taken that has a pick. A start's pick is its first route by `kind_spread_key`
+    that `accept` passes, the checker and validator call VALID, and `check` passes:
+    the most middle pieces first, then the route holding the kind the picks so far
+    use least (s55-t55: by `order_key` alone, every depth-3 pick was curves), then
+    `order_key`. So a pick is the deepest its start reaches. `accept` sees every route
+    of a visited start, so it should be cheap; `check` sees only the routes considered
+    as picks. A first pass takes only starts reaching `max_middle`; if that leaves
+    fewer than `n`, a second takes shallower ones. Deterministic. Fewer than `n` when
+    fewer starts have a pick.
     """
     starts = _starts(
         inventory, _plates(plate_offsets), max_middle, rails, max_rails, min_rails, levels
     )
-    found: dict[int, Route | None] = {}
+    # Per visited start: its accepted routes in `order_key` order, each with its middle kinds.
+    pools: dict[int, list[tuple[Route, frozenset[TileKind]]]] = {}
+    passed: dict[Route, bool] = {}
+    used: Counter[TileKind] = Counter()
+
+    def good(route: Route) -> bool:
+        if route not in passed:
+            passed[route] = _is_valid(route, inventory, plate_offsets) and check(route)
+        return passed[route]
 
     def pick(i: int) -> Route | None:
-        if i not in found:
-            pool = sorted((r for r in starts[i][1]() if accept(r)), key=order_key)
-            found[i] = next(
-                (r for r in pool if _is_valid(r, inventory, plate_offsets)), None
-            )
-        return found[i]
+        if i not in pools:
+            pools[i] = [
+                (r, frozenset(k for k, _, _ in r.middle))
+                for r in sorted((r for r in starts[i][1]() if accept(r)), key=order_key)
+            ]
+        ranked = sorted(
+            range(len(pools[i])),
+            key=lambda j: (-len(pools[i][j][0].middle), kind_spread_key(used, pools[i][j][1]), j),
+        )
+        return next((pools[i][j][0] for j in ranked if good(pools[i][j][0])), None)
 
     picks: dict[int, Route] = {}
     for full_depth in (True, False):
@@ -658,5 +676,14 @@ def sample_routes(
                 route = pick(i)
                 if route is not None and (not full_depth or len(route.middle) == max_middle):
                     picks[i] = route
+                    used.update({kind for kind, _, _ in route.middle})
                     break
     return list(picks.values())
+
+
+def kind_spread_key(used: Mapping[TileKind, int], kinds: frozenset[TileKind]) -> tuple:
+    """How novel a route's middle kinds are against the picks so far, lowest first: its
+    least-used kind's use (`KIND_RANK` at a tie), then its kinds' uses together. A
+    route with no middle piece ranks last."""
+    rarest = min(((used.get(k, 0), KIND_RANK[k]) for k in kinds), default=(len(KIND_RANK), 0))
+    return (rarest, sum(used.get(k, 0) for k in kinds))

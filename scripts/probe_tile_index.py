@@ -48,7 +48,7 @@ def main() -> None:
     all_indices_global: list[int] = []
 
     for layer in course.layer_construction_data:
-        for cell_num, cell in enumerate(layer.cell_construction_datas):
+        for cell in layer.cell_construction_datas:
             indices = _indices_in_cell(cell)
             per_cell_indices.append(indices)
             all_indices_global.extend(i for i, _ in indices)

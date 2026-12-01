@@ -84,7 +84,7 @@ import json
 import sys
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from scripts.sweep_starter_rotation import (
@@ -385,7 +385,7 @@ def main(argv: list[str] | None = None) -> int:
 
     sidecar = args.output_dir / "results.json"
     meta = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "model": {
             "even_exits": sorted(DIRECTION_NAMES[d] for d in EVEN_EXITS),
             "odd_exits": sorted(DIRECTION_NAMES[d] for d in ODD_EXITS),
@@ -450,7 +450,7 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             _write_sidecar(sidecar, cells, meta)
-            print(f"\n=> HARNESS_SUSPECT: control inactive at render 1")
+            print("\n=> HARNESS_SUSPECT: control inactive at render 1")
             return 1
 
     control = next(c for c in cells if c.kind == "control")

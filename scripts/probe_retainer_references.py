@@ -50,7 +50,8 @@ def _iter_all_tile_retainer_ids(course: Course) -> list[tuple[int, str]]:
     result: list[tuple[int, str]] = []
     for layer_i, layer in enumerate(course.layer_construction_data):
         for cell in layer.cell_construction_datas:
-            src = f"layer#{layer_i} id={layer.layer_id} pos=({cell.local_hex_position.y},{cell.local_hex_position.x})"
+            pos = cell.local_hex_position
+            src = f"layer#{layer_i} id={layer.layer_id} pos=({pos.y},{pos.x})"
             result.extend(walk(cell.tree_node_data, src))
     for wall_i, wall in enumerate(course.wall_construction_data):
         for bal_i, balcony in enumerate(wall.balcony_construction_datas):

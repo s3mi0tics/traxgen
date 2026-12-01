@@ -46,12 +46,12 @@ import argparse
 import dataclasses
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from traxgen.android import (
-    AndroidAutomationError,
     DEFAULT_SCREENSHOT_DIR,
+    AndroidAutomationError,
     assert_emulator_ready,
     render_course,
     resolve_context,
@@ -88,7 +88,10 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         choices=(1, 2),
         default=1,
         dest="exit_num",
-        help="Which rail exit to sweep (the other is left as generate_minimal sets it). Default: 1.",
+        help=(
+            "Which rail exit to sweep (the other is left as generate_minimal sets it). "
+            "Default: 1."
+        ),
     )
     parser.add_argument(
         "--values",
@@ -99,7 +102,10 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--screenshot-dir",
         type=Path,
         default=DEFAULT_SCREENSHOT_DIR,
-        help=f"Output directory for screenshots + results JSON (default: {DEFAULT_SCREENSHOT_DIR}).",
+        help=(
+            "Output directory for screenshots + results JSON "
+            f"(default: {DEFAULT_SCREENSHOT_DIR})."
+        ),
     )
     parser.add_argument(
         "--no-render",
@@ -206,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     sidecar.write_text(
         json.dumps(
             {
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
                 "swept_exit": args.exit_num,
                 "fixed_exit": other,
                 "fixed_exit_side_hex_rot": other_rot,

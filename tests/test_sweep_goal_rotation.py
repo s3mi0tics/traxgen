@@ -244,11 +244,11 @@ def _classified(
         # an active one and stop testing what it claims to.
         if cell.is_positive_control:
             cell.validity = "active" if control_active else "inactive"
-        elif cell.kind == "control_far" and cell.rot in far_active:
-            cell.validity = "active"
-        elif cell.kind == "adjacent" and active.get(cell.direction) == cell.rot:
-            cell.validity = "active"
-        elif cell.kind == "adjacent" and (cell.direction, cell.rot) in extra_active:
+        elif (
+            (cell.kind == "control_far" and cell.rot in far_active)
+            or (cell.kind == "adjacent" and active.get(cell.direction) == cell.rot)
+            or (cell.kind == "adjacent" and (cell.direction, cell.rot) in extra_active)
+        ):
             cell.validity = "active"
     return classify(cells)
 

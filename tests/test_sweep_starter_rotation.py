@@ -51,9 +51,9 @@ from scripts.sweep_starter_rotation import (
     _assert_control_matches_generator,
     _load_resume,
     _render_order,
-    build_variant,
     _write_sidecar,
     build_cells,
+    build_variant,
     classify,
     direction_position,
 )
@@ -75,7 +75,7 @@ def _rendered(
 ) -> list[StarterCell]:
     """A fully-rendered cell list with the given verdicts, for classify() tests."""
     if sweep is None:
-        sweep = {s: "active" for s in STARTER_ROTATIONS}
+        sweep = dict.fromkeys(STARTER_ROTATIONS, "active")
     cells = build_cells()
     for cell in cells:
         match cell.kind:
@@ -126,7 +126,7 @@ def test_the_held_goal_is_a_known_active_cell_not_a_predicted_one() -> None:
     between "the direction is unreachable" and "the coupling exists but never
     yields this rotation here" -- see the module docstring.
     """
-    assert HELD_GOAL_POS == direction_position(DIR_E)
+    assert direction_position(DIR_E) == HELD_GOAL_POS
     assert HELD_GOAL_ROT == DERIVED_RULE(DIR_E) == 1
 
 
@@ -234,7 +234,7 @@ def test_probe_is_the_cell_the_rotating_exit_set_predicts() -> None:
     s = PROBE_STARTER_ROT
     exits_at_s = {(DIR_E + s) % 6, (DIR_NW + s) % 6}
     assert exits_at_s == {DIR_NE, 3}
-    assert PROBE_GOAL_POS == direction_position(DIR_NE)
+    assert direction_position(DIR_NE) == PROBE_GOAL_POS
     assert PROBE_GOAL_ROT == DERIVED_RULE(DIR_NE) == 2
     # And the held cell must die at s=1 under the same hypothesis.
     assert DIR_E not in exits_at_s
@@ -251,7 +251,7 @@ def test_inactive_control_is_harness_suspect_whatever_the_data_said() -> None:
 
 def test_inactive_s0_cell_is_a_replication_failure() -> None:
     """s=0 reproduces a 2026-08-07 measurement; disagreement invalidates the run."""
-    sweep = {s: "active" for s in STARTER_ROTATIONS} | {0: "inactive"}
+    sweep = dict.fromkeys(STARTER_ROTATIONS, "active") | {0: "inactive"}
     verdict, detail = classify(_rendered(sweep=sweep))
     assert verdict == "REPLICATION_FAILED"
     assert "2026-08-07" in detail
@@ -285,7 +285,7 @@ def test_all_six_active_with_a_live_probe_means_rotation_unlocks_directions() ->
 
 def test_dead_s1_with_a_live_probe_means_the_exit_set_rotates() -> None:
     """The held cell dies exactly where a rotating exit set says it should."""
-    sweep = {s: "active" for s in STARTER_ROTATIONS} | {1: "inactive"}
+    sweep = dict.fromkeys(STARTER_ROTATIONS, "active") | {1: "inactive"}
     verdict, detail = classify(_rendered(sweep=sweep, probe="active"))
     assert verdict == "EXIT_SET_ROTATES"
     assert "total, not partial" in detail
@@ -293,7 +293,7 @@ def test_dead_s1_with_a_live_probe_means_the_exit_set_rotates() -> None:
 
 def test_any_other_mixed_pattern_is_starter_rotation_matters() -> None:
     """Real coupling, neither modelled shape -- reported with the surviving rotations."""
-    sweep = {s: "active" for s in STARTER_ROTATIONS} | {3: "inactive", 4: "inactive"}
+    sweep = dict.fromkeys(STARTER_ROTATIONS, "active") | {3: "inactive", 4: "inactive"}
     verdict, detail = classify(_rendered(sweep=sweep))
     assert verdict == "STARTER_ROTATION_MATTERS"
     assert "[3, 4]" in detail
@@ -301,7 +301,7 @@ def test_any_other_mixed_pattern_is_starter_rotation_matters() -> None:
 
 def test_a_live_probe_without_a_dead_s1_is_not_reported_as_exit_set_rotation() -> None:
     """The hypothesis requires the held cell to die at s=1, not merely the probe to live."""
-    sweep = {s: "active" for s in STARTER_ROTATIONS} | {2: "inactive"}
+    sweep = dict.fromkeys(STARTER_ROTATIONS, "active") | {2: "inactive"}
     verdict, _ = classify(_rendered(sweep=sweep, probe="active"))
     assert verdict == "STARTER_ROTATION_MATTERS"
 
@@ -310,12 +310,12 @@ def test_informative_verdicts_excludes_every_failure_condition() -> None:
     """Exit code 0 must mean "we learned something", not "the script finished"."""
     for failure in ("HARNESS_SUSPECT", "REPLICATION_FAILED", "MODEL_WRONG", "INCOMPLETE"):
         assert failure not in INFORMATIVE_VERDICTS
-    assert INFORMATIVE_VERDICTS == {
+    assert {
         "STARTER_ROTATION_IRRELEVANT",
         "EXIT_SET_ROTATES",
         "STARTER_UNLOCKS_DIRECTIONS",
         "STARTER_ROTATION_MATTERS",
-    }
+    } == INFORMATIVE_VERDICTS
 
 
 # --- Resume ----------------------------------------------------------------

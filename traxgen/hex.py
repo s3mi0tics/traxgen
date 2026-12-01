@@ -112,14 +112,14 @@ class HexVector:
 
     def rotate(self, steps: int) -> HexVector:
         """
-        Rotate this hex around the origin by `steps` × 60°.
+        Rotate this hex around the origin by `steps` * 60°.
 
         Positive steps = counter-clockwise. Six steps = full turn (identity).
         """
         return self.to_cube().rotate(steps).to_axial()
 
     def rotate_around(self, center: HexVector, steps: int) -> HexVector:
-        """Rotate this hex around an arbitrary center by `steps` × 60°."""
+        """Rotate this hex around an arbitrary center by `steps` * 60°."""
         # Translate so center is origin, rotate, translate back.
         translated = HexVector(self.y - center.y, self.x - center.x)
         rotated = translated.rotate(steps)
@@ -163,14 +163,14 @@ class CubeVector:
 
     def rotate(self, steps: int) -> CubeVector:
         """
-        Rotate around origin by `steps` × 60°.
+        Rotate around origin by `steps` * 60°.
 
         Cube-coord rotation is elegant: each 60° CCW rotation cyclically
         permutes and negates the components.
 
         steps > 0: counter-clockwise
         steps < 0: clockwise
-        steps is taken mod 6 (6 × 60° = 360° = identity).
+        steps is taken mod 6 (6 * 60° = 360° = identity).
         """
         # Normalize to 0..5
         s = steps % 6

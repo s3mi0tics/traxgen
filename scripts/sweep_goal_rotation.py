@@ -87,7 +87,8 @@ Usage:
     uv run python -m scripts.sweep_goal_rotation --starter-rot 1
 
     # Resume after an abort, reusing prior renders.
-    uv run python -m scripts.sweep_goal_rotation --resume screenshots/goal_rotation_sweep/results.json
+    uv run python -m scripts.sweep_goal_rotation \
+        --resume screenshots/goal_rotation_sweep/results.json
 
 Preconditions for rendering:
     - Android emulator (AVD: traxgen_m6c) running and booted
@@ -105,7 +106,7 @@ import json
 import sys
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from scripts.sweep_starter_rotation import build_variant
@@ -506,7 +507,7 @@ def main(argv: list[str] | None = None) -> int:
 
     sidecar = args.output_dir / "results.json"
     meta = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "positive_control": {
             "y": POSITIVE_CONTROL_POS.y,
             "x": POSITIVE_CONTROL_POS.x,

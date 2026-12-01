@@ -31,7 +31,11 @@ class Diff:
     reason: str
 
     def __str__(self) -> str:
-        return f"  at {self.path}: {self.reason}\n      left:  {self.left!r}\n      right: {self.right!r}"
+        return (
+            f"  at {self.path}: {self.reason}\n"
+            f"      left:  {self.left!r}\n"
+            f"      right: {self.right!r}"
+        )
 
 
 def diff_structures(left: Any, right: Any, *, max_diffs: int = 20) -> list[Diff]:
@@ -51,7 +55,8 @@ def _walk(left: Any, right: Any, path: str, diffs: list[Diff], cap: int) -> None
 
     # Type mismatch (treat int/float as compatible; everything else strict)
     if not _types_compatible(left, right):
-        diffs.append(Diff(path or "<root>", left, right, f"type mismatch: {type(left).__name__} vs {type(right).__name__}"))
+        reason = f"type mismatch: {type(left).__name__} vs {type(right).__name__}"
+        diffs.append(Diff(path or "<root>", left, right, reason))
         return
 
     if isinstance(left, dict):
@@ -73,12 +78,14 @@ def _walk_dicts(left: dict, right: dict, path: str, diffs: list[Diff], cap: int)
     for key in sorted(left_keys - right_keys):
         if len(diffs) >= cap:
             return
-        diffs.append(Diff(f"{path}.{key}" if path else key, left[key], "<missing>", "key only in left"))
+        key_path = f"{path}.{key}" if path else key
+        diffs.append(Diff(key_path, left[key], "<missing>", "key only in left"))
 
     for key in sorted(right_keys - left_keys):
         if len(diffs) >= cap:
             return
-        diffs.append(Diff(f"{path}.{key}" if path else key, "<missing>", right[key], "key only in right"))
+        key_path = f"{path}.{key}" if path else key
+        diffs.append(Diff(key_path, "<missing>", right[key], "key only in right"))
 
     for key in sorted(left_keys & right_keys):
         if len(diffs) >= cap:
@@ -89,9 +96,16 @@ def _walk_dicts(left: dict, right: dict, path: str, diffs: list[Diff], cap: int)
 
 def _walk_lists(left: list, right: list, path: str, diffs: list[Diff], cap: int) -> None:
     if len(left) != len(right):
-        diffs.append(Diff(path or "<root>", f"<list of {len(left)}>", f"<list of {len(right)}>", "length mismatch"))
+        diffs.append(
+            Diff(
+                path or "<root>",
+                f"<list of {len(left)}>",
+                f"<list of {len(right)}>",
+                "length mismatch",
+            )
+        )
         return
-    for i, (l_item, r_item) in enumerate(zip(left, right)):
+    for i, (l_item, r_item) in enumerate(zip(left, right, strict=True)):
         if len(diffs) >= cap:
             return
         _walk(l_item, r_item, f"{path}[{i}]", diffs, cap)
@@ -102,6 +116,9 @@ def _types_compatible(left: Any, right: Any) -> bool:
     if type(left) is type(right):
         return True
     numeric = (int, float)
-    if isinstance(left, numeric) and isinstance(right, numeric) and not isinstance(left, bool) and not isinstance(right, bool):
-        return True
-    return False
+    return (
+        isinstance(left, numeric)
+        and isinstance(right, numeric)
+        and not isinstance(left, bool)
+        and not isinstance(right, bool)
+    )

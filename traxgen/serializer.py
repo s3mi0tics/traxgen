@@ -217,7 +217,10 @@ def serialize_rail(
 
 
 def serialize_pillar(w: Writer, pillar: PillarConstructionData) -> None:
-    """Write a pillar. layer_ids are u32 to mirror parser (Rust uses i32, bytes are identical for non-negative values)."""
+    """Write a pillar.
+
+    layer_ids are u32 to mirror parser (Rust uses i32; bytes are identical for non-negative values).
+    """
     w.write_u32(pillar.lower_layer_id)
     w.write_hex_vector(pillar.lower_cell_local_position)
     w.write_u32(pillar.upper_layer_id)

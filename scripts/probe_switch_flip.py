@@ -9,8 +9,8 @@ is the mirror (4 passes, 0 stops). Here each switch sits at rotation 0, so piece
 sides are world sides, and gets two launch pads: one on the side that passes,
 next to the switch, and one on the side that stops, at the end of a straight
 run of X-intersections, so its marble arrives second. If the first marble flips
-the lever, the second one passes too and both leave by side 2. Each kind also gets a control with the
-stopping pad alone, which should stop as in s48-t3.
+the lever, the second one passes too and both leave by side 2. Each kind also
+gets a control with the stopping pad alone, which should stop as in s48-t3.
 
 No goals: the board is read from trails through `STANDARD_SQUARE_SCREEN` (D100).
 Output: screenshots/ring_board/switch_flip_run<N>.json -- the code and every test's cells.

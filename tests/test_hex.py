@@ -88,7 +88,7 @@ class TestNeighbors:
 
     @pytest.mark.parametrize("bad_direction", [-1, 6, 100])
     def test_invalid_direction_raises(self, bad_direction: int) -> None:
-        with pytest.raises(ValueError, match="direction must be 0..5"):
+        with pytest.raises(ValueError, match=r"direction must be 0\.\.5"):
             ORIGIN.neighbor(bad_direction)
 
 
@@ -174,7 +174,7 @@ class TestHexProperties:
     def test_rotation_by_six_is_identity(self, h: HexVector, k: int) -> None:
         """
         Rotating by any multiple of 6 steps returns to the original position.
-        (Since each step is 60° and 6 × 60° = 360°.)
+        (Since each step is 60° and 6 * 60° = 360°.)
         """
         assert h.rotate(6 * k) == h
 

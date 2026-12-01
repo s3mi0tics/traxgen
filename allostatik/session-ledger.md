@@ -293,3 +293,4 @@ TASK-OPEN s55-t19 base=b9107ad scope=scripts/rail_board.py,tests/test_rail_board
 TASK-CLOSED s55-t19 DONE
 TASK-OPEN s55-t20 base=b548378 scope=traxgen/validator.py,tests/test_validator.py,tests/test_rail_board.py
 TASK-CLOSED s55-t20 DONE
+TASK-OPEN s55-t21 base=23386d6 scope=scripts/read_ring_exits.py,tests/test_read_ring_exits.py

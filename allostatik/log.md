@@ -172,3 +172,55 @@ Items marked done or retired in `plan.md`, moved here whole and verbatim at the 
   - Still puzzling: which goal-rail rule (#36); trails from a raised launch pad (#37); #21.
 
   Record: D118; #81-#84 new; `plan.md` current state, *What is true now*, the s54 order line, #36 and #37; `knowledge/environment.md`; `vision.md`; `workflow.md`'s handoff-hash command fixed. -> s55: Colby picks the goal-rail rule, the next session builds it and re-runs the stress cases at full scale.
+
+- **2026-11-30 to 12-01 (s55 -- the generator goes vertical: rails, levels, drops and a climbing cannon, each measured in the app first; every piece in Colby's set has a rule):** Claude Code on the Mac, unattended overnight. Goal (approved by Colby: "I want to see how far you can get through the plan and our ultimate vision"; the handoff set an autonomous run to 08:00): build s54-t7's goal-rail rule, then s54's order line, then onward. **Who called the end:** Claude, at 04:15, not the 08:00 deadline. Every remaining queue item waits on Colby's call (#42, the D117 amendment it implies), and a full close of 38 tasks had to land before he woke. The open found 36 local branches unpushed (`state-check.sh` DIRTY). Colby's reply approved the goal without tidying them, and the session went on with them untouched. Tasks (reports in `knowledge/task_reports/`, all DONE):
+  - **The finish check.**
+    - t1: a goal rail end counts only when the trail arrives the way the rail catches.
+    - t2: live on every wrong rotation (5 of 5 unread, 0 finished). It found the board-wide burst finishing an unread trail on two-pad boards.
+    - t3: fixed that.
+    - t4: raised launch pads and returning trails read, each trail owned by its nearest pad (17 of 17 labelled finishes, 0 false; #37 answered).
+    - t5: `render_course` keeps its play frames.
+    - t27: the reader refuses drop, spiral and funnel.
+    - t31: trail and burst agreed on every run tonight where both read. Evidence for #42.
+  - **The user story end to end.**
+    - t6: `generate --pieces`, the build palette.
+    - t7: `scripts.deliver`, from palette to share codes finished by trail.
+    - t34: deliver writes `played.json` before judging.
+    - t36: deliver checks only its picks (121 s, against 356 s).
+    - t35: showcase, 8 of 8 finished on Colby's set.
+  - **The search learns pieces.**
+    - t8: switches and the goal basin. 8 of 8 finished. #38 answered: XW2JAT3SDX finishes, and the trail reads it conservatively.
+    - t9, t13: older scripts pinned to their own kinds.
+    - t22: THREEWAY.
+    - t33: the cannon, with courses that climb (4 of 4).
+  - **Rails and height, measured, then modelled.**
+    - t10: the first rails, 4 of 4.
+    - t11: rail boards. Every rail within 5, 7 or 8 small stackers carries the marble; past the limit the app draws no rail; rising does not carry.
+    - t12: the checker walks rails and heights.
+    - t14: the search places a raised pad and rail (6 of 6).
+    - t15: rails into cross and switches, and out of a curve, carry; into a goal rail the app draws none.
+    - t16: the checker follows.
+    - t17: rails along a route (5 of 5 played).
+    - t18, t20: validator RAIL_DROP_LIMIT.
+    - t19: one past the limit is not drawn either (#40).
+  - **The last pieces in the set.**
+    - t21: THREEWAY measured on a ring board; a new exit reader reproduces CURVE and CROSS exactly.
+    - t26: drop, spiral, funnel, catch and cannon played (by burst; the trail can't follow them).
+    - t28: #41, a rail onto a level piece must fall.
+    - t29: the checker models the drop and catch on a level.
+    - t30: the cannon's climb.
+    - t32: the search places a level (4 of 4 by burst).
+    - t37: a rail falling onto a level (4 of 4 after two fixes).
+    - t38: #43, the checker refuses what the app drew empty.
+  - **Housekeeping.** t23, t24: suite 997 s to 313 s. t25: README.
+
+  Renders: 21 emulator boots, one dead (#21). Three read-only subagents (#37, rails, height pieces), about 0.64M tokens. Full suite 1368 to 1600 passing.
+
+  Debrief:
+  - Goal: met past the order line. s54's step (1) in t1-t4; s53's and s54's remaining steps; then the vision's vertical half. Every piece in the PRO Vertical Starter-Set has a rule built from a live measurement, and the generator places all of them. The direction changed at about t8, when the plan's queue ran out: from the order line to the set's unmodelled pieces, cheapest measurement first.
+  - Did well: a declared outcome before every live run. Two of them failed and told us something (t2's two-pad false finish; t26's rail-fed bounce).
+  - Learned: measure the edges of a new rule before using it (t15 found the goal-rail landing; t37 found two empty-board bugs, #87-#88).
+  - Could do differently: t8 and t18 closed without the full suite and broke tests outside their scope (#85). A judge that skipped the layout guard reproduced the failure the guard exists for (#86).
+  - Still puzzling: #39 (8 app-saved corpus courses with rails past the limit); #42 (may the burst hand out what the trail cannot read); #21.
+
+  Record: D119-D127; #85-#88 new; `plan.md` (current state, *What is true now*, the s55 order line, #36-#43); `vision.md`; `knowledge/environment.md`; the README (t25). -> s56: Colby's call on #42; push; then levels and drops into `deliver` if he says yes.

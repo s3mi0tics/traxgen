@@ -145,6 +145,15 @@ D115 · A control course that renders wrong is a failed run, whatever the play b
 D116 · The finish check also reads light that comes and goes, as a second opinion (2026-11-30, s53) → decisions.md:133, body 92w
 D117 · Where each trail ends decides whether a marble finished; the burst is a labelled guess where the trail can't be read (2026-11-30, s53) → decisions.md:134, body 107w
 D118 · `generate --search` hands out the route search's courses, checked before any is written (2026-11-30, s54) → decisions.md:135, body 170w
+D119 · A goal rail end counts as a finish only when the trail arrives the way the rail catches (2026-11-30, s55) → decisions.md:136, body 95w
+D120 · A finished burst cannot decide an unread trail on a board with several trails (2026-11-30, s55) → decisions.md:137, body 61w
+D121 · A trail's end is found along the trail, each trail belongs to its nearest pad, and pads and goals on stackers are read at their raised screen point (2026-11-30, s55) → decisions.md:138, body 110w
+D122 · `scripts.deliver` is the user story end to end, and hands out only finishes by trail (2026-11-30, s55) → decisions.md:139, body 110w
+D123 · A STRAIGHT rail carries a marble down or flat within 5, 7 or 8 small stackers for length 2, 3 or 4; past that the app draws no rail (2026-11-30, s55) → decisions.md:140, body 165w
+D124 · THREEWAY: in by side 1, 2 or 3 out by 5; in by 5 out by 2; sides 0 and 4 take no marble (2026-12-01, s55) → decisions.md:141, body 68w
+D125 · A DROP, SPIRAL or funnel on a transparent level drops the marble into a CATCH 6 below in the same cell; a CATCH lets it out by side 2 (2026-12-01, s55) → decisions.md:142, body 134w
+D126 · The CANNON's rail out of side 5 may climb 6 over 3 cells (2026-12-01, s55) → decisions.md:143, body 77w
+D127 · The route search places every piece the checker knows; rails and levels are opt-in (2026-12-01, s55) → decisions.md:144, body 116w
 
 ## Observations
 
@@ -241,3 +250,7 @@ kind. Promotion means three or more firings across separate sessions.*
 #82 · **Three builders working from one spec agreed on behaviour, so the defects that survived came from outside the arena.** → observations.md:174, body 82w
 #83 · **The fan-out was sized to the default guideline, not to the budget Colby said he had.** → observations.md:176, body 126w
 #84 · **A chained shell command committed a task close after the scope check refused it.** → observations.md:178, body 79w
+#85 · **A task that changes a library's output closed on its own tests and broke tests in files it never touched.** → observations.md:182, body 84w
+#86 · **A judge written for convenience skipped the guard that exists for its exact failure.** → observations.md:184, body 62w
+#87 · **Measuring the edges of a new rule before relying on it found its first mistakes.** → observations.md:186, body 99w
+#88 · **A declared outcome on a component is not a declared outcome on the product's verdict.** → observations.md:188, body 47w

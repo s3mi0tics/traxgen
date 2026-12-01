@@ -4,7 +4,7 @@ Project-runtime environment context. Machine-wide setup lives in the user-scope 
 
 > **Never put secrets here.** Env-var *names*, ports, and URLs are fine; actual keys, tokens, passwords, and credentials are not — these files are meant to be committed.
 
-**Last updated:** 2026-11-30 (s54)
+**Last updated:** 2026-12-01 (s55)
 
 ## Runtime
 
@@ -63,6 +63,11 @@ Project-runtime environment context. Machine-wide setup lives in the user-scope 
 - **Read the Mac's memory before blaming the emulator** (s49, #70). `sysctl vm.swapusage` and `uptime`; on 2026-11-02 swap was 18.4 of 19.5 GB used and every emulator boot failed its first app launch. In Activity Monitor: the Memory tab's *Memory Pressure* graph (green, yellow, red) and *Swap Used*. BambuStudio (~5 GB) and Docker's virtual machines (~9 GB) are the big ones to quit before a render session.
 
 - **s52 tools.** `uv run python -m scripts.search_routes [--upload]` generates courses the checker calls VALID (manifest `screenshots/ring_board/routes.json`); `scripts.probe_goal_basin` builds the basin board; `scripts.read_trail_ends <frames dir> <manifest> [key]` reads where each trail ends (standard square; pads closer than two cells claim each other's trails). `sh allostatik/scripts/state-check.sh` is the open's clean-start check (D109); this session's auto-mode classifier refused to run it, so Colby runs it.
+- **s55 tools.**
+  - `uv run python -m scripts.deliver --count N --candidates M [--pieces KIND=N,...] [--max-pieces K] [--rails --max-rails R --min-rails R] [--levels] [--with KIND,...] [--with-rail] [--with-climb]`: the user story end to end; prints the handed-out codes last; `screenshots/deliver/<stamp>/` holds `played.json`, `deliver.json`, the courses and the frames. A two-rail depth-2 pick takes about 2 minutes to search.
+  - `generate --search` also takes `--pieces`, `--rails`, `--max-rails` and `--levels`.
+  - Measurement boards, each with `--upload` and `--judge`: `scripts.probe_rails` (s55-t10), `scripts.rail_board` (t11, t19), `scripts.rail_landings` (t15), `scripts.height_pieces` (t26, t28); `scripts.probe_trail_cases --judge` (t2). `scripts.read_ring_exits KIND` reads a goal-less ring board's exits (t21).
+  - The full suite takes about 5.5 minutes, past the shell's 10-minute limit only when the search grows again; run it in the background if so.
 - **s54 tools.**
   - `uv run python -m traxgen generate --set vertical-starter --board standard-square --search --count N --out x.course` writes `x-1.course` .. `x-N.course` (D118).
   - `uv run python -m scripts.probe_trail_cases [--upload]` builds s54-t6's five stress courses into `screenshots/trail_cases/`.

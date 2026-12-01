@@ -20,6 +20,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+from dataclasses import replace
+from types import MappingProxyType
 
 from scripts.ring_board import OUT_DIR
 from traxgen.domain import Course
@@ -29,6 +31,17 @@ from traxgen.route_search import Route, search
 from traxgen.route_search import course_of as _course_of
 from traxgen.serializer import serialize_course
 from traxgen.types import TileKind
+
+# The kinds the route search held when this script was written (s52). The search
+# has learned more since (s55-t8); these alone keep the count and the picks,
+# whose codes are in routes.json.
+S52_KINDS = frozenset({TileKind.STARTER, TileKind.CURVE, TileKind.CROSS, TileKind.GOAL_RAIL})
+SEARCH_SET = replace(
+    PRO_VERTICAL_STARTER_SET,
+    tiles=MappingProxyType(
+        {k: n for k, n in PRO_VERTICAL_STARTER_SET.tiles.items() if k in S52_KINDS}
+    ),
+)
 
 
 def course_of(route: Route) -> Course:
@@ -87,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     routes = list(
-        search(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=args.max_middle)
+        search(SEARCH_SET, plate_offsets=STANDARD_SQUARE, max_middle=args.max_middle)
     )
     lengths: dict[int, int] = {}
     for r in routes:

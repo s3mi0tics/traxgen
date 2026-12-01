@@ -5,6 +5,8 @@ Path: traxgen/tests/test_validator.py
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from traxgen.domain import (
@@ -2757,8 +2759,9 @@ def _drop_rule(violations: list[Violation]) -> list[Violation]:
 
 
 def _level_rail_course(pad_h: int, *, level_end_on: int = _LEVEL_ID) -> Course:
-    """A pad `pad_h` up on the baseplate, a short rail (2 cells) to a DROP on a level 6 up,
-    and a CATCH under the DROP in the same world cell: s55-t37's layout."""
+    """A pad `pad_h` up on the baseplate, a short rail (2 cells) to a DROP on a level at
+    layer_height 2.16, standing 7 up (s55-t61), and a CATCH under the DROP in the same world
+    cell: s55-t37's layout."""
     base = _layer(
         _cell(TileKind.CATCH, y=0, x=0),
         _cell_with_h(TileKind.STARTER, h=pad_h, y=0, x=2),
@@ -2769,18 +2772,45 @@ def _level_rail_course(pad_h: int, *, level_end_on: int = _LEVEL_ID) -> Course:
     return _course_with(base, level, rails=(rail,))
 
 
-@pytest.mark.parametrize("pad_h", [7, 8, 11])
+@pytest.mark.parametrize("pad_h", [7, 8, 12])
 def test_a_rail_onto_a_level_piece_over_a_catch_within_its_limit_is_silent(pad_h: int) -> None:
-    """Falls of 1, 2 and 5 onto the DROP 6 up: the old rule skipped this cell (two tiles)."""
+    """Falls of 0, 1 and 5 onto the DROP 7 up: the old rule skipped this cell (two tiles).
+    A pad 12 up is s55-t52's live repro shape, drawn and carried: 6 before s55-t61."""
     course = _level_rail_course(pad_h)
     assert _drop_rule(validate(course, _unlimited_inventory())) == []
 
 
 def test_a_rail_onto_a_level_piece_past_its_limit_is_an_error() -> None:
-    """A fall of 6 onto the DROP 6 up is past a short rail's 5; read now, skipped before."""
-    [v] = _drop_rule(validate(_level_rail_course(12), _unlimited_inventory()))
+    """A fall of 6 onto the DROP 7 up is past a short rail's 5; read now, skipped before."""
+    [v] = _drop_rule(validate(_level_rail_course(13), _unlimited_inventory()))
     assert v.severity is Severity.ERROR
-    assert "12.0 and 6.0" in v.message
+    assert "13.0 and 7.0" in v.message
+
+
+def test_the_corpus_rails_one_past_onto_a_level_are_within_the_limit() -> None:
+    """s55-t39 and t52: the six app-saved rails one past their limit onto a level are inside
+    it once a level tile stands 1 above its layer_height (s55-t61). The validator read 15
+    rails in 13 courses past their limit before it, and reads these 5 in 4 after: the four
+    between baseplate pieces 21 or 22 apart (s55-t39), and ANR3TFLSJG's 0-to-28, which no
+    level touches. None is new."""
+    corpus = Path.home() / "Claude" / "Projects" / "traxgen-corpus" / "raw"
+    if not corpus.is_dir():
+        pytest.skip("corpus not present")
+    from traxgen.parser import parse_course
+
+    flagged = set()
+    for path in sorted(corpus.glob("*.course")):
+        try:
+            course = parse_course(path.read_bytes())
+        except Exception:
+            continue
+        for v in _drop_rule(validate(course, _unlimited_inventory())):
+            flagged.add((path.stem, v.location.rail_index))
+    one_past = {("2JCPSXVBWQ", 15), ("6RLIRZ87RW", 6), ("JLC8D7D7SJ", 67), ("KLISZQMOG4", 96),
+                ("O9XUC98I8I", 13), ("Q39WQRO8WX", 26)}
+    assert not flagged & one_past
+    assert flagged == {("9AEECDMMIK", 2), ("EC5F4HNDRB", 5), ("EC5F4HNDRB", 14),
+                       ("KLISZQMOG4", 127), ("ANR3TFLSJG", 28)}
 
 
 def test_a_rail_end_naming_the_baseplate_is_read_at_the_baseplate_piece() -> None:

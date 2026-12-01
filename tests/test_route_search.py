@@ -45,8 +45,8 @@ from traxgen.route_search import (
 from traxgen.serializer import serialize_course
 from traxgen.track_graph import (
     DROP_ENTRANCES,
-    DROP_GAP,
     GOAL_BASIN_ENTRANCES,
+    LEVEL_DROP_GAP,
     TrackStatus,
     check_course,
 )
@@ -362,8 +362,9 @@ def test_a_level_route_has_its_pad_and_drop_up_and_its_catch_below(
         found = {(k, c): h for k, c, h in tile_heights(course)}
         (_, pad, _), (drop, spot, _), (catch, cell, _) = route.tiles[:3]
         assert drop in DROP_ENTRANCES and catch is TileKind.CATCH and spot == cell
-        assert found[(TileKind.STARTER, (pad.y, pad.x))] == DROP_GAP
-        assert found[(drop, (spot.y, spot.x))] == DROP_GAP
+        assert found[(TileKind.STARTER, (pad.y, pad.x))] == LEVEL_DROP_GAP
+        assert found[(drop, (spot.y, spot.x))] == LEVEL_DROP_GAP
+        assert route.heights[:3] == (LEVEL_DROP_GAP, LEVEL_DROP_GAP, 0)
         assert found[(TileKind.CATCH, (cell.y, cell.x))] == 0
         level = {route.level + HexVector(y=y, x=x) for y, x in LEVEL_CELLS}
         assert not {c for _, c, _ in route.tiles[3:]} & level
@@ -427,8 +428,14 @@ def test_rail_fed_level_routes_fall_onto_the_level_and_are_valid(
     assert rail_fed_levels
     for route in rail_fed_levels[::40]:
         [(index, _direction, fall)] = route.rails
-        assert index == 0 and fall in (1, 2)
-        assert route.heights[0] == DROP_GAP + fall and route.heights[1] == DROP_GAP
+        assert index == 0 and fall in (0, 1)
+        assert route.heights[0] == LEVEL_DROP_GAP + fall and route.heights[1] == LEVEL_DROP_GAP
+        found = {(k, c): h for k, c, h in tile_heights(course_of(route,
+                                                                   plate_offsets=STANDARD_SQUARE))}
+        pad, spot = route.tiles[0][1], route.tiles[1][1]
+        # The pads stand where s55-t37 played them, 7 and 8 up (s55-t61).
+        assert found[(TileKind.STARTER, (pad.y, pad.x))] in (7, 8)
+        assert found[(route.tiles[1][0], (spot.y, spot.x))] == LEVEL_DROP_GAP
         course = course_of(route, plate_offsets=STANDARD_SQUARE)
         assert check_course(course).status is TrackStatus.VALID
         validate_strict(course, PRO_VERTICAL_STARTER_SET)
@@ -436,8 +443,9 @@ def test_rail_fed_level_routes_fall_onto_the_level_and_are_valid(
         assert route.tiles[0][1] not in level and route.tiles[1][1] in level
 
 
-def test_a_flat_rail_onto_the_level_is_never_offered(rail_fed_levels: list[Route]) -> None:
-    assert all(route.rails[0][2] > 0 for route in rail_fed_levels)
+def test_a_rising_rail_onto_the_level_is_never_offered(rail_fed_levels: list[Route]) -> None:
+    """s55-t28's bounce was a rail rising 1 onto the level (s55-t61); falls 0 and 1 finished."""
+    assert {route.rails[0][2] for route in rail_fed_levels} == {0, 1}
 
 
 def test_a_rail_onto_the_level_names_the_level_and_avoids_its_pillars(

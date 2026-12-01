@@ -49,6 +49,7 @@ from traxgen.domain import (
     TileTowerTreeNodeData,
 )
 from traxgen.graph import STARTER_INTRINSIC_PORTS, goal_rotation_for
+from traxgen.heights import LEVEL_RAISE, SMALL_HEIGHT
 from traxgen.hex import HexVector
 from traxgen.inventory import Inventory
 from traxgen.layout import WorldTile, build_course, owning_plate, world_placements
@@ -59,8 +60,8 @@ from traxgen.track_graph import (
     CROSS_TRACKS,
     CURVE_TRACKS,
     DROP_ENTRANCES,
-    DROP_GAP,
     GOAL_BASIN_ENTRANCES,
+    LEVEL_DROP_GAP,
     RAIL_PORT_Y,
     SWITCH_LEFT_TRACKS,
     SWITCH_RIGHT_TRACKS,
@@ -108,8 +109,9 @@ RAIL_SOURCES = frozenset({TileKind.STARTER, TileKind.CURVE, TileKind.CANNON})
 CANNON_RAILS: Mapping[int, tuple[int, ...]] = MappingProxyType({2: (0,), 3: (-6,)})
 DEFAULT_MAX_RAILS = 1
 
-# A transparent level (s55-t26, t29): a LARGE_LAYER DROP_GAP small stackers up on
-# three pillars at its level-local corners, the corpus' commonest triple. Its id
+# A transparent level (s55-t26, t29): a LARGE_LAYER whose tiles stand LEVEL_DROP_GAP
+# small stackers up (its layer_height LEVEL_RAISE less, s55-t61), on three pillars
+# at its level-local corners, the corpus' commonest triple. Its id
 # follows the format's count from 1000 for non-base retainers (#5).
 LEVEL_ID = 1000
 LEVEL_PILLARS = ((-2, 2), (0, -2), (2, 0))
@@ -120,8 +122,12 @@ LEVEL_CELLS = tuple(
 LEVEL_DROPS = (TileKind.DROP, TileKind.SPIRAL, TileKind.THREE_ENTRANCE_FUNNEL)
 CATCH_EXIT = 2
 # How far a rail falls onto a drop piece on a level: both played to a finish,
-# while flat bounced back (s55-t28).
-LEVEL_RAIL_FALLS = (1, 2)
+# while a rail rising 1 bounced back (s55-t28; read before s55-t61 as falls 1 and 2
+# and flat, when a level tile was thought to stand at its layer_height).
+LEVEL_RAIL_FALLS = (0, 1)
+# The level's layer_height in small stackers: what the tiles on it stand at, less
+# the raise every level gives its tiles (s55-t61). 6, the level s55-t26 played.
+LEVEL_SMALL = LEVEL_DROP_GAP - LEVEL_RAISE
 
 # The order kinds sort in, within a route's tiles. The kinds the search held
 # before s55-t8 keep their old relative order (by TileKind value: CURVE, CROSS,
@@ -193,7 +199,7 @@ class Route:
         climb makes a drop negative, s55-t33)."""
         raw = [
             sum(drop for index, _, drop in self.rails if index >= i)
-            + (DROP_GAP if self.level is not None and i < 2 else 0)
+            + (LEVEL_DROP_GAP if self.level is not None and i < 2 else 0)
             for i in range(len(self.tiles))
         ]
         floor = min(raw) if self.level is None else 0
@@ -372,8 +378,8 @@ def _starts(
     def rail_fed_level(
         centre: HexVector, footprint: set[HexVector], pillars: list[HexVector]
     ) -> Iterator[Route]:
-        """A launch pad off the level, DROP_GAP + fall up, its short rail falling onto a
-        drop piece at the level's edge (s55-t28: falls 1 and 2 finished, flat bounced)."""
+        """A launch pad off the level, LEVEL_DROP_GAP + fall up, its short rail falling onto a
+        drop piece at the level's edge (s55-t28: falls 0 and 1 finished, rising 1 bounced)."""
         blocked = footprint | set(pillars)
         corners = {centre + HexVector(y=y, x=x) for y, x in LEVEL_PILLARS}
         for spot in sorted(footprint - corners, key=lambda c: (c.y, c.x)):
@@ -477,7 +483,7 @@ def _with_level(route: Route, plates: Sequence[HexVector], title: str) -> Course
     )
     layers = list(course.layer_construction_data)
     layers.append(LayerConstructionData(
-        LEVEL_ID, LayerKind.LARGE_LAYER, DROP_GAP * 0.36, centre, on_level,
+        LEVEL_ID, LayerKind.LARGE_LAYER, LEVEL_SMALL * SMALL_HEIGHT, centre, on_level,
     ))
     pillars = []
     for y, x in LEVEL_PILLARS:

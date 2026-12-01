@@ -71,25 +71,32 @@ RAIL_PIECES = frozenset({
 # and no corpus rail ends at one, 0 of 19,836).
 RAIL_REFUSED = frozenset({TileKind.GOAL_RAIL})
 UNDRAWN = "the app draws no rail to"
-BOUNCES = "a rail onto a level piece must fall"
 
 # Pieces on a transparent level that drop the marble into a CATCH below them in
 # the same cell, by the piece sides they take it in by (s55-t26, t28: by burst
 # and frames, the trail reader cannot follow them): DROP by 2, SPIRAL by 2 and
-# 5, the funnel by 0, 2 and 4. Each was played into a CATCH 6 small stackers
-# below, so that is the only gap measured.
+# 5, the funnel by 0, 2 and 4. Each was played on a level at layer_height 2.16
+# over a CATCH on the baseplate, which `heights` reads as LEVEL_DROP_GAP (6 for
+# the level plus its LEVEL_RAISE, s55-t61), so that is the only gap measured.
 DROP_ENTRANCES: Mapping[TileKind, frozenset[int]] = MappingProxyType({
     TileKind.DROP: frozenset({2}),
     TileKind.SPIRAL: frozenset({2, 5}),
     TileKind.THREE_ENTRANCE_FUNNEL: frozenset({0, 2, 4}),
 })
-DROP_GAP = 6
+LEVEL_DROP_GAP = 7
+# A CATCH entered by its side 5 or 3 from a piece this much higher beside it, both
+# on the baseplates (s55-t26, a raised curve; s55-t57's perpetual loop).
+CATCH_STEP_GAP = 6
+# The old name, from when the two gaps read the same (before s55-t61):
+# scripts/perpetual_probe.py uses it for the side step. Retire it when that
+# script next changes.
+DROP_GAP = CATCH_STEP_GAP
 # A side that is not a side: the marble leaving a drop piece downward, and
 # entering the CATCH below from above.
 DOWN = 6
 # The CATCH lets a marble out by its side 2 (corpus: 486 of 486 rail ends;
-# s55-t26). It takes one in from above, or from a piece DROP_GAP higher beside it
-# by its side 5 or 3 (s55-t26, one run each).
+# s55-t26). It takes one in from above, or from a piece CATCH_STEP_GAP higher beside
+# it by its side 5 or 3 (s55-t26, one run each).
 CATCH_EXIT = 2
 CATCH_SIDE_ENTRANCES = frozenset({5, 3})
 LEVEL_KINDS = frozenset({LayerKind.LARGE_LAYER})
@@ -364,10 +371,10 @@ def check_course(course: Course, rules: Mapping[TileKind, PieceRule] = PIECE_RUL
         gap = _height_of(upper, tile_height) - _height_of(tile, tile_height)
         if key in below or upper.kind not in DROP_ENTRANCES or tile.kind is not TileKind.CATCH:
             return TrackVerdict(TrackStatus.UNMEASURED, f"cell {key} holds more than one tile")
-        if gap != DROP_GAP:
+        if gap != LEVEL_DROP_GAP:
             return TrackVerdict(
                 TrackStatus.UNMEASURED,
-                f"a {upper.kind.name} {gap} above its CATCH: only {DROP_GAP} measured",
+                f"a {upper.kind.name} {gap} above its CATCH: only {LEVEL_DROP_GAP} measured",
             )
         below[key] = tile
     for key, tile in by_cell.items():
@@ -621,14 +628,13 @@ class _Walk:
                 f"{UNMEASURED_STEP} a cannon's rail climbing {-drop} over {length} cells"
             ), far_tile
         if drop < 0:
+            # Onto a level too: s55-t28's flat rail that bounced back rises 1 (s55-t61).
             return door, f"{RISES} {-drop}: the marble does not get up it (s55-t11)", far_tile
         if drop > RAIL_MAX_DROP[length]:
             return door, (
                 f"the rail drops {drop}, past {RAIL_MAX_DROP[length]} for its length "
                 f"{length}: the app does not draw it (s55-t11)"
             ), far_tile
-        if drop < 1 and far_tile is not None and far_tile.layer_kind in LEVEL_KINDS:
-            return door, f"{BOUNCES}: flat, the marble rolls back (s55-t28)", far_tile
         return door, None, far_tile
 
     def _enter(self, tile: PlacedTile, side: int) -> TrackVerdict | None:
@@ -677,7 +683,7 @@ class _Walk:
     def _unmeasured_step(self, tile: PlacedTile, side: int, behind: PlacedTile) -> str | None:
         """Why stepping from `tile` by `side` into the piece beside it is outside what was
         measured: pieces side by side at different heights, except into a CATCH
-        DROP_GAP lower by its side 5 or 3 (s55-t26). Rails and drops are not steps."""
+        CATCH_STEP_GAP lower by its side 5 or 3 (s55-t26). Rails and drops are not steps."""
         here = (tile.world_pos.y, tile.world_pos.x)
         if side == DOWN or (here, side) in self.rails:
             return None
@@ -685,7 +691,7 @@ class _Walk:
         if high == low:
             return None
         entered = ((side + 3) % 6 - behind.hex_rotation) % 6
-        if (behind.kind is TileKind.CATCH and high - low == DROP_GAP
+        if (behind.kind is TileKind.CATCH and high - low == CATCH_STEP_GAP
                 and entered in CATCH_SIDE_ENTRANCES):
             return None
         return f"pieces side by side at heights {high} and {low}: unmeasured"
@@ -694,11 +700,11 @@ class _Walk:
         """Whether the piece across `side` (beside it, or at a rail's far end) is on its
         plate and takes the marble in there; a rail the marble cannot cross is no connection."""
         door, blocked, behind = self._across(tile, side)
-        # A rising rail is drawn and a marble loads onto it (s55-t11, L2d-2), as does a
-        # flat one onto a level (s55-t28); both then fail in `_enter`. A rail past its
-        # limit is not drawn at all.
+        # A rising rail is drawn and a marble loads onto it (s55-t11, L2d-2; s55-t28's
+        # rail onto a level, rising 1), then fails in `_enter`. A rail past its limit is
+        # not drawn at all.
         if behind is None or (
-            blocked is not None and not blocked.startswith((RISES, BOUNCES, UNMEASURED_STEP))
+            blocked is not None and not blocked.startswith((RISES, UNMEASURED_STEP))
         ):
             return False
         if not is_on_plate(behind.layer_kind, behind.local_pos):

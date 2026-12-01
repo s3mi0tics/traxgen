@@ -8,7 +8,15 @@ from __future__ import annotations
 from pathlib import Path
 
 import scripts.probe_rails as probe_rails
-from traxgen.heights import TOWER_SMALL, TOWERS, layer_base, node_heights, tile_heights
+from traxgen.heights import (
+    LEVEL_RAISE,
+    TOWER_SMALL,
+    TOWERS,
+    layer_base,
+    node_heights,
+    tile_base,
+    tile_heights,
+)
 from traxgen.parser import parse_course
 from traxgen.plates import BASEPLATE_LAYER_KINDS
 from traxgen.types import TileKind
@@ -53,8 +61,27 @@ def test_node_heights_keeps_the_layer_each_tile_stands_on() -> None:
     for n in nodes:
         assert layers[n.layer.layer_id] is n.layer
         assert n.cell in n.layer.cell_construction_datas
-        assert n.height >= layer_base(n.layer)
+        assert n.height >= tile_base(n.layer)
     assert {layer_base(n.layer) for n in on_levels} - {0}
+
+
+def test_a_tile_on_a_level_stands_one_above_its_rounded_layer_height() -> None:
+    """s55-t39 (corpus) and s55-t52 (live): round(layer_height / 0.36) + 1 on LARGE and SMALL
+    levels; a baseplate tile stands at 0, and a pillar still spans to the level's surface."""
+    assert LEVEL_RAISE == 1
+    course = parse_course(_KITCHEN_SINK.read_bytes())
+    layers = course.layer_construction_data
+    kinds = {layer.layer_kind for layer in layers if layer.layer_kind not in BASEPLATE_LAYER_KINDS}
+    assert kinds
+    for layer in layers:
+        if layer.layer_kind in BASEPLATE_LAYER_KINDS:
+            assert tile_base(layer) == layer_base(layer) == 0
+        else:
+            assert layer_base(layer) == round(layer.layer_height / 0.36)
+            assert tile_base(layer) == layer_base(layer) + 1
+    for n in node_heights(course):
+        if not n.node.construction_data.height_in_small_stacker and n.node is n.cell.tree_node_data:
+            assert n.height == tile_base(n.layer)
 
 
 def test_a_towers_child_stands_fourteen_above_the_tower() -> None:

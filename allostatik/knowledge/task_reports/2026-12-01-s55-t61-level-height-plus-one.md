@@ -1,8 +1,8 @@
 # s55-t61 — A piece on a transparent level stands at round(layer_height/0.36) + 1 (s55-t39 corpus, s55-t52 live): apply it coherently.
 
-**Status:** OPEN
+**Status:** DONE, with 15 out-of-scope tests left red (they pin the old height; one-line fixes named below)
 
-**In one paragraph:** _written at close_
+**In one paragraph:** A tile on a transparent level, LARGE_LAYER or SMALL_LAYER, now stands at `round(layer_height / 0.36) + 1` small stackers. The raise lives in one place, `heights.tile_base` (`LEVEL_RAISE = 1`), and the validator, the checker and the trail reader all get it from there. The corpus needs SMALL_LAYER raised as well as LARGE: raising LARGE alone leaves one of the six rails flagged and flags a new one. RAIL_DROP_LIMIT over the corpus goes from 15 rails in 13 courses to 5 in 4, clearing the six one-past rails and flagging nothing new. In the checker, the drop over a CATCH is `LEVEL_DROP_GAP = 7`, and the BOUNCES rule is gone: s55-t28's "flat" rails rise 1 and fail on the ordinary rising rule, so every verdict holds. The CATCH side step stays at 6 as `CATCH_STEP_GAP`. `DROP_GAP` stays 6 as an alias of it, not 7 as briefed, because `scripts/perpetual_probe.py` uses it for that step. route_search now reads falls (0, 1) onto a level at 7, and all 9,252 generated level courses keep their bytes. The full suite has 16 failures. 15 are tests outside the scope that pin the old height, and the 16th fails with or without the change.
 
 ## Open (written before the work)
 
@@ -16,3 +16,35 @@
   4. *Reads:* named in the close.
   5. *Check:* `task_check`, and the full suite after merge.
 - **Outcomes declared before any live run:** none.
+
+## Close
+
+- **What happened:**
+  - **Heights.** `traxgen/heights.py` gains `LEVEL_RAISE = 1` and `tile_base(layer)`: 0 on a baseplate, `layer_base(layer) + LEVEL_RAISE` on a LARGE_LAYER or SMALL_LAYER. `node_heights` stands root tiles on `tile_base`. `layer_base` keeps meaning the layer's surface, because the validator's pillar stack count (`_pillar_stacks`) measures a pillar to the surface, not to a tile on it. That is the one place the raise lives; the validator, `track_graph` and `trail` all read heights through it.
+  - **SMALL_LAYER too.** Over the corpus (11,169 readable STRAIGHT rails, 5,237 LARGE and 560 SMALL level ends): raising LARGE only leaves JLC8D7D7SJ rail 67 flagged and newly flags IDB4UYLXEP rail 41; raising SMALL only leaves four of the six; raising both clears all six and flags nothing new. So the raise is on every non-baseplate layer.
+  - **The checker.** `DROP_GAP` was two gaps that read the same until now. A drop piece over its CATCH is `LEVEL_DROP_GAP = 7` (the level at 2.16 plus the raise). A CATCH's side step, played between *baseplate* pieces 6 apart (s55-t26's raised curve, s55-t57's perpetual loop), is `CATCH_STEP_GAP = 6` and does not move. **`DROP_GAP` stays, as an alias of `CATCH_STEP_GAP` (6), not 7 as the brief asked**: `scripts/perpetual_probe.py` (out of scope) imports `DROP_GAP` for the side step only, and setting it to 7 would have silently rebuilt the perpetual loop that ran live in s55-t57. The alias carries a comment to retire it when that script next changes.
+  - **BOUNCES is gone.** With the raise, s55-t28's "flat" rails onto the level rise 1 and fail on the ordinary `RISES` rule; the fall-1 and fall-2 rails are flat and falling 1 and pass. `_accepts` keeps letting a marble load onto a rising rail. Verdicts unchanged: the three `*_rail` height-piece courses read INVALID (now "the rail rises 1"), the six `*_fall1/2` read VALID.
+  - **route_search.** Route heights put the level's two tiles at `LEVEL_DROP_GAP` (7); the level's `layer_height` is `LEVEL_SMALL * SMALL_HEIGHT` with `LEVEL_SMALL = LEVEL_DROP_GAP - LEVEL_RAISE = 6`, so still 2.16; `LEVEL_RAIL_FALLS` is `(0, 1)`, which puts rail-fed pads at 7 and 8 up as before.
+  - **The validator** needed no code change: `_check_rail_drop_limit` reads `node_heights`.
+  - **`trail.py` (not touched, out of scope):** `trail_layout` reads `tile_heights`, so every tile on a level now gets its screen point one more `RAISE_PX` step up, (-0.66, -7.15) px. Pads and goals on baseplates do not move. Every data test that reads a level course's trail still passes (see Evidence), so the 7 px shift did not move any recorded verdict.
+- **Evidence:**
+  - Bytes: all 9,252 level candidates `_candidates(PRO_VERTICAL_STARTER_SET, standard square, max_middle=1, rails in (False, True), levels=True)` serialise identically before and after the route_search change (aggregate sha256 `166f4904...4280` both times), and `generate_routes(..., count=20, rails=True, levels=True)` hashes `450e0857...dbe5` both times. Scratch: `t61_bytes.py`.
+  - Corpus, `validate` RAIL_DROP_LIMIT over `~/Claude/Projects/traxgen-corpus/raw` (640 parsed): **before 15 rails in 13 courses, after 5 rails in 4 courses, 0 new.** Cleared: the six one-past rails (2JCPSXVBWQ 15, 6RLIRZ87RW 6, JLC8D7D7SJ 67, KLISZQMOG4 96, O9XUC98I8I 13, Q39WQRO8WX 26) and four the probe did not read but the t43 validator does (47KFF928KZ 76, 9WRI8DVS4T 17, MAJFWZGBRU 4, UEPHSNS3GT 24). Left: the four 21-22 baseplate rails (9AEECDMMIK 2, EC5F4HNDRB 5 and 14, KLISZQMOG4 127) and ANR3TFLSJG 28 (heights 0 and 28 over 3 cells, no level involved; not in s55-t39's probe, which skips multi-tile and tower ends). Pinned by `test_the_corpus_rails_one_past_onto_a_level_are_within_the_limit` (skips without the corpus). Scratch: `t61_corpus.py`.
+  - Suite, with the main checkout's `screenshots/` linked in: `16 failed, 1687 passed, 1 deselected in 425.67s`. Every in-scope test passes, including every live record the checker reads (`HEIGHT_LIVE`'s 17 height-piece courses, the rail boards, probe_rails, rail landings, deliver's level runs). The 16 failures are all outside this task's scope:
+    - 13 x `tests/test_height_pieces.py::test_a_level_piece_stands_six_above_its_catch_in_the_same_cell` (every level course): it pins the level tile at `hp.LEVEL_SMALL` (6); it now stands at 7. Fix: `== [hp.LEVEL_SMALL + LEVEL_RAISE]`, and rename it "seven".
+    - `tests/test_probe_corpus_rails.py::test_current_reading_matches_traxgen_heights`: pins the probe's no-raise `current` reading to `traxgen.heights`. Fix: compare against `shifted(1)`.
+    - `tests/test_probe_corpus_rails.py::test_repro_is_one_past_under_heights_py_and_at_the_limit_one_up`: expects the validator to flag the repro, which s55-t52 played as drawn and carried; it is now silent, as it should be. Fix: assert `validate(...) == []`.
+    - `tests/test_analyze_run_times.py::test_runs_the_table_uses_have_a_clock`: fails identically with `LEVEL_RAISE = 0`, so it is not this change (data on disk).
+  - `task_check`: `s55-t61: OUT OF SCOPE -- 2 of 12 changed files are not this task's: tests/test_trail.py, traxgen/trail.py`. Neither was touched here. They are s55-t60's merge, which lies between this task's open commit (2998798) and the base this branch was cut from (2e50209), as briefed: the diff between those two commits lists exactly those two files plus t60's report and the ledger. This branch's diff against 2e50209 lists only in-scope files.
+  - `ruff check` on the eight files: all checks passed.
+- **Decisions made inside the task:**
+  - The raise lives in `tile_base`, not in `layer_base`, so a pillar still spans to the layer's surface.
+  - `DROP_GAP` keeps the value 6 as an alias of `CATCH_STEP_GAP`, because an out-of-scope script uses it for the side step; the drop-over-CATCH gap is the new `LEVEL_DROP_GAP = 7`.
+  - The validator's level-rail tests moved with the raise: pads 7, 8 and 12 are silent (12 is s55-t52's live repro shape), and the error case is now a pad at 13 against the DROP at 7.
+- **Out of scope, and red:** the 15 height-pinning tests above fail because they pin the old reading; each fix is one line in a file this task could not touch. They should land in the same merge, or the suite stays red.
+- **For the record:**
+  - `decisions.md`: a tile on a transparent level (LARGE_LAYER or SMALL_LAYER) stands at `round(layer_height / 0.36) + 1` small stackers (`heights.LEVEL_RAISE`, `tile_base`); s55-t39 corpus, s55-t52 live, applied s55-t61.
+  - `decisions.md`: s55-t28's "a rail onto a level piece must fall" is retired; it was the ordinary rising rule misread by one small stacker. The level drop gap is 7 (`LEVEL_DROP_GAP`); the CATCH side step stays 6 (`CATCH_STEP_GAP`).
+  - `plan.md` #39: the six one-past rails are explained and cleared; the four 21-22 rails and ANR3TFLSJG 28 stay open.
+  - Follow-ups for the files outside this scope: the test above; `scripts/perpetual_probe.py` should import `CATCH_STEP_GAP` and then `DROP_GAP` retires; `scripts/height_pieces.py`'s names `*_rail`, `*_fall1`, `*_fall2` now mean rise 1, fall 0, fall 1, and its `LEVEL_SMALL = 6` is the layer, the tiles stand at 7; `scripts/probe_corpus_rails.py`'s `REPRO_LEVEL` comment calls 6 route_search's `DROP_GAP`.
+- **Next:** a short task owning `tests/test_height_pieces.py`, `tests/test_probe_corpus_rails.py` (and, optionally, `scripts/perpetual_probe.py`, `scripts/height_pieces.py`, `scripts/probe_corpus_rails.py` for names and comments) applies the three fixes above; merge it with this one.

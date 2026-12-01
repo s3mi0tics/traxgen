@@ -337,7 +337,9 @@ def test_the_route_here_is_the_one_that_was_uploaded() -> None:
 
 def test_a_piece_that_drops_the_marble_out_of_sight_is_refused() -> None:
     """Every s55-t26 course with a DROP, SPIRAL, funnel or CATCH; the cannon courses,
-    whose trails agreed with the burst, are still read."""
+    whose trails agreed with the burst, are still read. Since s55-t40 the refusal is
+    narrower: a goal drawn under the raised part of the route, or a CATCH fed from
+    beside rather than from a drop piece above it."""
     import scripts.height_pieces as hp
 
     hidden = {TileKind.DROP, TileKind.SPIRAL, TileKind.THREE_ENTRANCE_FUNNEL, TileKind.CATCH}
@@ -356,3 +358,121 @@ def test_rails_and_stackers_are_still_read() -> None:
 
     for case in pr.build_cases():
         assert trail_layout(case.course).pads
+
+
+# --- a drop piece over a CATCH: two trails, read in turn (s55-t40, #42) ----------
+# d2-c1's layout (J3SD8BBGEF): a pad 7 up, a DROP on the level 6 up over a CATCH,
+# and a goal on the ground beyond, drawn clear of the raised part of the route.
+LEVEL = TrailLayout(
+    (("pad -6,4", (-6, 4)),), ((-5, 2),), (), (((-6, 4), 7),),
+    (("catch -4,2", (-4, 2)),), (((-4, 2), 6),),
+)
+
+
+def _level_frames(to_drop: bool, catch_to: tuple[float, float] | None) -> tuple[bytes, bytes]:
+    """The pad's trail from beside the pad to the drop piece, and the CATCH's trail
+    from beside the CATCH to `catch_to`."""
+    before = Image.new("RGB", FRAME, (40, 140, 190))
+    last = before.copy()
+    draw = ImageDraw.Draw(last)
+    pad, drop, catch = screen_point((-6, 4), 7), screen_point((-4, 2), 6), screen_point((-4, 2))
+    if to_drop:
+        draw.line([(pad[0] - 30, pad[1] + 5), drop], fill=(230, 40, 140), width=5)
+    if catch_to is not None:
+        draw.line([(catch[0] + 6, catch[1] + 6), catch_to], fill=(230, 40, 140), width=5)
+    return png(before), png(last)
+
+
+def test_a_marble_handed_to_the_catch_finishes_by_the_catchs_trail() -> None:
+    reading = judge_trail(*_level_frames(True, screen_point((-5, 2))), LEVEL)
+    assert reading.finished is True
+    [pad, catch] = reading.ends
+    assert pad.pad == "pad -6,4" and catch.pad == "catch -4,2" and catch.in_goal
+
+
+def test_a_marble_handed_on_with_no_trail_leaving_the_catch_is_unread() -> None:
+    reading = judge_trail(*_level_frames(True, None), LEVEL)
+    assert reading.finished is None and "drop piece" in reading.reason
+
+
+def test_a_catchs_trail_ending_away_from_the_goal_is_a_miss() -> None:
+    cx, cy = screen_point((-4, 2))
+    reading = judge_trail(*_level_frames(True, (cx - 90, cy - 20)), LEVEL)
+    assert reading.finished is False
+
+
+def test_a_pad_trail_stopping_short_of_the_drop_piece_is_a_miss() -> None:
+    """Not handed on: the trail ends on the way, nowhere near a goal or the drop."""
+    before, _ = _level_frames(False, None)
+    last = Image.open(io.BytesIO(before)).copy()
+    pad, drop = screen_point((-6, 4), 7), screen_point((-4, 2), 6)
+    half = ((pad[0] + drop[0]) / 2, (pad[1] + drop[1]) / 2)
+    ImageDraw.Draw(last).line([(pad[0] - 30, pad[1] + 5), half], fill=(230, 40, 140), width=5)
+    assert judge_trail(before, png(last), LEVEL).finished is False
+
+
+def test_the_level_fixture_keeps_its_two_trails_apart() -> None:
+    """Guards the fixture: the CATCH's trail starts out of the pad's reach and more
+    than GAP_PX from the drop end, so the two are not joined into one."""
+    pad, drop, catch = screen_point((-6, 4), 7), screen_point((-4, 2), 6), screen_point((-4, 2))
+    assert math.dist(pad, catch) > NEAR_PX
+    assert math.dist(drop, (catch[0] + 6, catch[1] + 6)) > GAP_PX
+
+
+HEIGHT_CASES = Path("screenshots/height_pieces/cases.json")
+FINISH_FRAMES = Path("screenshots/finish_frames")
+# s55-t32's first level run wrote no manifest; its codes, by course file.
+DELIVER_1 = Path("screenshots/deliver/20261201-025512")
+DELIVER_1_CODES = {"c1": "FTYBCZW3HO", "c2": "NLMMMXSPWR", "c3": "FEQPDCR5RO", "c4": "DTSNF9C6FW"}
+DELIVER_2 = Path("screenshots/deliver/20261201-035839")
+
+
+def _newest(folder: Path) -> Path:
+    runs = [p for p in folder.glob("run_*") if p.is_dir()]
+    return max(runs, key=lambda p: int(p.name[4:])) if runs else folder
+
+
+def _level_runs() -> list[tuple[str, Path, Path, bool]]:
+    """(name, course file, frames folder, finished) for every labelled level run on disk.
+
+    Labels by burst and by eye on the frames (s55-t26, t28, t32, t37): the three
+    flat-rail tests bounced back and did not finish; every other one finished."""
+    runs = []
+    for case in json.loads(HEIGHT_CASES.read_text()):
+        if not case["name"].startswith("cannon"):
+            runs.append((
+                case["name"], HEIGHT_CASES.parent / case["file"],
+                _newest(FINISH_FRAMES / case["code"]), not case["name"].endswith("_rail"),
+            ))
+    for name, code in DELIVER_1_CODES.items():
+        runs.append((f"s55-t32 {name}", DELIVER_1 / f"{name}.course", DELIVER_1 / code, True))
+    for row in json.loads((DELIVER_2 / "deliver.json").read_text())["rows"]:
+        runs.append(
+            (f"s55-t37 {row['name']}", DELIVER_2 / row["file"], DELIVER_2 / row["code"], True)
+        )
+    return runs
+
+
+def test_the_level_runs_read_right() -> None:
+    """s55-t40: no false finish, and every generated level course read finished.
+
+    Before: all 23 were refused (UNREAD_ENDS). The 15 s55-t26/t28 boards stay
+    unread: their goal is drawn beside the drop piece, under the raised part of the
+    route, or their CATCH is fed from beside, whose trail curls (s55-t26)."""
+    if not (HEIGHT_CASES.exists() and (DELIVER_2 / "deliver.json").exists()):
+        pytest.skip("no level runs on this machine")
+    table: dict[tuple[bool, object], int] = {}
+    for _name, course_file, folder, finished in _level_runs():
+        n = json.loads((folder / "frames.json").read_text())["frames"]
+        course = parse_course(course_file.read_bytes())
+        try:
+            reading = judge_trail(
+                (folder / "before.png").read_bytes(),
+                (folder / f"after_{n - 1:02d}.png").read_bytes(),
+                trail_layout(course),
+            ).finished
+        except TrailUnreadableError:
+            reading = None
+        table[(finished, reading)] = table.get((finished, reading), 0) + 1
+    assert table.get((False, True), 0) == 0
+    assert table == {(True, True): 8, (True, None): 12, (False, None): 3}

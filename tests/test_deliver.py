@@ -206,3 +206,37 @@ def test_spread_checks_only_from_each_pick_and_never_repeats() -> None:
     assert len(picks) == 4 and len(set(picks)) == 4
     assert first_bad not in picks
     assert len(asked) <= 4 + 1
+
+
+# --- level courses, read by trail (s55-t40) --------------------------------------
+
+
+def test_level_candidates_are_ones_the_trail_reader_takes() -> None:
+    from traxgen.trail import trail_layout
+
+    drops = frozenset({TileKind.DROP, TileKind.SPIRAL})
+    found = deliver.candidates(PRO_VERTICAL_STARTER_SET, 3, 1, drops, levels=True)
+    assert len(found) == 3
+    for c in found:
+        layout = trail_layout(c.course)
+        assert layout.relays and layout.drops
+
+
+LEVEL_RUN = Path("screenshots/deliver/20261201-035839")
+
+
+def test_a_level_course_finished_by_trail_is_handed_out() -> None:
+    """s55-t37's four level courses, all finished by burst, judged again from their
+    saved frames: each is now finished by trail, so each is handed out."""
+    from traxgen.parser import parse_course
+
+    if not (LEVEL_RUN / "deliver.json").exists():
+        pytest.skip("no s55-t37 level run on this machine")
+    for row in json.loads((LEVEL_RUN / "deliver.json").read_text())["rows"]:
+        data = (LEVEL_RUN / row["file"]).read_bytes()
+        cand = deliver.Candidate(row["name"], None, parse_course(data), data)  # type: ignore[arg-type]
+        folder = LEVEL_RUN / row["code"]
+        record = json.loads((folder / "frames.json").read_text())
+        verdict = deliver.judge(cand, folder, record)
+        assert verdict["delivered"] is True, (row["code"], verdict["source"])
+        assert verdict["source"].startswith("by trail")

@@ -20,10 +20,20 @@ The user story (vision.md) end to end:
    piece over a CATCH) is read by trail too since s55-t40, and handed out on the
    same terms; a pick the trail reader would refuse is skipped before upload.
 
+The grader checks itself in every boot (s55-t73, the gap s55-t44 named): before the
+candidates, the same boot loads the control `KN6F459ZR3`, whose screenshot must hash
+to `android.CONTROLS` (D115), and plays a planted miss, `NEJM79WSO7` (the s54-t6
+`miss` course, a goal rail turned one step, #81), which the judge must not call
+finished. If either check fails, nothing is handed out: deliver.json says
+`grader: failed: ...` and the exit is 5. `--no-controls` skips both, for debugging;
+its deliver.json says `grader: skipped`.
+
 Output: screenshots/deliver/<stamp>/ with each course, its frames, played.json (codes
-and runs, written before judging) and deliver.json (with the verdicts).
+and runs, written before judging), deliver.json (with the verdicts and the grader)
+and grader/<code>/ for the control's and the planted miss's frames.
 The last stdout lines are the delivered share codes, one per line. Exit 0 when at
-least `--count` were delivered, 3 when fewer.
+least `--count` were delivered, 3 when fewer, 5 when the grader failed its own check
+(nothing delivered).
 
 Path: traxgen/scripts/deliver.py
 """
@@ -40,8 +50,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from traxgen.__main__ import SETS, palette, parse_pieces
-from traxgen.android import DEFAULT_SCREENSHOT_DIR, FinishStatus, judge_finish
+from traxgen.android import (
+    DEFAULT_SCREENSHOT_DIR,
+    FinishStatus,
+    RenderResult,
+    check_control,
+    judge_finish,
+)
 from traxgen.domain import Course
+from traxgen.hex import HexVector
 from traxgen.inventory import Inventory
 from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import under_toolbar
@@ -58,6 +75,27 @@ from traxgen.types import TileKind
 from traxgen.validator import validate_strict
 
 OUT = Path(DEFAULT_SCREENSHOT_DIR) / "deliver"
+
+# Exit codes: 0 enough delivered, 2 usage, 3 fewer than --count, 5 the grader failed
+# its own check in this boot, so nothing was handed out (s55-t73).
+EXIT_SHORT = 3
+EXIT_GRADER_FAILED = 5
+
+# The per-boot control (D115): its rendered screenshot must hash to android.CONTROLS.
+CONTROL_CODE = "KN6F459ZR3"
+# The planted miss: s54-t6's `miss` (scripts/probe_trail_cases.py), a three-curve route
+# with its GOAL_RAIL turned one step past the rotation that catches (#81). Its tiles are
+# written out here because rebuilding it through the probe's search takes ~45 s; the
+# sha256 pins them to the bytes uploaded as NEJM79WSO7 (cases.json).
+PLANTED_MISS_CODE = "NEJM79WSO7"
+PLANTED_MISS_TILES: tuple[tuple[TileKind, HexVector, int], ...] = (
+    (TileKind.STARTER, HexVector(y=-6, x=4), 0),
+    (TileKind.CURVE, HexVector(y=-6, x=5), 0),
+    (TileKind.CURVE, HexVector(y=-5, x=4), 1),
+    (TileKind.CURVE, HexVector(y=-5, x=3), 2),
+    (TileKind.GOAL_RAIL, HexVector(y=-4, x=3), 1),
+)
+PLANTED_MISS_SHA256 = "d3e4f89241c162ce780f8a3ef2ce7a49b3de13db76987833ff2ab9a6d8cf36d7"
 
 # `play(code, folder)` loads one course in the running boot, plays it, saves
 # before.png and after_NN.png into `folder`, and returns a record; a record with
@@ -121,6 +159,45 @@ def candidates(
     return out
 
 
+def planted_miss() -> Candidate:
+    """The planted miss as a candidate (its route is not needed to judge it)."""
+    from scripts.probe_trail_cases import course_from
+
+    course = course_from(PLANTED_MISS_TILES, "traxgen-trail-miss")
+    data = serialize_course(course)
+    found = hashlib.sha256(data).hexdigest()
+    if found != PLANTED_MISS_SHA256:
+        raise RuntimeError(f"planted miss rebuilt to sha256 {found}, not {PLANTED_MISS_SHA256}")
+    return Candidate("planted_miss", None, course, data)  # type: ignore[arg-type]
+
+
+def grade_control(folder: Path, record: dict[str, object]) -> list[str]:
+    """What is wrong with this boot's control load; empty when it rendered as always."""
+    if "error" in record:
+        return [f"control {CONTROL_CODE} never loaded: {record['error']}"]
+    validity = record.get("validity")
+    result = RenderResult(folder / "rendered.png", validity if isinstance(validity, str) else None)
+    return [f"control {CONTROL_CODE}: {p}" for p in check_control(CONTROL_CODE, result)]
+
+
+def grade_planted_miss(
+    miss: Candidate, folder: Path, record: dict[str, object]
+) -> tuple[list[str], dict[str, object]]:
+    """What is wrong with this boot's planted miss, and its verdict. It must have played,
+    and the judge must not call it finished (by trail or by burst)."""
+    try:
+        verdict = judge(miss, folder, record)
+    except Exception as exc:
+        verdict = {"verdict": "error", "source": f"{type(exc).__name__}: {exc}",
+                   "delivered": False}
+    name = f"planted miss {PLANTED_MISS_CODE}"
+    if verdict["verdict"] in ("no run", "error"):
+        return [f"{name} not judged: {verdict['source']}"], verdict
+    if verdict["verdict"] == FinishStatus.FINISHED.value or verdict["delivered"]:
+        return [f"{name} read finished ({verdict['source']})"], verdict
+    return [], verdict
+
+
 def judge(candidate: Candidate, folder: Path, record: dict[str, object]) -> dict[str, object]:
     """The verdict on one played course, read from its saved frames and its own bytes."""
     if "error" in record:
@@ -157,10 +234,34 @@ def run(
     upload: Uploader,
     play_all: Callable[[list[tuple[str, Path]]], dict[str, dict[str, object]]],
 ) -> list[dict[str, object]]:
-    """Write, upload, play and judge every candidate; one manifest row each."""
+    """Write, upload, play and judge every candidate; one manifest row each (no grader)."""
+    return play_and_judge(cands, out, upload=upload, play_all=play_all, controls=False)[0]
+
+
+def play_and_judge(
+    cands: Sequence[Candidate],
+    out: Path,
+    *,
+    upload: Uploader,
+    play_all: Callable[[list[tuple[str, Path]]], dict[str, dict[str, object]]],
+    controls: bool = True,
+) -> tuple[list[dict[str, object]], dict[str, object]]:
+    """`run`, with the grader's own check first in the same boot when `controls`.
+
+    Returns the candidate rows and the grader's record, whose "grader" is "ok",
+    "failed: <why>" or "skipped". A failed grader leaves every row undelivered.
+    """
     out.mkdir(parents=True, exist_ok=True)
     rows: list[dict[str, object]] = []
     plan: list[tuple[str, Path]] = []
+    miss = None
+    if controls:
+        miss = planted_miss()
+        (out / "planted_miss.course").write_bytes(miss.data)
+        for code in (CONTROL_CODE, PLANTED_MISS_CODE):
+            folder = out / "grader" / code
+            folder.mkdir(parents=True, exist_ok=True)
+            plan.append((code, folder))
     for c in cands:
         (out / f"{c.name}.course").write_bytes(c.data)
         code = upload(c.data)
@@ -174,11 +275,29 @@ def run(
         })
         print(f"{c.name}: uploaded {code} ({len(c.route.middle)} middle pieces)", file=sys.stderr)
     records = play_all(plan)
+    graded, plan = plan[: len(plan) - len(rows)], plan[len(plan) - len(rows):]
     for row, (code, _folder) in zip(rows, plan, strict=True):
         record = records.get(code, {"error": "not played"})
         row["run"] = {k: v for k, v in record.items() if k in ("attempt", "error", "frames")}
     # Written before any judging, so a judge that fails cannot lose the codes (s55-t32).
     (out / "played.json").write_text(json.dumps(rows, indent=2) + "\n")
+    grader: dict[str, object] = {"grader": "skipped"}
+    if miss is not None:
+        (control_code, control_dir), (miss_code, miss_dir) = graded
+        control_record = records.get(control_code, {"error": "not played"})
+        miss_record = records.get(miss_code, {"error": "not played"})
+        problems = grade_control(control_dir, control_record)
+        miss_problems, miss_verdict = grade_planted_miss(miss, miss_dir, miss_record)
+        problems += miss_problems
+        grader = {
+            "grader": "failed: " + "; ".join(problems) if problems else "ok",
+            "control": {"code": control_code, "folder": str(control_dir.relative_to(out)),
+                        "validity": control_record.get("validity"),
+                        "error": control_record.get("error")},
+            "planted_miss": {"code": miss_code, "file": "planted_miss.course",
+                             "sha256": miss.sha256,
+                             "folder": str(miss_dir.relative_to(out)), **miss_verdict},
+        }
     for row, c, (code, folder) in zip(rows, cands, plan, strict=True):
         record = records.get(code, {"error": "not played"})
         try:
@@ -191,7 +310,12 @@ def run(
                 {"from": i, "direction": d, "drop": drop} for i, d, drop in c.route.rails
             ]
             row["heights"] = list(c.route.heights)
-    return rows
+    if str(grader["grader"]).startswith("failed"):
+        for row in rows:  # the boot's grader is not trusted, so no verdict in it is
+            if row["delivered"]:
+                row["delivered"] = False
+                row["withheld"] = "grader failed its own check in this boot"
+    return rows, grader
 
 
 def play_in_one_boot(plan: list[tuple[str, Path]]) -> dict[str, dict[str, object]]:
@@ -245,6 +369,9 @@ def main(
                              "(implies --rails)")
     parser.add_argument("--max-rails", type=int, default=1, help="most rails per route")
     parser.add_argument("--min-rails", type=int, default=0, help="fewest rails per route")
+    parser.add_argument("--no-controls", action="store_true",
+                        help="skip the per-boot control and planted miss (debugging only; "
+                             "the grader is then unchecked)")
     parser.add_argument("--with", dest="using", default=None,
                         help="only routes holding at least one of these kinds, KIND,...")
     args = parser.parse_args(argv)
@@ -269,7 +396,7 @@ def main(
                        climb_only=args.with_climb)
     if not cands:
         print("no VALID route in this palette", file=sys.stderr)
-        return 3
+        return EXIT_SHORT
     if upload is None:
         from traxgen.uploader import upload_course_with_retry
 
@@ -277,20 +404,27 @@ def main(
             return upload_course_with_retry(data)[0]
 
     out = out_root / time.strftime("%Y%m%d-%H%M%S")
-    rows = run(cands, out, upload=upload, play_all=play_all or play_in_one_boot)
-    delivered = [r for r in rows if r["delivered"]][: args.count]
+    rows, grader = play_and_judge(cands, out, upload=upload,
+                                  play_all=play_all or play_in_one_boot,
+                                  controls=not args.no_controls)
+    failed = str(grader["grader"]).startswith("failed")
+    delivered = [] if failed else [r for r in rows if r["delivered"]][: args.count]
     (out / "deliver.json").write_text(json.dumps(
-        {"palette": inventory.name, "count": args.count, "rows": rows,
+        {"palette": inventory.name, "count": args.count, **grader, "rows": rows,
          "delivered": [r["code"] for r in delivered]}, indent=2) + "\n")
     for r in rows:
         print(f"{r['name']} {r['code']}: {r['verdict']} ({r['source']}); burst {r.get('burst')}",
               file=sys.stderr)
     print(f"manifest: {out / 'deliver.json'}", file=sys.stderr)
+    print(f"grader: {grader['grader']}", file=sys.stderr)
+    if failed:
+        print("delivered nothing: the grader failed its own check", file=sys.stderr)
+        return EXIT_GRADER_FAILED
     print(f"delivered {len(delivered)} of {args.count} wanted ({len(rows)} played)",
           file=sys.stderr)
     for r in delivered:
         print(r["code"])
-    return 0 if len(delivered) >= args.count else 3
+    return 0 if len(delivered) >= args.count else EXIT_SHORT
 
 
 if __name__ == "__main__":

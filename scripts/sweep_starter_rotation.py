@@ -120,15 +120,11 @@ from traxgen.android import (
     render_course,
     resolve_context,
 )
-from traxgen.domain import (
-    CellConstructionData,
-    Course,
-    TileTowerConstructionData,
-    TileTowerTreeNodeData,
-)
+from traxgen.domain import Course
 from traxgen.generator import generate_minimal
 from traxgen.hex import HEX_DIRECTIONS, ORIGIN, HexVector
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET
+from traxgen.layout import TilePlacement, build_course
 from traxgen.serializer import serialize_course
 from traxgen.types import TileKind
 from traxgen.uploader import UploadError, upload_course
@@ -226,70 +222,56 @@ def build_variant(
     goal_rot: int,
     starter_pos: HexVector | None = None,
 ) -> Course:
-    """Return a copy of `base` with the STARTER re-rotated/moved and the GOAL_RAIL moved.
+    """A one-plate course: the STARTER re-rotated (and optionally moved), the GOAL_RAIL moved.
 
-    `starter_pos` defaults to the base course's own starter cell -- local (0,0),
-    which is what every sweep through 2026-08-10 used. It became a parameter on
-    2026-08-21 for `probe_plate_membership.py`, which must move the starter to a
-    different baseplate cell in order to separate a tile-port constraint from a
-    plate-membership one. The default keeps the byte-identity precondition and
-    every prior sweep's geometry unchanged.
+    Built by `layout.build_course`, not by editing `base`: `base` supplies only
+    the starter's default cell, local (0,0), which every sweep through
+    2026-08-10 used. So the variant shares no layer, header or metadata with
+    the generator, and `generate_minimal()` drifting shows up as a byte
+    difference against the control rather than travelling into both sides
+    (plan item 7(a)). `starter_pos` became a parameter on 2026-08-21 for
+    `probe_plate_membership.py`, which moves the starter to a different
+    baseplate cell to separate a tile-port constraint from a plate-membership one.
     """
-    layer = base.layer_construction_data[0]
     starters = [
         cell
-        for cell in layer.cell_construction_datas
+        for cell in base.layer_construction_data[0].cell_construction_datas
         if cell.tree_node_data.construction_data.kind is TileKind.STARTER
     ]
     if len(starters) != 1:
         raise RuntimeError(
             f"expected exactly 1 STARTER cell in the base course, found {len(starters)}"
         )
-    if starter_pos is not None and starter_pos == goal_pos:
+    if starter_pos is None:
+        starter_pos = starters[0].local_hex_position
+    if starter_pos == goal_pos:
         raise ValueError(
             f"starter_pos and goal_pos are the same cell {starter_pos}; "
             "the variant would place two tiles in one cell"
         )
-    starter_cell = CellConstructionData(
-        local_hex_position=(
-            starters[0].local_hex_position if starter_pos is None else starter_pos
-        ),
-        tree_node_data=TileTowerTreeNodeData(
-            index=0,
-            construction_data=TileTowerConstructionData(
-                kind=TileKind.STARTER,
-                height_in_small_stacker=0,
-                hex_rotation=starter_rot,
-            ),
-            children=(),
+    return build_course(
+        plate_world_positions=(ORIGIN,),
+        tiles=(
+            TilePlacement(TileKind.STARTER, 0, starter_pos, starter_rot),
+            TilePlacement(TileKind.GOAL_RAIL, 0, goal_pos, goal_rot),
         ),
     )
-    goal_cell = CellConstructionData(
-        local_hex_position=goal_pos,
-        tree_node_data=TileTowerTreeNodeData(
-            index=0,
-            construction_data=TileTowerConstructionData(
-                kind=TileKind.GOAL_RAIL,
-                height_in_small_stacker=0,
-                hex_rotation=goal_rot,
-            ),
-            children=(),
-        ),
-    )
-    new_layer = dataclasses.replace(
-        layer, cell_construction_datas=(starter_cell, goal_cell)
-    )
-    return dataclasses.replace(base, layer_construction_data=(new_layer,))
 
 
 def _assert_control_matches_generator(base: Course) -> None:
     """The control variant must serialize byte-identically to `generate_minimal()`.
 
-    This guards the *variant builder*, and only that: it proves `build_variant`
-    rebuilds the starter and goal cells the way the generator does. It cannot
-    detect generator-vs-app drift -- both sides share an origin, which is the
-    shape observation #12 names. That separate question was settled on
-    2026-08-07 by diffing `generate_minimal()` against FLW4TMLP5V's raw bytes.
+    The two sides are built by different code: the control by
+    `layout.build_course` from a placement list, `base` by the generator's
+    inline layer. So this catches either one drifting -- a changed layer id,
+    height, world position, header or title in `generate_minimal()`, or a
+    transcription error in `build_course` -- as well as `build_variant`
+    rebuilding the starter and goal cells wrongly. Until 2026-12-01 the variant
+    copied `base`'s layer and metadata, so generator drift reached both sides
+    and this check could not see it (plan item 7(a)). What it still cannot
+    detect is generator-vs-app drift: nothing here reads the app's bytes. That
+    was settled on 2026-08-07 by diffing `generate_minimal()` against
+    FLW4TMLP5V's raw bytes, and nothing re-checks it.
     """
     control = build_variant(
         base,
@@ -299,9 +281,9 @@ def _assert_control_matches_generator(base: Course) -> None:
     )
     if serialize_course(control) != serialize_course(base):
         raise RuntimeError(
-            "control variant is not byte-identical to generate_minimal(); this "
-            "script's variant builder differs from the generator, so the sweep "
-            "would not be measuring the app-certified geometry"
+            "control variant is not byte-identical to generate_minimal(); the "
+            "generator and layout.build_course disagree, so the sweep would not "
+            "be measuring the app-certified geometry"
         )
 
 

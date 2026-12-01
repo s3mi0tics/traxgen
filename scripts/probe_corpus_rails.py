@@ -1,0 +1,473 @@
+"""Why do app-saved corpus courses hold STRAIGHT rails past their drop limit? (#39, s55-t39)
+
+    uv run python -m scripts.probe_corpus_rails            # flagged rails, formula table
+    uv run python -m scripts.probe_corpus_rails --repro    # also write the live repro course
+
+RAIL_DROP_LIMIT (`traxgen.validator`) flags 8 app-saved corpus courses. This
+reads every STRAIGHT rail in the corpus whose two ends resolve to one tile each,
+prints both ends of each rail the current reading flags (layer kind, raw
+layer_height, tile, tree chain, port height, save version), and scores
+alternative readings of a level's height: how many rails each puts past the
+limit, and which of today's flagged rails it clears. A reading is supported
+when it clears flagged rails without newly flagging others.
+
+A rail end's height, in small stackers above the baseplate, is the layer's base
+(the part under test), plus the tile's height in its tree
+(`heights.tile_heights`' rule: each node's `height_in_small_stacker`, plus 14
+per stacker tower beneath it), plus the port's height on the tile's face.
+`current` reproduces `traxgen.heights` exactly; the test suite pins that.
+
+`--repro` writes one course to screenshots/corpus_rails/repro.course: the
+simplest flagged shape (a short rail from a raised tile on a baseplate down
+onto a tile on a LARGE_LAYER), at the drop the current reading calls one past
+the limit. What each outcome means is in repro.json beside it.
+
+Path: traxgen/scripts/probe_corpus_rails.py
+"""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import hashlib
+import json
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from traxgen.android import DEFAULT_SCREENSHOT_DIR
+from traxgen.domain import (
+    Course,
+    LayerConstructionData,
+    PillarConstructionData,
+    RailConstructionData,
+    RailConstructionExitIdentifier,
+    TileTowerTreeNodeData,
+)
+from traxgen.heights import SMALL_HEIGHT, TOWER_SMALL, TOWERS
+from traxgen.hex import HexVector
+from traxgen.ring_board import is_buildable, under_toolbar
+from traxgen.types import LayerKind, RailKind, TileKind
+
+CORPUS = Path.home() / "Claude/Projects/traxgen-corpus/raw"
+OUT_DIR = Path(DEFAULT_SCREENSHOT_DIR) / "corpus_rails"
+PORT_GROUND_Y = 0.27  # a ground port, above its piece's base
+RAIL_MAX_RISE: dict[int, int] = {2: 5, 3: 7, 4: 8}  # the validator's limits (s55-t11, t19)
+TOLERANCE = 0.01
+BASE_PLATE_HEIGHT = -0.2  # an app-saved baseplate's layer_height
+
+Cell = tuple[int, int]
+LayerBase = Callable[[LayerKind, float], float]
+
+
+@dataclass(frozen=True)
+class End:
+    """One rail end, resolved to the single tile on its cell."""
+
+    layer_id: int
+    layer_kind: LayerKind
+    layer_height: float
+    cell: Cell
+    chain: tuple[tuple[TileKind, int], ...]  # root .. tile: (kind, height_in_small_stacker)
+    exit_y: float
+
+    @property
+    def tile(self) -> TileKind:
+        return self.chain[-1][0]
+
+    @property
+    def on_base(self) -> bool:
+        return self.layer_kind.name.startswith("BASE")
+
+    def tree_height(self) -> int:
+        """The tile's height above its layer: every node's own height, plus a tower's 14."""
+        return sum(h for _, h in self.chain) + sum(
+            TOWER_SMALL for kind, _ in self.chain[:-1] if kind in TOWERS
+        )
+
+    def port(self) -> float:
+        """The port's height on the tile's face, in small stackers."""
+        return (self.exit_y - PORT_GROUND_Y) / SMALL_HEIGHT
+
+
+@dataclass(frozen=True)
+class Row:
+    """One STRAIGHT rail with both ends resolved."""
+
+    code: str
+    version: int
+    index: int
+    length: int
+    a: End
+    b: End
+
+    @property
+    def limit(self) -> int:
+        return RAIL_MAX_RISE[self.length]
+
+    @property
+    def levels(self) -> int:
+        """How many of the rail's ends sit on a level (not a baseplate)."""
+        return sum(not e.on_base for e in (self.a, self.b))
+
+
+# --- readings of a layer's base ------------------------------------------------
+
+def current(kind: LayerKind, height: float) -> float:
+    """traxgen.heights: baseplates 0, a level round(layer_height / 0.36)."""
+    return 0.0 if kind.name.startswith("BASE") else float(round(height / SMALL_HEIGHT))
+
+
+def shifted(k: float) -> LayerBase:
+    """A level `k` small stackers above the current reading; baseplates unchanged."""
+    def base(kind: LayerKind, height: float) -> float:
+        b = current(kind, height)
+        return b if kind.name.startswith("BASE") else b + k
+    return base
+
+
+def from_plate(kind: LayerKind, height: float) -> float:
+    """Every layer measured from the baseplate's own layer_height (-0.2), unrounded."""
+    return 0.0 if kind.name.startswith("BASE") else (height - BASE_PLATE_HEIGHT) / SMALL_HEIGHT
+
+
+def unrounded(kind: LayerKind, height: float) -> float:
+    """A level at layer_height / 0.36, not rounded."""
+    return 0.0 if kind.name.startswith("BASE") else height / SMALL_HEIGHT
+
+
+FORMULAS: dict[str, LayerBase] = {
+    "current": current,
+    "level+0.5": shifted(0.5),
+    "level+1": shifted(1),
+    "level+2": shifted(2),
+    "level-1": shifted(-1),
+    "from_plate (lh+0.2)/0.36": from_plate,
+    "unrounded lh/0.36": unrounded,
+}
+
+
+def end_height(end: End, base: LayerBase = current) -> float:
+    """The end's height in small stackers above the baseplate, under `base`."""
+    return base(end.layer_kind, end.layer_height) + end.tree_height() + end.port()
+
+
+def delta(row: Row, base: LayerBase = current) -> float:
+    """End a's height minus end b's."""
+    return end_height(row.a, base) - end_height(row.b, base)
+
+
+def over(row: Row, base: LayerBase = current) -> bool:
+    """Is the rail past its limit under `base`? The validator's comparison."""
+    return abs(delta(row, base)) > row.limit + TOLERANCE
+
+
+# --- reading a course ------------------------------------------------------------
+
+def chains(course: Course) -> dict[Cell, list[tuple[LayerConstructionData, tuple]]]:
+    """Every tile's (layer, chain root .. tile) by world cell; balcony cells are not layers."""
+    found: dict[Cell, list[tuple[LayerConstructionData, tuple]]] = {}
+    for layer in course.layer_construction_data:
+        for cell in layer.cell_construction_datas:
+            world = layer.world_hex_position + cell.local_hex_position
+            stack: list[tuple[TileTowerTreeNodeData, tuple]] = [(cell.tree_node_data, ())]
+            while stack:
+                node, above = stack.pop()
+                data = node.construction_data
+                chain = (*above, (data.kind, data.height_in_small_stacker))
+                found.setdefault((world.y, world.x), []).append((layer, chain))
+                stack.extend((child, chain) for child in node.children)
+    return found
+
+
+def resolve(course: Course, found: dict, end: RailConstructionExitIdentifier) -> End | None:
+    """The end's single tile, or None when its retainer is no layer or its cell holds not one tile
+    (the validator's rule for an end with no height)."""
+    layers = {layer.layer_id: layer for layer in course.layer_construction_data}
+    layer = layers.get(end.retainer_id)
+    if layer is None:
+        return None
+    world = layer.world_hex_position + end.cell_local_hex_pos
+    tiles = found.get((world.y, world.x), [])
+    if len(tiles) != 1:
+        return None
+    _, chain = tiles[0]
+    return End(
+        layer_id=layer.layer_id, layer_kind=layer.layer_kind, layer_height=layer.layer_height,
+        cell=(world.y, world.x), chain=chain, exit_y=end.exit_local_pos_y,
+    )
+
+
+def rows_of(code: str, course: Course) -> Iterator[Row]:
+    """Every STRAIGHT rail in `course` the validator reads: both ends resolved, a known length."""
+    found = chains(course)
+    layers = {layer.layer_id: layer for layer in course.layer_construction_data}
+    for index, rail in enumerate(course.rail_construction_data):
+        if rail.rail_kind is not RailKind.STRAIGHT:
+            continue
+        e1, e2 = rail.exit_1_identifier, rail.exit_2_identifier
+        if e1.retainer_id not in layers or e2.retainer_id not in layers:
+            continue
+        w1 = layers[e1.retainer_id].world_hex_position + e1.cell_local_hex_pos
+        w2 = layers[e2.retainer_id].world_hex_position + e2.cell_local_hex_pos
+        length = w1.distance_to(w2)
+        a, b = resolve(course, found, e1), resolve(course, found, e2)
+        if length not in RAIL_MAX_RISE or a is None or b is None:
+            continue
+        yield Row(code, int(course.header.version), index, length, a, b)
+
+
+def load_corpus(root: Path = CORPUS) -> Iterator[tuple[str, Course]]:
+    """Every corpus course that parses, by share code."""
+    from traxgen.parser import parse_course
+
+    for path in sorted(root.glob("*.course")):
+        try:
+            yield path.stem, parse_course(path.read_bytes())
+        except Exception:  # some corpus files are eras the parser skips
+            continue
+
+
+# --- the comparison --------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Score:
+    name: str
+    flagged: int  # rails past the limit under this reading
+    cleared: int  # of the current reading's flagged rails, how many this one passes
+    new: int  # rails this reading flags that the current one passes
+    courses: int  # courses with a flagged rail
+
+
+def score(rows: Sequence[Row], name: str, base: LayerBase) -> Score:
+    now = {id(r) for r in rows if over(r, current)}
+    then = {id(r) for r in rows if over(r, base)}
+    codes = {r.code for r in rows if id(r) in then}
+    return Score(name, len(then), len(now - then), len(then - now), len(codes))
+
+
+def edge_counts(rows: Iterable[Row], base: LayerBase) -> Counter:
+    """How far past (positive) or inside (negative) its limit each rail sits, rounded, for the
+    rails within two of it: (levels on the rail, which end is lower, excess) -> count."""
+    out: Counter = Counter()
+    for r in rows:
+        d = delta(r, base)
+        excess = round(abs(d) - r.limit, 2)
+        if excess < -2:
+            continue
+        lower = r.b if d > 0 else r.a
+        where = "level-lower" if not lower.on_base else "base-lower"
+        if abs(d) < TOLERANCE:
+            where = "flat"
+        out[(r.levels, where if r.levels == 1 else "-", excess)] += 1
+    return out
+
+
+def describe(row: Row, base: LayerBase = current) -> str:
+    lines = [
+        f"{row.code} v{row.version} rail {row.index}: length {row.length}, limit {row.limit}, "
+        f"delta {delta(row, base):+.2f}"
+    ]
+    for name, e in (("a", row.a), ("b", row.b)):
+        chain = " > ".join(f"{k.name}(h={h})" for k, h in e.chain)
+        lines.append(
+            f"  {name}: layer {e.layer_id} {e.layer_kind.name} layer_height={e.layer_height!r} "
+            f"cell {e.cell} depth {len(e.chain) - 1}: {chain}; exit_y={e.exit_y:.3f} "
+            f"(port {e.port():+.2f}); height {end_height(e, base):.2f}"
+        )
+    alts = ", ".join(f"{n} {delta(row, f):+.2f}" for n, f in FORMULAS.items() if n != "current")
+    lines.append(f"  deltas under: {alts}")
+    return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class Window:
+    """The range of level offsets k (small stackers added to every level end) that keeps every
+    rail joining a level to a baseplate within its limit."""
+
+    low: float  # k must be at least this: the steepest rail falling onto a level
+    high: float  # k must be at most this: the steepest rail falling onto a baseplate
+    at_low: int  # rails that set `low`
+    at_high: int  # rails that set `high`
+
+
+def k_window(rows: Iterable[Row]) -> Window:
+    """Raising a level end by k shortens a rail falling onto the level and lengthens one falling
+    from it, so each rail joining a level to a baseplate bounds k from one side."""
+    lows: list[float] = []
+    highs: list[float] = []
+    for r in rows:
+        if r.levels != 1:
+            continue
+        level_end, base_end = (r.a, r.b) if not r.a.on_base else (r.b, r.a)
+        fall = end_height(base_end) - end_height(level_end)  # positive: falling onto the level
+        if abs(fall) < TOLERANCE:
+            continue
+        if fall > 0:
+            lows.append(fall - r.limit)
+        else:
+            highs.append(r.limit + fall)
+    low, high = max(lows), min(highs)
+    return Window(
+        low, high,
+        sum(abs(x - low) < TOLERANCE for x in lows), sum(abs(x - high) < TOLERANCE for x in highs),
+    )
+
+
+# --- the live repro --------------------------------------------------------------
+
+REPRO_LEVEL = 6  # the level's height in small stackers, route_search's (DROP_GAP)
+REPRO_DROP = 6  # one past a short rail's limit under the current reading
+REPRO_RAIL = 2  # a short rail: the flagged shape of 6RLIRZ87RW, JLC8D7D7SJ and 2JCPSXVBWQ
+
+
+def repro_layout() -> tuple[HexVector, HexVector, HexVector, int]:
+    """(level centre, basin cell, pad cell, travel): the first level on the standard square whose
+    cells and pillars are buildable, a basin on its edge (not a pillar corner), and a launch pad
+    REPRO_RAIL cells straight out from it, off the level, facing it with a port at rotation 0."""
+    from scripts.probe_rails import PLATES
+    from traxgen.route_search import LEVEL_CELLS, LEVEL_PILLARS
+    from traxgen.track_graph import STARTER_INTRINSIC_PORTS
+
+    def usable(cell: HexVector) -> bool:
+        return is_buildable(PLATES, cell) and not under_toolbar(cell)
+
+    cells = sorted(
+        {p + HexVector(y=y, x=x) for p in PLATES for y in range(-6, 1) for x in range(6)},
+        key=lambda c: (c.y, c.x),
+    )
+    for centre in cells:
+        footprint = {centre + HexVector(y=y, x=x) for y, x in LEVEL_CELLS}
+        corners = {centre + HexVector(y=y, x=x) for y, x in LEVEL_PILLARS}
+        if not all(usable(c) for c in footprint | corners):
+            continue
+        for spot in sorted(footprint - corners, key=lambda c: (c.y, c.x)):
+            if spot.distance_to(centre) != 2:
+                continue
+            for away in range(6):
+                line = [spot]
+                for _ in range(REPRO_RAIL):
+                    line.append(line[-1].neighbor(away))
+                if any(c in footprint or not usable(c) for c in line[1:]):
+                    continue
+                travel = (away + 3) % 6
+                if travel in STARTER_INTRINSIC_PORTS:
+                    return centre, spot, line[-1], travel
+    raise LookupError("no repro layout on the standard square")
+
+
+def repro_course(drop: int = REPRO_DROP) -> Course:
+    """A launch pad on the baseplate, REPRO_LEVEL + `drop` small stackers up, its short STRAIGHT
+    rail falling onto a GOAL_BASIN at the edge of a LARGE_LAYER at layer_height
+    REPRO_LEVEL * 0.36, on three pillars as route_search builds its levels."""
+    from scripts.probe_rails import PLATES, PORT_Y, rail_end, raised
+    from traxgen.domain import CellConstructionData, TileTowerConstructionData
+    from traxgen.layout import build_course, owning_plate, world_placements
+    from traxgen.route_search import LEVEL_ID, LEVEL_PILLARS, basin_rotation
+
+    centre, spot, pad, travel = repro_layout()
+    base = raised(
+        build_course(
+            plate_world_positions=PLATES,
+            tiles=world_placements(PLATES, [(TileKind.STARTER, pad, 0)]),
+            title=f"traxgen s55-t39 repro drop {drop}",
+        ),
+        {pad: REPRO_LEVEL + drop},
+    )
+    local = HexVector(y=spot.y - centre.y, x=spot.x - centre.x)
+    level = LayerConstructionData(
+        LEVEL_ID, LayerKind.LARGE_LAYER, REPRO_LEVEL * SMALL_HEIGHT, centre,
+        (CellConstructionData(local, TileTowerTreeNodeData(0, TileTowerConstructionData(
+            kind=TileKind.GOAL_BASIN, height_in_small_stacker=0,
+            hex_rotation=basin_rotation(travel),
+        ))),),
+    )
+    pillars = []
+    for y, x in LEVEL_PILLARS:
+        found = owning_plate(PLATES, centre + HexVector(y=y, x=x))
+        assert found is not None
+        index, plate_local = found
+        pillars.append(PillarConstructionData(
+            base.layer_construction_data[index].layer_id, plate_local, LEVEL_ID,
+            HexVector(y=y, x=x),
+        ))
+    rail = RailConstructionData(
+        rail_end(base, pad, travel),
+        RailConstructionExitIdentifier(LEVEL_ID, local, (2 - (travel + 3)) % 6, PORT_Y),
+        RailKind.STRAIGHT,
+    )
+    return dataclasses.replace(
+        base,
+        layer_construction_data=(*base.layer_construction_data, level),
+        pillar_construction_data=tuple(pillars),
+        rail_construction_data=(rail,),
+    )
+
+
+REPRO_NOTE = (
+    "A STARTER on the baseplate at 12 small stackers; a short STRAIGHT rail into a GOAL_BASIN on "
+    "the edge of a LARGE_LAYER at layer_height 2.16 (6 small stackers, route_search's level), on "
+    "three pillars. traxgen.heights puts the basin at 6, a drop of 6: one past the short rail's "
+    "limit of 5, which s55-t19 measured as not drawn between baseplate pieces. 'level+1' puts it "
+    "at 7, a drop of 5, at the limit. Outcomes: (a) the rail is drawn and the marble finishes in "
+    "the basin -> a level's tiles stand one small stacker above round(layer_height/0.36): the six "
+    "one-past corpus rails are drawn, and heights.py should add 1 on LARGE/SMALL layers. (b) the "
+    "rail is not drawn (no trail from the pad onto the level; the marble lost by the pad) -> the "
+    "offset is less than 1 and those six rails are saved but not drawn. (c) the rail is drawn and "
+    "the marble misses -> drawing says (a); the miss is about a basin on a level, not the limit. "
+    "Control, if wanted: --drop 5 (5 under heights.py, 4 under level+1) should finish either way."
+)
+
+
+def write_repro(drop: int = REPRO_DROP, out_dir: Path = OUT_DIR) -> Path:
+    """Write the repro course and a JSON note beside it; returns the course's path."""
+    from traxgen.serializer import serialize_course
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    data = serialize_course(repro_course(drop))
+    name = "repro" if drop == REPRO_DROP else f"repro_drop{drop}"
+    path = out_dir / f"{name}.course"
+    path.write_bytes(data)
+    (out_dir / f"{name}.json").write_text(json.dumps({
+        "file": path.name, "drop_under_heights_py": drop, "level_small": REPRO_LEVEL,
+        "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data), "note": REPRO_NOTE,
+    }, indent=2) + "\n")
+    return path
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--repro", action="store_true", help="write the live repro course only")
+    parser.add_argument("--drop", type=int, default=REPRO_DROP, help="the repro's drop")
+    parser.add_argument("--root", type=Path, default=CORPUS)
+    parser.add_argument("--out", type=Path, default=OUT_DIR, help="where --repro writes")
+    args = parser.parse_args(argv)
+
+    if args.repro:
+        print(f"wrote {write_repro(args.drop, args.out)}")
+        return 0
+    courses = list(load_corpus(args.root))
+    rows = [r for code, c in courses for r in rows_of(code, c)]
+    flagged = [r for r in rows if over(r)]
+    print(f"{len(courses)} courses parsed, {len(rows)} STRAIGHT rails read, "
+          f"{len(flagged)} past the limit in {len({r.code for r in flagged})} courses; "
+          f"{sum(r.levels == 1 for r in rows)} join a level to a baseplate\n")
+    for r in flagged:
+        print(describe(r))
+    print("\nreading                    flagged  cleared  new  courses")
+    for name, base in FORMULAS.items():
+        s = score(rows, name, base)
+        print(f"{name:26} {s.flagged:7} {s.cleared:8} {s.new:4} {s.courses:8}")
+    w = k_window(rows)
+    print(f"\nlevel offset k keeping every level-to-baseplate rail within its limit: "
+          f"{w.low:+.2f} <= k <= {w.high:+.2f} (set by {w.at_low} and {w.at_high} rails)")
+    for name in ("current", "level+1"):
+        print(f"\nrails within 2 of the limit, {name}: (levels, lower end, excess) -> count")
+        for key, n in sorted(edge_counts(rows, FORMULAS[name]).items()):
+            print(f"  {key}: {n}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

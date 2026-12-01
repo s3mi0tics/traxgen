@@ -8,9 +8,12 @@ measure what the saved frames can say about run duration and how precisely.
 
 **Timing.** `probe_finish_frames.watch` saves `before.png`, taps play, then saves
 `after_NN.png` back to back; `frames.json` carries a per-frame `stop_square`
-(the play button shows the stop square while the run lasts) but no timestamps.
-Each PNG's mtime is written right after its capture returns, so mtimes are the
-per-frame clock. The run ended between the last stop-square frame and the next
+(the play button shows the stop square while the run lasts). Since s55-t59 it
+also carries the clock: `tap_time` and `frame_times`, seconds from the moment the
+before capture returned. A run that has them is timed from those, and its start
+is the tap, known exactly ("from tap"; s55-t65). Older runs have no clock in
+frames.json; each PNG's mtime is written right after its capture returns, so for
+them mtimes are the per-frame clock. The run ended between the last stop-square frame and the next
 frame, so the end is known to half the frame spacing (~0.25 s). The start is
 not: every run's first frame already shows the stop square, ~1.35 s after
 `before.png` (the tap plus one capture). The tables therefore measure the end
@@ -20,6 +23,13 @@ plus an unknown head of up to ~1.3 s, roughly the same for every run, so
 differences between routes are better known than absolute durations. The stop
 square also stays up through the finish burst (s52-t2), so a finishing run's
 duration includes the celebration's start.
+
+**Stalled brackets.** The bracket is one frame interval wide, so its precision is
+the frame spacing, not a fixed figure: 0.48-0.93 s on the runs so far, and 1.1 s
+on a probe run at wider spacing. A capture that stalls at the run's end widens it
+further. A bracket wider than STALL_FACTOR x the run's own median spacing is
+flagged `stalled` and left out of the tables, whose +- column claims half the
+frame spacing; the run is counted, and listed with --runs (s55-t65).
 
 Courses come from manifests under `screenshots/` that pair a share code with a
 course file (deliver.json, cases.json, boards.json), and from
@@ -60,6 +70,12 @@ STRUCTURE = frozenset({
 GOALS = frozenset({TileKind.GOAL_RAIL, TileKind.GOAL_BASIN, TileKind.FINISH_TRIGGER,
                    TileKind.FINISH_ARENA})
 
+# A closing bracket wider than this many of the run's own median frame spacings is
+# a stalled capture. On the 118 ended runs with a known course at s55-t65, every
+# bracket but one fell at 0.75-1.15 spacings; the one was 1.69 (L7V5EGGF6V: 1.11 s
+# against 0.66 s spacing, two slow captures in a row).
+STALL_FACTOR = 1.5
+
 
 def is_code(name: str) -> bool:
     """True for a ten-character share code."""
@@ -68,7 +84,11 @@ def is_code(name: str) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class Timing:
-    """One run's duration as the frames bound it, in seconds from `before.png`."""
+    """One run's duration as the frames bound it, in seconds from `before.png`.
+
+    With a recorded clock (s55-t59) the origin is when the before capture returned,
+    which is `before.png`'s mtime to within the file write.
+    """
 
     frames: int
     stop_frames: int
@@ -81,6 +101,23 @@ class Timing:
     ended: bool                   # a frame without the stop square after the last one with it
     gapped: bool                  # stop-square frames not contiguous
     on_first: bool                # the first frame already shows the stop square
+    tap: float | None = None      # when the play tap returned; recorded clocks only
+
+    @property
+    def recorded(self) -> bool:
+        """True when the times came from frames.json's own clock, not from file times."""
+        return self.tap is not None
+
+    @property
+    def after_tap(self) -> float | None:
+        """The run's end measured from the play tap; recorded clocks only."""
+        return None if self.mid is None or self.tap is None else self.mid - self.tap
+
+    @property
+    def stalled(self) -> bool:
+        """The closing bracket is much wider than this run's own frame spacing."""
+        w, m = self.width, self.median_interval
+        return w is not None and m is not None and w > STALL_FACTOR * m
 
     @property
     def mid(self) -> float | None:
@@ -97,10 +134,11 @@ class Timing:
 
 
 def timing(stop: Sequence[bool], median_interval: float | None,
-           stamps: Sequence[float] | None) -> Timing:
+           stamps: Sequence[float] | None, tap: float | None = None) -> Timing:
     """The duration bracket from the per-frame stop-square flags and frame times.
 
-    `stamps` are the frames' times relative to the tap (before.png), or None.
+    `stamps` are the frames' times relative to before.png (or the recorded clock's
+    origin), or None; `tap` is the recorded tap time on the same clock, if any.
     """
     n = len(stop)
     on = [i for i, s in enumerate(stop) if s]
@@ -116,7 +154,7 @@ def timing(stop: Sequence[bool], median_interval: float | None,
             low = stamps[last]
             high = stamps[last + 1] if ended else None
     return Timing(n, len(on), median_interval, count, first, low, high, ran, ended, gapped,
-                  bool(stop) and stop[0])
+                  bool(stop) and stop[0], tap if stamps is not None else None)
 
 
 def frame_stamps(folder: Path, frames: int) -> list[float] | None:
@@ -130,6 +168,22 @@ def frame_stamps(folder: Path, frames: int) -> list[float] | None:
     if any(b <= a for a, b in pairwise(stamps)) or stamps[0] <= 0:
         return None  # a frame rewritten later (s42-t4) would break the clock
     return stamps
+
+
+def recorded_clock(rec: dict, frames: int) -> tuple[list[float], float] | None:
+    """frames.json's own clock (s55-t59): (frame_times, tap_time), or None if absent or bad.
+
+    Bad means not one time per frame, not increasing, or a tap not before the first frame.
+    """
+    times, tap = rec.get("frame_times"), rec.get("tap_time")
+    if not isinstance(times, list) or len(times) != frames or not isinstance(tap, int | float):
+        return None
+    if not all(isinstance(t, int | float) for t in times):
+        return None
+    stamps = [float(t) for t in times]
+    if any(b <= a for a, b in pairwise(stamps)) or not 0 <= tap < stamps[0]:
+        return None
+    return stamps, float(tap)
 
 
 @dataclass(frozen=True, slots=True)
@@ -255,9 +309,12 @@ def runs(screens: Path = SCREENS) -> Iterator[Run]:
         stop = rec.get("stop_square")
         if not isinstance(stop, list) or not stop:
             continue
-        stamps = frame_stamps(folder, len(stop))
-        yield Run(code, str(folder.relative_to(screens)),
-                  timing(stop, rec.get("median_interval"), stamps), rec.get("finish"))
+        clock = recorded_clock(rec, len(stop))
+        if clock is not None:
+            t = timing(stop, rec.get("median_interval"), clock[0], tap=clock[1])
+        else:
+            t = timing(stop, rec.get("median_interval"), frame_stamps(folder, len(stop)))
+        yield Run(code, str(folder.relative_to(screens)), t, rec.get("finish"))
 
 
 # --- the table -------------------------------------------------------------------
@@ -279,9 +336,13 @@ class Row:
     width: float  # median bracket width
 
 
-def summarise(label: str, items: Sequence[tuple[str, Timing]]) -> Row:
-    """One table row over (code, timing) pairs that each carry a closed bracket."""
-    ends = [t.after_first for _, t in items if t.after_first is not None]
+def summarise(label: str, items: Sequence[tuple[str, Timing]],
+              end: Callable[[Timing], float | None] = lambda t: t.after_first) -> Row:
+    """One table row over (code, timing) pairs that each carry a closed bracket.
+
+    `end` picks the measure: after the first frame by default, or `after_tap`.
+    """
+    ends = [e for _, t in items if (e := end(t)) is not None]
     taps = [t.mid for _, t in items if t.mid is not None]
     widths = [t.width for _, t in items if t.width is not None]
     if not ends:
@@ -348,12 +409,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     all_runs = list(runs(args.screens))
     known = [r for r in all_runs if r.code in index]
     feats = {c: features(parse_course(index[c][0])) for c in {r.code for r in known}}
-    usable = [r for r in known if r.timing.ended and r.timing.after_first is not None
+    closed = [r for r in known if r.timing.ended and r.timing.after_first is not None
               and not r.timing.gapped]
+    usable = [r for r in closed if not r.timing.stalled]
     single = [(r.code, r.timing, feats[r.code]) for r in usable if feats[r.code].pads == 1]
 
     print(f"runs saved: {len(all_runs)}; with a known course: {len(known)} "
-          f"({len(feats)} courses); ended with a closed bracket: {len(usable)}; "
+          f"({len(feats)} courses); ended with a closed bracket: {len(closed)}, "
+          f"in the tables (not stalled): {len(usable)}; "
           f"single launch pad: {len(single)}")
     print(f"known-course runs that never showed the stop square: "
           f"{sum(1 for r in known if not r.timing.ran)}; never ended: "
@@ -361,7 +424,13 @@ def main(argv: Sequence[str] | None = None) -> int:
           f"already showing the stop square: "
           f"{sum(1 for r in known if r.timing.on_first)} of "
           f"{sum(1 for r in known if r.timing.ran)}; stop square not contiguous: "
-          f"{sum(1 for r in known if r.timing.gapped)}")
+          f"{sum(1 for r in known if r.timing.gapped)}; closing bracket stalled (wider than "
+          f"{STALL_FACTOR} x the run's frame spacing, left out of the tables): "
+          f"{sum(1 for r in closed if r.timing.stalled)}")
+    rec = [r for r in all_runs if r.timing.recorded]
+    print(f"runs with a recorded clock (tap_time, frame_times): {len(rec)}; with a known "
+          f"course: {sum(1 for r in rec if r.code in index)}; in the tables: "
+          f"{sum(1 for r in usable if r.timing.recorded)}; the rest are timed by file mtimes")
     firsts = sorted(r.timing.first for r in usable if r.timing.first is not None)
     if firsts:
         print(f"first frame after before.png: median {statistics.median(firsts):.2f} s, "
@@ -400,6 +469,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("\nSame course, several runs: spread of run ends")
             for code, n, s in spread:
                 print(f"  {code} {feats[code].shape:<34} runs {n}  spread {s:.2f} s")
+    tapped = [(r.code, r.timing) for r in usable if r.timing.recorded]
+    if tapped:
+        print(fmt([summarise("recorded clock, all runs", tapped, end=lambda t: t.after_tap)],
+                  "Run end after the play tap (recorded clock; start known exactly)"))
     multi = [(r.code, r.timing) for r in usable if feats[r.code].pads > 1]
     if multi:
         print(fmt([summarise("multi-pad boards (last marble)", multi)],
@@ -412,8 +485,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             first = "-" if t.first is None else f"{t.first:.2f}"
             span = ("-" if t.low is None else
                     f"{t.low:.2f}-{t.high:.2f}" if t.high is not None else f">{t.low:.2f}")
+            mark = ("tap " if t.recorded else "") + ("STALLED " if t.stalled else "")
             print(f"  {r.folder:<40} pads {f.pads} {f.shape:<30} stop {t.stop_frames:>2}/"
-                  f"{t.frames:<2} {first:>5} {span:>11} {r.finish or ''}")
+                  f"{t.frames:<2} {first:>5} {span:>11} {mark}{r.finish or ''}")
     return 0
 
 

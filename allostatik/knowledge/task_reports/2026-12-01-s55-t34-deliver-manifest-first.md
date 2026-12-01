@@ -1,8 +1,8 @@
 # s55-t34 — deliver writes its manifest before it judges
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** _written at close_
+**In one paragraph:** deliver now writes `played.json` (codes, files, sha256s and run records) as soon as play ends, before any judging. It judges each candidate inside a guard: a failure becomes that candidate's verdict `error`, recorded with its message, and the course is never handed out. A crash like s55-t32's can no longer cost the codes.
 
 ## Open (written before the work)
 
@@ -16,3 +16,12 @@
   4. *Reads:* the test's tmp manifest.
   5. *Check:* a test with a judge that raises once.
 - **Outcomes declared before any live run:** none, because there is no live run.
+
+## Close
+
+- **What changed:** `scripts/deliver.py`, `tests/test_deliver.py` (1 test).
+- **Evidence:** `task_check`: in scope. `tests/test_deliver.py`: 11 passed. The full suite runs in the next task's check.
+- **Decisions made inside the task:** a broad `except` per candidate, because the error is recorded in the row and the run summary; nothing is swallowed silently.
+- **For the record:** none beyond the report.
+- **Friction:** none.
+- **Next:** a showcase deliver run, then the session close.

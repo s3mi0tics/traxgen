@@ -17,7 +17,8 @@ The user story (vision.md) end to end:
 5. hand out the codes that finished **by trail**, at most `--count`. A burst guess,
    an unread trail or a failed load is never handed out.
 
-Output: screenshots/deliver/<stamp>/ with each course, its frames and deliver.json.
+Output: screenshots/deliver/<stamp>/ with each course, its frames, played.json (codes
+and runs, written before judging) and deliver.json (with the verdicts).
 The last stdout lines are the delivered share codes, one per line. Exit 0 when at
 least `--count` were delivered, 3 when fewer.
 
@@ -177,10 +178,18 @@ def run(
         })
         print(f"{c.name}: uploaded {code} ({len(c.route.middle)} middle pieces)", file=sys.stderr)
     records = play_all(plan)
-    for row, c, (code, folder) in zip(rows, cands, plan, strict=True):
+    for row, (code, _folder) in zip(rows, plan, strict=True):
         record = records.get(code, {"error": "not played"})
         row["run"] = {k: v for k, v in record.items() if k in ("attempt", "error", "frames")}
-        row.update(judge(c, folder, record))
+    # Written before any judging, so a judge that fails cannot lose the codes (s55-t32).
+    (out / "played.json").write_text(json.dumps(rows, indent=2) + "\n")
+    for row, c, (code, folder) in zip(rows, cands, plan, strict=True):
+        record = records.get(code, {"error": "not played"})
+        try:
+            row.update(judge(c, folder, record))
+        except Exception as exc:  # recorded as this candidate's verdict; never handed out
+            row.update({"verdict": "error", "source": f"{type(exc).__name__}: {exc}",
+                        "delivered": False})
         if c.route.rails:
             row["rails"] = [
                 {"from": i, "direction": d, "drop": drop} for i, d, drop in c.route.rails

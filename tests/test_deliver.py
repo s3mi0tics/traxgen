@@ -167,3 +167,26 @@ def test_a_course_the_trail_reader_refuses_is_judged_by_burst_and_never_handed_o
     rows = deliver.run(six[:1], tmp_path, upload=lambda d: next(codes), play_all=_fake_play({}))
     assert rows[0]["verdict"] == "finished" and rows[0]["delivered"] is False
     assert "a guess" in rows[0]["source"]
+
+
+def test_a_judge_that_fails_leaves_every_code_on_disk(
+    six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """s55-t34: one failing judgement is that candidate's verdict, and played.json was
+    written before any judging."""
+    calls = iter([RuntimeError("boom"), TrailReading(True, "1 of 1 trails end in a goal")])
+
+    def judge_trail(*_a):
+        value = next(calls)
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+    monkeypatch.setattr(deliver, "judge_trail", judge_trail)
+    monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_HIT)
+    codes = iter(["AAAAAAAAA1", "AAAAAAAAA2"])
+    rows = deliver.run(six[:2], tmp_path, upload=lambda d: next(codes), play_all=_fake_play({}))
+    assert [r["verdict"] for r in rows] == ["error", "finished"]
+    assert "boom" in rows[0]["source"] and rows[0]["delivered"] is False
+    played = json.loads((tmp_path / "played.json").read_text())
+    assert [r["code"] for r in played] == ["AAAAAAAAA1", "AAAAAAAAA2"]

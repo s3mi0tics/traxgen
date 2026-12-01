@@ -396,3 +396,5 @@ TASK-OPEN s55-t71 base=dbc8161 scope=scripts/probe_corpus_rails.py,tests/test_pr
 TASK-OPEN s55-t73 base=dbc8161 scope=scripts/deliver.py,tests/test_deliver.py
 TASK-OPEN s55-t69 base=e97a6a0 scope=
 TASK-CLOSED s55-t69 DONE
+TASK-CLOSED s55-t71 DONE
+TASK-OPEN s55-t72 base=f2725ad scope=

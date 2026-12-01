@@ -313,3 +313,4 @@ TASK-OPEN s55-t29 base=8d3540c scope=traxgen/track_graph.py,tests/test_track_gra
 TASK-CLOSED s55-t29 DONE
 TASK-OPEN s55-t30 base=37c9ced scope=traxgen/track_graph.py,tests/test_track_graph.py
 TASK-CLOSED s55-t30 DONE
+TASK-OPEN s55-t31 base=591e7c1 scope=

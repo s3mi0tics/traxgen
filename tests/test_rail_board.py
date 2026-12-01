@@ -15,7 +15,7 @@ from traxgen.serializer import serialize_course
 from traxgen.track_graph import GOAL_BASIN_ENTRANCES
 from traxgen.trail import tile_heights, trail_layout
 from traxgen.types import TileKind
-from traxgen.validator import Severity, validate
+from traxgen.validator import Rule, Severity, validate
 
 
 @pytest.fixture(scope="module")
@@ -37,14 +37,26 @@ def test_tests_on_one_board_are_at_least_gap_apart(boards) -> None:
                 assert min(hex_distance(x, y) for x in a for y in b) >= rb.GAP
 
 
-@pytest.mark.parametrize("index", range(4))
-def test_each_board_round_trips_and_passes_validate(boards, index: int) -> None:
-    _, _, course = boards[index]
+@pytest.mark.parametrize("index", range(5))
+def test_each_board_round_trips_and_errs_only_on_rails_past_their_limit(
+    boards, index: int
+) -> None:
+    """Over-limit rails are the negatives board's point: RAIL_DROP_LIMIT flags exactly
+    those (s55-t18), and plus_one's warn; nothing else errs."""
+    _, tests, course = boards[index]
     data = serialize_course(course)
     back = parse_course(data)
     assert serialize_course(back) == data
-    errors = [v for v in validate(back, rb.BOARD_SET) if v.severity is Severity.ERROR]
-    assert errors == []
+    found = validate(back, rb.BOARD_SET)
+    errors = [v for v in found if v.severity is Severity.ERROR]
+    over = [t for t, _ in tests if t.drop - rb_limit(t.length) >= 2]
+    assert [v.rule for v in errors] == [Rule.RAIL_DROP_LIMIT] * len(over)
+    warned = [v for v in found if v.rule is Rule.RAIL_DROP_LIMIT and v.severity is Severity.WARNING]
+    assert len(warned) == sum(1 for t, _ in tests if t.drop - rb_limit(t.length) == 1)
+
+
+def rb_limit(length: int) -> int:
+    return {2: 5, 3: 7, 4: 8}[length]
 
 
 def test_each_pad_faces_its_rail_and_each_basin_takes_it(boards) -> None:

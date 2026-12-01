@@ -80,10 +80,14 @@ PLAN: tuple[tuple[str, tuple[tuple[int, int, int], ...]], ...] = (
                       ((2, (0, 3, 5)), (3, (0, 4, 7)), (4, (0, 5, 8))) for drop in drops)),
     ("directions", tuple((2, 2, d) for d in (1, 2, 3, 4, 5))),
     ("negatives", ((2, 7, 0), (3, 9, 0), (2, -2, 0))),
+    # One past each limit (#40, s55-t19): never played; app-saved courses hold them.
+    ("plus_one", ((2, 6, 0), (3, 8, 0), (4, 9, 0))),
 )
 
 # Declared before the live run (s55-t11's report): finished, or "any".
 def declared(test: Test) -> str:
+    if test.board.startswith("plus_one"):
+        return "any"
     if test.board.startswith("negatives"):
         return "not finished" if test.drop < 0 else "any"
     return "finished"

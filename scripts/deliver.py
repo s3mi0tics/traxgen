@@ -15,7 +15,9 @@ The user story (vision.md) end to end:
 4. judge each run by where its trail ends, read with its own course file
    (`trail.judge_trail`), the burst beside it (`trail.decide_finish`);
 5. hand out the codes that finished **by trail**, at most `--count`. A burst guess,
-   an unread trail or a failed load is never handed out.
+   an unread trail or a failed load is never handed out. A level course (a drop
+   piece over a CATCH) is read by trail too since s55-t40, and handed out on the
+   same terms; a pick the trail reader would refuse is skipped before upload.
 
 Output: screenshots/deliver/<stamp>/ with each course, its frames, played.json (codes
 and runs, written before judging) and deliver.json (with the verdicts).
@@ -110,6 +112,17 @@ def readable(route: Route) -> bool:
     return not any(under_toolbar(cell) for _, cell, _ in route.tiles)
 
 
+def trail_readable(route: Route) -> bool:
+    """The trail reader takes the route's course: one it refuses could never be handed
+    out, so it is not worth a play (s55-t40, level courses with a goal drawn under the
+    raised part of the route)."""
+    try:
+        trail_layout(course_of(route, plate_offsets=STANDARD_SQUARE))
+    except TrailUnreadableError:
+        return False
+    return True
+
+
 def candidates(
     inventory: Inventory, n: int, max_middle: int, using: frozenset[TileKind] = frozenset(),
     *, rails: bool = False, rail_only: bool = False, max_rails: int = 1, min_rails: int = 0,
@@ -129,7 +142,7 @@ def candidates(
          and (not rail_only or r.rails)
          and (not climb_only or any(drop < 0 for _, _, drop in r.rails))],
         n,
-        lambda r: _is_valid(r, inventory, STANDARD_SQUARE),
+        lambda r: _is_valid(r, inventory, STANDARD_SQUARE) and trail_readable(r),
     )
     out = []
     for i, route in enumerate(routes, 1):
@@ -257,7 +270,7 @@ def main(
                         help="only routes starting down a rail (implies --rails)")
     parser.add_argument("--levels", action="store_true",
                         help="also start routes on a level, down a drop piece into a catch; "
-                             "the trail reader refuses these, so none is handed out (#42)")
+                             "handed out only when finished by trail (s55-t40)")
     parser.add_argument("--with-climb", action="store_true",
                         help="only routes where a cannon lifts the marble up a rail "
                              "(implies --rails)")

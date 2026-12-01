@@ -37,6 +37,14 @@ rail is a finish only when the trail's final stretch points the way the rail
 catches. When it points elsewhere the trail is unread there, never a miss: a
 trail can double back or vanish green on green (s54-t7, `95LZ9N3ISO`), so the
 burst decides, labelled a guess (s55, Colby's pick of s54-t7's option 1).
+
+A DROP, SPIRAL or funnel on a transparent level drops the marble out of sight
+into the CATCH below it (s55-t26), so a route there is two trails: the pad's,
+which ends in the drop piece, and the CATCH's, from its exit to the goal. The
+CATCH is a second origin, and a trail ending within HANDOFF_PX of a drop piece
+hands its marble on rather than being judged (s55-t40). That holds only where the
+goal is drawn clear of the raised part of the route; elsewhere a trail on top of
+the level and one on the ground land on the same pixels, and the course is refused.
 """
 
 from __future__ import annotations
@@ -77,9 +85,6 @@ IN_GOAL_PX = 45.0
 
 LAUNCH_PADS = frozenset({TileKind.STARTER})
 GOALS = frozenset({TileKind.GOAL_RAIL, TileKind.GOAL_BASIN})
-# Pieces whose trail the reader cannot follow: start and goal pieces never read in a
-# run, and the pieces that drop a marble out of sight, under a level or into a catch
-# (s55-t26). A level alone is readable (PROBOOK12, s55-t4).
 # The final stretch is the trail within one cell's shortest screen step of its end
 # (62.5 px, world E/W): the rail's length plus the step into the cell. Taken from
 # the screen map, not fitted; s54-t7 found every verdict the same at 45 and 90 px.
@@ -91,8 +96,18 @@ _STEPS = tuple(
 )
 STRETCH_PX = min(math.hypot(*v) for v in _STEPS)
 
+# A trail's end is inside a piece's cell when it is within half that step of the
+# piece's screen point; a marble whose trail ends there went into the piece.
+HANDOFF_PX = STRETCH_PX / 2
+
+# Pieces that drop a marble out of sight (s55-t26) into the CATCH in the same cell
+# below; the trail picks up again where the marble leaves the CATCH (s55-t40).
+DROPS = frozenset({TileKind.DROP, TileKind.SPIRAL, TileKind.THREE_ENTRANCE_FUNNEL})
+
+# Pieces whose trail the reader cannot follow: start and goal pieces never read in a
+# run. A level alone is readable (PROBOOK12, s55-t4); a drop piece over a CATCH is
+# read by the rules in `trail_layout` (s55-t40).
 UNREAD_ENDS = frozenset({
-    TileKind.CATCH, TileKind.SPIRAL, TileKind.DROP, TileKind.THREE_ENTRANCE_FUNNEL,
     TileKind.DOME_STARTER, TileKind.FINISH_TRIGGER, TileKind.FINISH_ARENA,
     TileKind.LIFT_SMALL, TileKind.LIFT_LARGE, TileKind.ELEVATOR,
 })
@@ -125,6 +140,11 @@ class TrailLayout:
     # Height in small stackers of each pad and goal standing above the ground;
     # a cell missing here is at ground level.
     heights: tuple[tuple[Cell, int], ...] = ()
+    # Each CATCH under a drop piece, named like a pad: a second origin, where the
+    # marble's trail starts again after the drop (s55-t40).
+    relays: tuple[tuple[str, Cell], ...] = ()
+    # Each drop piece's cell and height: a trail ending there handed its marble on.
+    drops: tuple[tuple[Cell, int], ...] = ()
 
 
 class TrailUnreadableError(ValueError):
@@ -232,6 +252,7 @@ def read(
     pads: Sequence[tuple[str, Cell]],
     goals: Sequence[Cell],
     heights: Sequence[tuple[Cell, int]] = (),
+    relays: Sequence[tuple[str, Cell]] = (),
 ) -> list[TrailEnd]:
     """Every trail near each pad, with its end and the nearest goal; `no trail` as end None.
 
@@ -239,34 +260,47 @@ def read(
     nearest, within NEAR_PX, so a pad with two routes gives two ends and a trail
     passing a second pad is not claimed twice. A trail's end is whichever of
     its two ends along the trail is farther from its pad.
+
+    With `relays` (CATCHes under drop pieces, s55-t40) a trail belongs by where it
+    starts, not where it passes: to the pad nearest one of its two ends, within
+    NEAR_PX, else to the relay nearest one of its ends, and its end is the other
+    one. A trail from a pad through the drop piece to the goal passes the CATCH on
+    the way, so nearness alone would give it to the CATCH and read it backwards.
     """
     high = dict(heights)
     kept, wide, w, h = _trails(trail_mask(before, last))
     goal_px = [(screen_point(cell, high.get(cell, 0)), cell) for cell in goals]
     centres = [(name, screen_point(cell, high.get(cell, 0))) for name, cell in pads]
-    mine: dict[str, list[tuple[list[Pixel], dict[Pixel, int]]]] = {n: [] for n, _ in pads}
+    starts = [(name, screen_point(cell, high.get(cell, 0))) for name, cell in relays]
+    mine: dict[str, list[tuple[list[Pixel], Pixel]]] = {n: [] for n, _ in [*pads, *relays]}
     left = set(kept)
     while left:
         reach = _walk(next(iter(left)), wide, w, h)
         trail = [q for q in left if q in reach]
         left -= set(trail)
-        near = [
-            (min(math.dist(q, c) for q in trail), name)
-            for name, c in centres
-        ]
-        d, owner = min(near) if near else (math.inf, "")
-        if d < NEAR_PX:
-            mine[owner].append((trail, reach))
+        a = max(trail, key=lambda q: reach[q])
+        back = _walk(a, wide, w, h)
+        b = max(trail, key=lambda q: back[q])
+        if not relays:
+            near = [(min(math.dist(q, c) for q in trail), name, c) for name, c in centres]
+            d, owner, c = min(near) if near else (math.inf, "", (0.0, 0.0))
+            if d < NEAR_PX:
+                mine[owner].append((trail, a if math.dist(a, c) >= math.dist(b, c) else b))
+            continue
+        for group in (centres, starts):
+            near = [
+                (min(math.dist(a, c), math.dist(b, c)), name, c) for name, c in group
+            ]
+            d, owner, c = min(near) if near else (math.inf, "", (0.0, 0.0))
+            if d < NEAR_PX:
+                mine[owner].append((trail, a if math.dist(a, c) >= math.dist(b, c) else b))
+                break
     out: list[TrailEnd] = []
-    for name, centre in centres:
+    for name, _ in [*centres, *starts]:
         if not mine[name]:
             out.append(TrailEnd(name, None, None, None, 0))
             continue
-        for trail, reach in mine[name]:
-            a = max(trail, key=lambda q: reach[q])
-            back = _walk(a, wide, w, h)
-            b = max(trail, key=lambda q: back[q])
-            end = a if math.dist(a, centre) >= math.dist(b, centre) else b
+        for trail, end in mine[name]:
             if goal_px:
                 d, goal = min((math.dist(end, gp), gc) for gp, gc in goal_px)
                 out.append(TrailEnd(name, end, goal, round(d, 1), len(trail), heading(trail, end)))
@@ -275,8 +309,25 @@ def read(
     return out
 
 
+def _segment_px(p: tuple[float, float], a: tuple[float, float], b: tuple[float, float]) -> float:
+    """Screen distance from `p` to the segment `a`-`b`."""
+    vx, vy = b[0] - a[0], b[1] - a[1]
+    span = vx * vx + vy * vy
+    t = 0.0 if span == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / span))
+    return math.dist(p, (a[0] + t * vx, a[1] + t * vy))
+
+
 def trail_layout(course: Course) -> TrailLayout:
-    """The course's launch pads and goals as standard-square cells, or TrailUnreadableError."""
+    """The course's launch pads and goals as standard-square cells, or TrailUnreadableError.
+
+    A drop piece (DROP, SPIRAL, the funnel) is read only over a CATCH in its own cell,
+    the layout the search builds (s55-t32, t37): the trail stops at the drop piece and
+    starts again where the marble leaves the CATCH. Anything else that holds one is
+    refused, a CATCH fed from beside included (s55-t26: its trail curls, misread). So
+    is a goal drawn within one cell step of a raised pad, a drop piece, or the line
+    between them: a trail on top of the level ends there too, and the screen cannot
+    say at which height (s55-t26's bounced rails ended 23-29 px from their basin).
+    """
     plates = course_plate_positions(course)
     if plates != tuple(sorted(STANDARD_SQUARE)):
         raise TrailUnreadableError(
@@ -299,11 +350,32 @@ def trail_layout(course: Course) -> TrailLayout:
         for t in tiles
         if t.kind is TileKind.GOAL_RAIL
     )
+    every = list(tile_heights(course))
     ends = LAUNCH_PADS | GOALS
-    heights = tuple(
-        sorted({(cell, h) for kind, cell, h in tile_heights(course) if kind in ends and h})
-    )
-    return TrailLayout(pads, goals, catches, heights)
+    heights = tuple(sorted({(cell, h) for kind, cell, h in every if kind in ends and h}))
+    drops = tuple(sorted({(cell, h) for kind, cell, h in every if kind in DROPS}))
+    below = {cell for kind, cell, _ in every if kind is TileKind.CATCH}
+    if {cell for cell, _ in drops} != below:
+        raise TrailUnreadableError(
+            "a drop piece with no CATCH below it, or a CATCH under no drop piece"
+        )
+    relays = tuple((f"catch {y},{x}", (y, x)) for y, x in sorted(below))
+    if drops:
+        high = dict(heights)
+        raised = [screen_point(cell, h) for cell, h in heights if cell not in goals]
+        tops = [screen_point(cell, h) for cell, h in drops]
+        lines = [(a, b) for a in raised for b in tops] + [(p, p) for p in [*raised, *tops]]
+        hidden = [
+            g for g in goals
+            if any(
+                _segment_px(screen_point(g, high.get(g, 0)), a, b) < STRETCH_PX for a, b in lines
+            )
+        ]
+        if hidden:
+            raise TrailUnreadableError(
+                f"goal {hidden[0]} is drawn under the raised part of the route"
+            )
+    return TrailLayout(pads, goals, catches, heights, relays, drops)
 
 
 def judge_trail(before_png: bytes, last_png: bytes, layout: TrailLayout) -> TrailReading:
@@ -317,12 +389,28 @@ def judge_trail(before_png: bytes, last_png: bytes, layout: TrailLayout) -> Trai
     screen (#24) says nothing about where its marble went. A pad with no trail
     beside others that have one is a pad that loaded no marble, which the app
     does where a pad has no valid connection (s52-t19).
+
+    A trail ending in a drop piece's cell handed its marble to the CATCH below
+    (s55-t40): it is not judged, the CATCH's own trail is. A marble handed on with
+    no trail leaving any CATCH went out of sight, which is no verdict.
     """
     ends = read(
         Image.open(io.BytesIO(before_png)), Image.open(io.BytesIO(last_png)),
-        layout.pads, layout.goals, layout.heights,
+        layout.pads, layout.goals, layout.heights, layout.relays,
     )
-    seen = [e for e in ends if e.end is not None]
+    tops = [screen_point(cell, h) for cell, h in layout.drops]
+    handed = [
+        e for e in ends
+        if e.end is not None and any(math.dist(e.end, t) <= HANDOFF_PX for t in tops)
+    ]
+    seen = [e for e in ends if e.end is not None and e not in handed]
+    relays = {name for name, _ in layout.relays}
+    if handed and not any(e.pad in relays for e in seen):
+        return TrailReading(
+            None,
+            f"{len(handed)} trails end in a drop piece and no trail leaves its CATCH",
+            tuple(ends),
+        )
     if not seen:
         return TrailReading(None, "no trail beside any launch pad", tuple(ends))
     out = [e for e in seen if not e.in_goal]

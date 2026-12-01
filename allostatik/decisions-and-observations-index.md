@@ -154,6 +154,10 @@ D124 · THREEWAY: in by side 1, 2 or 3 out by 5; in by 5 out by 2; sides 0 and 4
 D125 · A DROP, SPIRAL or funnel on a transparent level drops the marble into a CATCH 6 below in the same cell; a CATCH lets it out by side 2 (2026-12-01, s55) → decisions.md:142, body 134w
 D126 · The CANNON's rail out of side 5 may climb 6 over 3 cells (2026-12-01, s55) → decisions.md:143, body 77w
 D127 · The route search places every piece the checker knows; rails and levels are opt-in (2026-12-01, s55) → decisions.md:144, body 116w
+D128 · A tile on a transparent level stands one small stacker above its layer's height (2026-12-01, s55) → decisions.md:145, body 92w
+D129 · The trail reader reads a level course: a CATCH under a drop piece is a second origin (2026-12-01, s55) → decisions.md:146, body 121w
+D130 · `deliver` picks with `route_search.sample_routes`, spread over launch pads and middle kinds (2026-12-01, s55) → decisions.md:147, body 83w
+D131 · The validator counts transparent levels and the stackers under them, and resolves a rail end on the layer it names (2026-12-01, s55) → decisions.md:148, body 88w
 
 ## Observations
 
@@ -254,3 +258,7 @@ kind. Promotion means three or more firings across separate sessions.*
 #86 · **A judge written for convenience skipped the guard that exists for its exact failure.** → observations.md:184, body 62w
 #87 · **Measuring the edges of a new rule before relying on it found its first mistakes.** → observations.md:186, body 99w
 #88 · **A declared outcome on a component is not a declared outcome on the product's verdict.** → observations.md:188, body 47w
+#89 · **`task_check` cannot hold a task opened before a parallel task's merge.** → observations.md:192, body 82w
+#90 · **Parallel agents share the scratchpad.** → observations.md:194, body 26w
+#91 · **A control in a calibration caught a tight fit to the wrong reference.** → observations.md:196, body 69w
+#92 · **An agent can end its turn while its own suite runs in the background, leaving its work uncommitted.** → observations.md:200, body 69w

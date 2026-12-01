@@ -224,3 +224,14 @@ Items marked done or retired in `plan.md`, moved here whole and verbatim at the 
   - Still puzzling: #39 (8 app-saved corpus courses with rails past the limit); #42 (may the burst hand out what the trail cannot read); #21.
 
   Record: D119-D127; #85-#88 new; `plan.md` (current state, *What is true now*, the s55 order line, #36-#43); `vision.md`; `knowledge/environment.md`; the README (t25). -> s56: Colby's call on #42; push; then levels and drops into `deliver` if he says yes.
+
+  **Reopened 05:32 to the deadline, at Colby's word** ("you only used like 6% of my usage, I told you to use it all! ... dont just solve one goal solve them all", then "keep going till 8:00"). 35 more tasks (t39-t73) in five parallel waves. Agents in worktrees took disjoint scopes; the main session held the emulator, the ledger and the merges, and ran the full suite after merging.
+  - **Answered:** #39 for the one-past rails: a level tile stands 1 higher (t39 corpus, t52 live, t61/t67 applied, D128). The level trail reader (t40, t60, D129). Search sampling and kind-spread picks (t41, t55, D130). Validator budgets and one heights home (t43, t56, D131).
+  - **Measured live:**
+    - **Courses:** three-piece THREEWAY/cannon routes 8/8 (t46), sampled depth-3 rail routes 8/8 (t51), kind-spread 8/8 (t63), final showcase 8/8 (t68), level showcase 7/8 with one false miss and no false finish (t69).
+    - **The perpetual loop:** t50's candidate ran 70 s without settling (t57): the app's cannon fires every lap.
+    - **Screen maps:** the board-screen calibration found `STANDARD_SQUARE_SCREEN` translated off the drawn pieces (t54, t62, t66).
+  - **Failed declared outcomes, kept as findings:** level trail rule on fresh courses, 2 of 4 (t53, spiral false misses, then fixed in t60), and after the fix 2 of 4 fresh spiral courses still unread (t64; fixed offline in t70: a pad beside its CATCH joins their trails); the square calibration control (t54).
+  - **Also:** lint clean on the 21 older files (t42); the unattended-loop proposal for item 20 (t44, `knowledge/docs/unattended-loop-proposal.md`); run times (t45, t59, t65); `build_variant` delegation (t47, t58); refs docs (t48); perpetual feasibility (t50, `knowledge/docs/perpetual-feasibility.md`); `deliver` checks its grader every boot, control hash plus a planted miss, exit 5 (t73, not yet run live); the five rails far past the limit are their own population (t71), and EC5F4HNDRB's two look drawn by eye on a link load (t72).
+
+  Debrief, amended: the goal stands, and the reopen ran it as Colby meant, wide and to the deadline (#83). Learned: `task_check` and parallel merges (#89); a control in every calibration (#91). Still puzzling: the level false miss `E6YBPSFZ9B` (t69), five corpus rails that look drawn (#39, t72), the 1 px/step shape error in the screen map (t66). Full suite 1723 passed after the last merge.

@@ -63,6 +63,15 @@ Project-runtime environment context. Machine-wide setup lives in the user-scope 
 - **Read the Mac's memory before blaming the emulator** (s49, #70). `sysctl vm.swapusage` and `uptime`; on 2026-11-02 swap was 18.4 of 19.5 GB used and every emulator boot failed its first app launch. In Activity Monitor: the Memory tab's *Memory Pressure* graph (green, yellow, red) and *Swap Used*. BambuStudio (~5 GB) and Docker's virtual machines (~9 GB) are the big ones to quit before a render session.
 
 - **s52 tools.** `uv run python -m scripts.search_routes [--upload]` generates courses the checker calls VALID (manifest `screenshots/ring_board/routes.json`); `scripts.probe_goal_basin` builds the basin board; `scripts.read_trail_ends <frames dir> <manifest> [key]` reads where each trail ends (standard square; pads closer than two cells claim each other's trails). `sh allostatik/scripts/state-check.sh` is the open's clean-start check (D109); this session's auto-mode classifier refused to run it, so Colby runs it.
+- **s55 tools, reopened.**
+  - `route_search.sample_routes(...)`, deliver's picker.
+  - `scripts.deliver` plays the control `KN6F459ZR3` and the planted miss `NEJM79WSO7` before its candidates in each boot; `--no-controls` skips them (s55-t73).
+  - `probe_corpus_rails --last` reads the five rails far past the limit (s55-t71).
+  - `scripts.probe_corpus_rails` (#39).
+  - `scripts.probe_board_screen build --plates lone|pair|square [--goal-kind GOAL_RAIL]` and `fit NAME WITH BARE` (screen maps).
+  - `scripts.analyze_run_times [--runs]` (run durations, from `tap_time` when recorded).
+  - `scripts.perpetual_probe` (cannon loops).
+  - Agents in worktrees: add `.claude/worktrees/` to `.git/info/exclude` so `task_check` ignores them.
 - **s55 tools.**
   - `uv run python -m scripts.deliver --count N --candidates M [--pieces KIND=N,...] [--max-pieces K] [--rails --max-rails R --min-rails R] [--levels] [--with KIND,...] [--with-rail] [--with-climb]`: the user story end to end; prints the handed-out codes last; `screenshots/deliver/<stamp>/` holds `played.json`, `deliver.json`, the courses and the frames. A two-rail depth-2 pick takes about 2 minutes to search.
   - `generate --search` also takes `--pieces`, `--rails`, `--max-rails` and `--levels`.

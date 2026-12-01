@@ -100,7 +100,7 @@ def readable(route: Route) -> bool:
 def candidates(
     inventory: Inventory, n: int, max_middle: int, using: frozenset[TileKind] = frozenset(),
     *, rails: bool = False, rail_only: bool = False, max_rails: int = 1, min_rails: int = 0,
-    levels: bool = False,
+    levels: bool = False, climb_only: bool = False,
 ) -> list[Candidate]:
     """`n` spread routes as strictly valid courses, each with its bytes; with `using`,
     only routes holding at least one of those kinds; with `rail_only`, only routes
@@ -112,7 +112,8 @@ def candidates(
         [r for r in found
          if readable(r)
          and (not using or {k for k, _, _ in r.tiles} & using)
-         and (not rail_only or r.rails)],
+         and (not rail_only or r.rails)
+         and (not climb_only or any(drop < 0 for _, _, drop in r.rails))],
         n,
     )
     out = []
@@ -234,6 +235,9 @@ def main(
     parser.add_argument("--levels", action="store_true",
                         help="also start routes on a level, down a drop piece into a catch; "
                              "the trail reader refuses these, so none is handed out (#42)")
+    parser.add_argument("--with-climb", action="store_true",
+                        help="only routes where a cannon lifts the marble up a rail "
+                             "(implies --rails)")
     parser.add_argument("--max-rails", type=int, default=1, help="most rails per route")
     parser.add_argument("--min-rails", type=int, default=0, help="fewest rails per route")
     parser.add_argument("--with", dest="using", default=None,
@@ -254,9 +258,10 @@ def main(
             parser.error(f"--with: no piece called {exc}")
 
     cands = candidates(inventory, n, args.max_pieces, using,
-                       rails=args.rails or args.with_rail or args.min_rails > 0,
+                       rails=args.rails or args.with_rail or args.min_rails > 0 or args.with_climb,
                        rail_only=args.with_rail, max_rails=args.max_rails,
-                       min_rails=args.min_rails, levels=args.levels)
+                       min_rails=args.min_rails, levels=args.levels,
+                       climb_only=args.with_climb)
     if not cands:
         print("no VALID route in this palette", file=sys.stderr)
         return 3

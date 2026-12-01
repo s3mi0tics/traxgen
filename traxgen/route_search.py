@@ -53,6 +53,8 @@ from traxgen.inventory import Inventory
 from traxgen.layout import WorldTile, build_course, owning_plate, world_placements
 from traxgen.ring_board import is_buildable, under_toolbar
 from traxgen.track_graph import (
+    CANNON_IN,
+    CANNON_OUT,
     CROSS_TRACKS,
     CURVE_TRACKS,
     DROP_ENTRANCES,
@@ -80,6 +82,8 @@ MIDDLE_TRACKS: Mapping[TileKind, Mapping[int, int | None]] = MappingProxyType(
         TileKind.SWITCH_LEFT: SWITCH_LEFT_TRACKS,
         TileKind.SWITCH_RIGHT: SWITCH_RIGHT_TRACKS,
         TileKind.THREEWAY: THREEWAY_TRACKS,
+        # In by side 2, out by 5 (D114); one-way.
+        TileKind.CANNON: MappingProxyType({CANNON_IN: CANNON_OUT}),
     }
 )
 
@@ -96,8 +100,11 @@ RAIL_LANDINGS = frozenset({
     TileKind.GOAL_BASIN, TileKind.CURVE, TileKind.CROSS, TileKind.SWITCH_LEFT,
     TileKind.SWITCH_RIGHT,
 })
-# The pieces a rail has been played out of (s55-t10, t11, t15).
-RAIL_SOURCES = frozenset({TileKind.STARTER, TileKind.CURVE})
+# The pieces a rail has been played out of (s55-t10, t11, t15, t26).
+RAIL_SOURCES = frozenset({TileKind.STARTER, TileKind.CURVE, TileKind.CANNON})
+# A cannon's rail out, by length: the drops it was played with (s55-t26). A
+# negative drop is a climb: the cannon lifts the marble 6 over 3 cells.
+CANNON_RAILS: Mapping[int, tuple[int, ...]] = MappingProxyType({2: (0,), 3: (-6,)})
 DEFAULT_MAX_RAILS = 1
 
 # A transparent level (s55-t26, t29): a LARGE_LAYER DROP_GAP small stackers up on
@@ -129,6 +136,7 @@ KIND_RANK: Mapping[TileKind, int] = MappingProxyType({
     TileKind.SPIRAL: 9,
     TileKind.THREE_ENTRANCE_FUNNEL: 10,
     TileKind.CATCH: 11,
+    TileKind.CANNON: 12,
 })
 
 
@@ -174,12 +182,15 @@ class Route:
     @property
     def heights(self) -> tuple[int, ...]:
         """Each tile's height: the drops of the rails still ahead of it, plus the level's
-        for the two tiles on it."""
-        return tuple(
+        for the two tiles on it, shifted so the lowest stands on the ground (a cannon's
+        climb makes a drop negative, s55-t33)."""
+        raw = [
             sum(drop for index, _, drop in self.rails if index >= i)
             + (DROP_GAP if self.level is not None and i < 2 else 0)
             for i in range(len(self.tiles))
-        )
+        ]
+        floor = min(raw) if self.level is None else 0
+        return tuple(h - floor for h in raw)
 
     @property
     def rail(self) -> tuple[HexVector, HexVector, int, int] | None:
@@ -283,7 +294,8 @@ def _candidates(
     ) -> Iterator[Route]:
         if len(taken) >= rail_limit:
             return
-        for length, drops in RAIL_DROPS.items():
+        pairs = CANNON_RAILS if tiles[-1][0] is TileKind.CANNON else RAIL_DROPS
+        for length, drops in pairs.items():
             under = [start]
             for _ in range(length - 1):
                 under.append(under[-1].neighbor(travel))

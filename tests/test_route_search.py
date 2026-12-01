@@ -366,3 +366,42 @@ def test_a_level_route_has_its_pad_and_drop_up_and_its_catch_below(
 
 def test_without_levels_no_route_has_a_level(routes: list[Route]) -> None:
     assert all(r.level is None for r in routes)
+
+
+
+# --- the cannon: a route that climbs (s55-t33) -------------------------------------
+
+
+@pytest.fixture(scope="module")
+def climbing() -> list[Route]:
+    found = search(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=1,
+                   rails=True)
+    return [r for r in found if any(d < 0 for _, _, d in r.rails)]
+
+
+def test_climbing_routes_exist_and_are_valid(climbing: list[Route]) -> None:
+    assert climbing
+    for route in climbing[:: max(1, len(climbing) // 40)]:
+        course = course_of(route, plate_offsets=STANDARD_SQUARE)
+        assert check_course(course).status is TrackStatus.VALID
+        validate_strict(course, PRO_VERTICAL_STARTER_SET)
+
+
+def test_only_a_cannon_climbs_and_only_as_measured(climbing: list[Route]) -> None:
+    for route in climbing:
+        for index, _direction, drop in route.rails:
+            if drop < 0:
+                assert route.tiles[index][0] is TileKind.CANNON
+                pad, far = route.tiles[index][1], route.tiles[index + 1][1]
+                length = max(abs(pad.y - far.y), abs(pad.x - far.x),
+                             abs(pad.y - far.y + pad.x - far.x))
+                assert (length, drop) == (3, -6)
+
+
+def test_a_climbing_route_stands_on_the_ground(climbing: list[Route]) -> None:
+    for route in climbing[:: max(1, len(climbing) // 40)]:
+        assert min(route.heights) == 0
+        course = course_of(route, plate_offsets=STANDARD_SQUARE)
+        found = {c: h for _, c, h in tile_heights(course)}
+        for (_, cell, _), height in zip(route.tiles, route.heights, strict=True):
+            assert found[(cell.y, cell.x)] == height

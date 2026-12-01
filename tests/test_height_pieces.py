@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 import scripts.height_pieces as hp
-from traxgen.heights import tile_heights
+from traxgen.heights import LEVEL_RAISE, tile_heights
 from traxgen.parser import parse_course
 from traxgen.serializer import serialize_course
 from traxgen.types import TileKind
@@ -30,7 +30,8 @@ def test_a_level_piece_stands_six_above_its_catch_in_the_same_cell(test: hp.Test
     found = list(tile_heights(course))
     [(catch_cell, catch_h)] = [(c, h) for k, c, h in found if k is TileKind.CATCH]
     above = [h for k, c, h in found if c == catch_cell and k is not TileKind.CATCH]
-    assert catch_h == 0 and above == [hp.LEVEL_SMALL]
+    # A level's tiles stand LEVEL_RAISE above its height (s55-t39, t52, t61).
+    assert catch_h == 0 and above == [hp.LEVEL_SMALL + LEVEL_RAISE]
     assert len(course.pillar_construction_data) == 3
 
 

@@ -56,9 +56,9 @@ from traxgen.track_graph import (
     CANNON_OUT,
     CATCH_EXIT,
     CATCH_SIDE_ENTRANCES,
+    CATCH_STEP_GAP,
     CROSS_TRACKS,
     CURVE_TRACKS,
-    DROP_GAP,
     RAIL_MAX_DROP,
     THREEWAY_TRACKS,
     TrackStatus,
@@ -278,13 +278,13 @@ def _walk(
                     rails_used=rails_used, at=nxt, travel=leave, height=height, how=STEP,
                 )
                 edges.pop()
-                if height - DROP_GAP >= 0:
-                    edges.append(Edge(CATCH, leave, 1, -DROP_GAP))
+                if height - CATCH_STEP_GAP >= 0:
+                    edges.append(Edge(CATCH, leave, 1, -CATCH_STEP_GAP))
                     yield from _walk(
                         plates, inventory, limits, drops, max_pieces, cannon, feeder,
                         into_cannon, pieces=pieces, edges=edges, used=used | {nxt},
                         tiles_used=tiles_used, rails_used=rails_used, at=nxt, travel=leave,
-                        height=height - DROP_GAP, how=CATCH,
+                        height=height - CATCH_STEP_GAP, how=CATCH,
                     )
                     edges.pop()
             if kind not in RAIL_SOURCES or height == 0:
@@ -379,7 +379,7 @@ def attach_starter(
     for merge in loop.pieces:
         if merge.kind not in MERGES:
             continue
-        height = merge.height + (DROP_GAP if merge.kind is TileKind.CATCH else 0)
+        height = merge.height + (CATCH_STEP_GAP if merge.kind is TileKind.CATCH else 0)
         for side in range(6):
             cell = merge.cell.neighbor(side)
             if cell in taken or not _usable(plates, cell):

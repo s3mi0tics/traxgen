@@ -388,3 +388,4 @@ TASK-CLOSED s55-t65 DONE
 TASK-OPEN s55-t66 base=25a1474 scope=
 TASK-CLOSED s55-t66 DONE
 TASK-OPEN s55-t67 base=d5c2087 scope=tests/test_height_pieces.py,tests/test_probe_corpus_rails.py,scripts/perpetual_probe.py,traxgen/heights.py,tests/test_heights.py,traxgen/track_graph.py,tests/test_track_graph.py,traxgen/route_search.py,tests/test_route_search.py,traxgen/validator.py,tests/test_validator.py
+TASK-CLOSED s55-t67 DONE

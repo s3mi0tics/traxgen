@@ -8,11 +8,11 @@ from __future__ import annotations
 import pytest
 
 from scripts import probe_corpus_rails as pcr
-from scripts.probe_corpus_rails import End, Row, current, delta, k_window, over, shifted
+from scripts.probe_corpus_rails import End, Row, delta, k_window, over, shifted
 from traxgen.heights import tile_heights
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET
 from traxgen.types import LayerKind, TileKind
-from traxgen.validator import Rule, validate
+from traxgen.validator import validate
 
 FLAGGED = {
     "2JCPSXVBWQ", "6RLIRZ87RW", "9AEECDMMIK", "EC5F4HNDRB",
@@ -47,12 +47,12 @@ def test_a_raised_port_adds_its_height():
     assert pcr.end_height(base_end(14, exit_y=5.31)) == pytest.approx(28)
 
 
-def test_current_reading_matches_traxgen_heights():
-    """The probe's `current` is traxgen.heights: every tile of a course with a level and a raised
-    pad gets the same height both ways."""
+def test_level_plus_one_reading_matches_traxgen_heights():
+    """Since s55-t61 traxgen.heights is the probe's `level+1` reading (s55-t52 measured it):
+    every tile of a course with a level and a raised pad gets the same height both ways."""
     course = pcr.repro_course()
     ours = sorted(
-        (cell, current(layer.layer_kind, layer.layer_height) + End(
+        (cell, shifted(1)(layer.layer_kind, layer.layer_height) + End(
             layer.layer_id, layer.layer_kind, layer.layer_height, cell, chain, pcr.PORT_GROUND_Y,
         ).tree_height())
         for cell, found in pcr.chains(course).items() for layer, chain in found
@@ -95,10 +95,10 @@ def test_score_counts_cleared_and_new():
     assert (s.flagged, s.cleared, s.new) == (1, 1, 1)
 
 
-def test_repro_is_one_past_under_heights_py_and_at_the_limit_one_up():
+def test_repro_is_one_past_under_the_old_reading_and_at_the_limit_one_up():
+    """The app drew and carried this rail (s55-t52), so since s55-t61 the validator is silent."""
     course = pcr.repro_course()
-    rules = [v.rule for v in validate(course, PRO_VERTICAL_STARTER_SET)]
-    assert rules == [Rule.RAIL_DROP_LIMIT]
+    assert validate(course, PRO_VERTICAL_STARTER_SET) == []
     (r,) = list(pcr.rows_of("repro", course))
     assert (r.length, r.levels) == (2, 1)
     assert delta(r) == pytest.approx(pcr.REPRO_DROP)

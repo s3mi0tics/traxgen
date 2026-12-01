@@ -1,8 +1,8 @@
 # s55-t16 — the checker: no rail into a goal rail, and rail ends only at measured pieces
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** _written at close_
+**In one paragraph:** the checker now says a rail to a GOAL_RAIL is no connection, so its launch pad loads no marble, as s55-t15 measured. A rail end at any piece outside `RAIL_PIECES` (STARTER, CURVE, CROSS, both switches, GOAL_BASIN) reads UNMEASURED. s55-t15's six tests, rebuilt alone, read as the app played them. The full suite is green: 1495.
 
 ## Open (written before the work)
 
@@ -21,3 +21,14 @@
   4. *Reads:* rail_landings' rebuilt courses.
   5. *Check:* a parametrised test over s55-t15's tests against their live results, plus the full suite.
 - **Outcomes declared before any live run:** none, because there is no live run.
+
+## Close
+
+- **What changed:** `traxgen/track_graph.py` (`RAIL_PIECES`, `RAIL_REFUSED`, a kind check in `check_course`, the refusal in `_Walk._across`), `tests/test_track_graph.py` (7 new tests).
+- **Evidence:**
+  - `task_check`: in scope.
+  - `tests/test_track_graph.py`: 99 passed. Full suite: 1495 passed, 0 failed.
+- **Decisions made inside the task:** GOAL_RAIL is a measured refusal (no connection), not UNMEASURED.
+- **For the record:** the rail rule's piece list, for D-row drafting (see s55-t15).
+- **Friction:** none.
+- **Next:** s55-t17: the search lands rails on CROSS and the switches too, and puts rails between middle pieces (raised runs).

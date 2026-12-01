@@ -645,3 +645,40 @@ def test_without_its_rail_a_raised_pad_loads_no_marble() -> None:
     course = _first_rail_course()
     verdict = check_course(dataclasses.replace(course, rail_construction_data=()))
     assert verdict.status is TrackStatus.INVALID and "no marble loads" in verdict.reason
+
+
+# --- rail ends by piece kind (s55-t16, from s55-t15's live board) -----------------
+
+import scripts.rail_landings as rail_landings  # noqa: E402
+
+RAIL_LANDINGS_LIVE = {
+    "into_goal_rail": "no marble",
+    "into_cross": "finished",
+    "into_switch_left": "finished",
+    "into_switch_right": "finished",
+    "out_of_curve": "finished",
+    "flat_between": "finished",
+}
+
+
+@pytest.mark.parametrize("name", sorted(RAIL_LANDINGS_LIVE))
+def test_every_rail_landing_reads_as_the_app_played_it(name: str) -> None:
+    placed = {s.name: (s, p) for _, tests, _ in rail_landings.build_boards() for s, p in tests}
+    verdict = check_course(rail_landings.build([placed[name]], "alone"))
+    if RAIL_LANDINGS_LIVE[name] == "finished":
+        assert verdict.status is TrackStatus.VALID, verdict
+    else:
+        assert verdict.status is TrackStatus.INVALID and "no marble loads" in verdict.reason
+
+
+def test_a_rail_end_at_an_unmeasured_piece_is_unmeasured() -> None:
+    """Swap the CROSS in into_cross for a piece with a rule but no rail run: none exist yet,
+    so inject a rule for THREEWAY and check the rail end is still refused."""
+    placed = {s.name: (s, p) for _, tests, _ in rail_landings.build_boards() for s, p in tests}
+    spec, pad = placed["into_cross"]
+    swapped = dataclasses.replace(spec, tiles=tuple(
+        (TileKind.THREEWAY if k is TileKind.CROSS else k, off, r, h) for k, off, r, h in spec.tiles
+    ))
+    rules = {**PIECE_RULES, TileKind.THREEWAY: PIECE_RULES[TileKind.CROSS]}
+    verdict = check_course(rail_landings.build([(swapped, pad)], "alone"), rules)
+    assert verdict.status is TrackStatus.UNMEASURED and "THREEWAY" in verdict.reason

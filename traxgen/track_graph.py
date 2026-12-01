@@ -58,6 +58,15 @@ RAIL_MAX_DROP: Mapping[int, int] = MappingProxyType({2: 5, 3: 7, 4: 8})
 # CURVE and GOAL_BASIN rail end in the corpus, and every rail measured (s55-t10).
 RAIL_PORT_Y = 0.27
 RISES = "the rail rises"
+# Pieces a rail has carried a marble into or out of (s55-t10, t11, t15).
+RAIL_PIECES = frozenset({
+    TileKind.STARTER, TileKind.CURVE, TileKind.CROSS, TileKind.SWITCH_LEFT,
+    TileKind.SWITCH_RIGHT, TileKind.GOAL_BASIN,
+})
+# Pieces the app does not draw a rail to: no connection (s55-t15, into_goal_rail;
+# and no corpus rail ends at one, 0 of 19,836).
+RAIL_REFUSED = frozenset({TileKind.GOAL_RAIL})
+UNDRAWN = "the app draws no rail to"
 
 # GOAL_RAIL's way in, in its own frame. World side = (2 + hex_rotation) % 6,
 # which is the goal-side rule `(d + 1) % 6` seen from the goal's cell: a goal
@@ -281,6 +290,12 @@ def check_course(course: Course, rules: Mapping[TileKind, PieceRule] = PIECE_RUL
     rails = _rails(course)
     if isinstance(rails, str):
         return TrackVerdict(TrackStatus.UNMEASURED, rails)
+    for (cell, _side), _far in rails.items():
+        tile = by_cell.get(cell)
+        if tile is not None and tile.kind not in RAIL_PIECES | RAIL_REFUSED:
+            return TrackVerdict(
+                TrackStatus.UNMEASURED, f"a rail end at {tile.kind.name}: no run has measured one"
+            )
     beside = _side_by_side_at_two_heights(by_cell, heights, rails)
     if beside is not None:
         return TrackVerdict(TrackStatus.UNMEASURED, beside)
@@ -432,6 +447,10 @@ class _Walk:
         far, far_side, length = rail
         far_height = self.heights.get((far.y, far.x), 0)
         door = Doorway(cell=far, side=far_side, height=far_height)
+        far_tile = self.by_cell.get((far.y, far.x))
+        for end in (tile, far_tile):
+            if end is not None and end.kind in RAIL_REFUSED:
+                return door, f"{UNDRAWN} a {end.kind.name} (s55-t15)"
         drop = self.heights.get(here, 0) - far_height
         if drop < 0:
             return door, f"{RISES} {-drop}: the marble does not get up it (s55-t11)"

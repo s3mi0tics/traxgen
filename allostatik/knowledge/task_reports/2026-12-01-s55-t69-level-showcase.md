@@ -1,8 +1,8 @@
 # s55-t69 — a level showcase through the merged pipeline
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** _written at close_
+**In one paragraph:** level courses through the merged pipeline: **7 of 8 finished by trail.** Handed out: EASUO3IQKQ HAK87BP9OG CIK3YV3KM5 KMP24H7962. One false miss, `E6YBPSFZ9B` ("2 of 2 trails end outside a goal"; burst 33), and no false finish. Level courses now go from palette to handed-out share code, judged by trail.
 
 ## Open (written before the work)
 
@@ -16,3 +16,9 @@
   3. *Miss cases:* a contradicted trail finish.
   4. *Reads:* the manifest.
   5. *Check:* the manifest.
+
+## Close
+
+- **Evidence:** `screenshots/deliver/20261201-065004/deliver.json`. Bursts: 28, 28, 33, 35, 30, 30, 36, 31.
+- **Declared outcomes:** at least 5 of 8 by trail: met (7). No contradicted trail finish: met.
+- **For the record:** the level reader's remaining false-miss rate on fresh courses: 1 of 8 here, 2 of 4 spirals in s55-t64.

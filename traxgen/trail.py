@@ -270,6 +270,7 @@ def read(
     goals: Sequence[Cell],
     heights: Sequence[tuple[Cell, int]] = (),
     relays: Sequence[tuple[str, Cell]] = (),
+    drops: Sequence[tuple[Cell, int]] = (),
 ) -> list[TrailEnd]:
     """Every trail near each pad, with its end and the nearest goal; `no trail` as end None.
 
@@ -283,12 +284,24 @@ def read(
     NEAR_PX, else to the relay nearest one of its ends, and its end is the other
     one. A trail from a pad through the drop piece to the goal passes the CATCH on
     the way, so nearness alone would give it to the CATCH and read it backwards.
+
+    With `drops`, when no trail leaves any CATCH on its own, a trail whose end so
+    chosen lies in a drop piece's column, and whose other end lies in no pad's or
+    CATCH's cell (beyond HANDOFF_PX of each), ends at that other end. It is the
+    pad's trail joined to the CATCH's where the pad stands beside the CATCH
+    (s55-t70), so its pixels in those cells and columns are the pad's: its heading
+    and length are read from the rest. Where the CATCH has its own trail, a pad's
+    trail may start up to ~48 px from a raised pad's point (s55-t37), and is read
+    as before.
     """
     high = dict(heights)
     kept, wide, w, h = _trails(trail_mask(before, last))
     goal_px = [(screen_point(cell, high.get(cell, 0)), cell) for cell in goals]
     centres = [(name, screen_point(cell, high.get(cell, 0))) for name, cell in pads]
     starts = [(name, screen_point(cell, high.get(cell, 0))) for name, cell in relays]
+    columns = [drop_column(cell, h) for cell, h in drops]
+    origins = [c for _, c in [*centres, *starts]]
+    joined: list[tuple[str, int, Pixel, Pixel]] = []
     mine: dict[str, list[tuple[list[Pixel], Pixel]]] = {n: [] for n, _ in [*pads, *relays]}
     left = set(kept)
     while left:
@@ -310,8 +323,25 @@ def read(
             ]
             d, owner, c = min(near) if near else (math.inf, "", (0.0, 0.0))
             if d < NEAR_PX:
-                mine[owner].append((trail, a if math.dist(a, c) >= math.dist(b, c) else b))
+                end, other = (a, b) if math.dist(a, c) >= math.dist(b, c) else (b, a)
+                mine[owner].append((trail, end))
+                joined.append((owner, len(mine[owner]) - 1, end, other))
                 break
+    if columns and not any(mine[name] for name, _ in relays):
+        # No trail leaves any CATCH on its own: one joined to a pad's is the only place
+        # the CATCH's can be.
+        for owner, i, end, other in joined:
+            if any(_segment_px(end, p, q) <= HANDOFF_PX for p, q in columns) and all(
+                math.dist(other, o) > HANDOFF_PX for o in origins
+            ):
+                # Its final stretch is the CATCH trail's alone: the pixels in a pad's or
+                # CATCH's cell or a drop column are the other trail's (s55-t70).
+                own = [
+                    q for q in mine[owner][i][0]
+                    if all(math.dist(q, o) > HANDOFF_PX for o in origins)
+                    and all(_segment_px(q, p, r) > HANDOFF_PX for p, r in columns)
+                ]
+                mine[owner][i] = (own if other in own else mine[owner][i][0], other)
     out: list[TrailEnd] = []
     for name, _ in [*centres, *starts]:
         if not mine[name]:
@@ -416,7 +446,7 @@ def judge_trail(before_png: bytes, last_png: bytes, layout: TrailLayout) -> Trai
     """
     ends = read(
         Image.open(io.BytesIO(before_png)), Image.open(io.BytesIO(last_png)),
-        layout.pads, layout.goals, layout.heights, layout.relays,
+        layout.pads, layout.goals, layout.heights, layout.relays, layout.drops,
     )
     columns = [drop_column(cell, h) for cell, h in layout.drops]
     handed = [

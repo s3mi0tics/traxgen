@@ -31,7 +31,7 @@ from scripts.probe_board_screen import (
 )
 from scripts.read_ring_board import Affine, apply
 from traxgen.android import DEFAULT_SCREENSHOT_DIR
-from traxgen.graph import placed_tiles
+from traxgen.graph import goal_rotation_for, placed_tiles
 from traxgen.hex import HexVector
 from traxgen.parser import parse_course
 from traxgen.ring_board import STANDARD_SQUARE_SCREEN, hex_distance, is_buildable
@@ -170,3 +170,39 @@ def test_fit_reproduces_standard_square_screen_from_real_frames() -> None:
     assert result.rms < 2.0
     assert map_disagreement(result.affine, STANDARD_SQUARE_SCREEN, cells) < 1.0
     assert all(math.isfinite(v) for row in result.affine for v in row)
+
+
+def test_goal_rail_calibration_uses_one_ring_rotation_on_the_same_cells() -> None:
+    # s55-t62: the rail square is the basin square's control, so it must differ only in the
+    # goal piece: same cells, same anchor, every rail at the ring boards' side-4 rotation.
+    basins = calibration_course(PRESETS["square"])
+    rails = calibration_course(PRESETS["square"], goal_kind=TileKind.GOAL_RAIL)
+    assert rails.cells == basins.cells and rails.anchor == basins.anchor
+    assert probe.RAIL_ROTATION == goal_rotation_for(probe.RAIL_SIDE) == 5
+    tiles = list(placed_tiles(parse_course(serialize_course(rails.with_goals))))
+    goal_tiles = [t for t in tiles if t.kind == TileKind.GOAL_RAIL]
+    assert sorted((t.world_pos.y, t.world_pos.x) for t in goal_tiles) == sorted(
+        (c.y, c.x) for c in rails.cells
+    )
+    assert {t.hex_rotation for t in goal_tiles} == {probe.RAIL_ROTATION}
+    assert not any(t.kind == TileKind.GOAL_BASIN for t in tiles)
+    assert serialize_course(rails.bare) != serialize_course(basins.bare)  # titles differ
+    with pytest.raises(ValueError, match="goal kind"):
+        calibration_course(PRESETS["lone"], goal_kind=TileKind.CURVE)
+
+
+def test_build_goal_rail_writes_a_rail_manifest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(probe, "OUT_DIR", tmp_path)
+    assert (
+        probe.main(["build", "--plates", "square", "--goal-kind", "GOAL_RAIL", "--build-only"]) == 0
+    )
+    manifest = json.loads((tmp_path / "square-rail.json").read_text())
+    assert manifest["goal_kind"] == "GOAL_RAIL"
+    assert manifest["goal_rotation"] == probe.RAIL_ROTATION
+    assert (tmp_path / "square-rail.course").exists()
+    assert (tmp_path / "square-rail-bare.course").exists()
+    basin = probe.main(["build", "--plates", "square", "--build-only"])
+    assert basin == 0
+    assert json.loads((tmp_path / "square.json").read_text())["goal_kind"] == "GOAL_BASIN"

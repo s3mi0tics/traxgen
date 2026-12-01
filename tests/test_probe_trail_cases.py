@@ -32,7 +32,10 @@ from traxgen.trail import trail_layout
 from traxgen.types import TileKind
 from traxgen.validator import Rule, Severity, Violation, validate
 
-NAMES = ["miss", "long", "two_far", "two_near", "one_misses"]
+NAMES = [
+    "miss", "long", "two_far", "two_near", "one_misses",
+    "miss_turn2", "miss_turn3", "miss_turn4", "miss_turn5", "near_one_misses", "base",
+]
 
 
 @pytest.fixture(scope="module")
@@ -52,7 +55,7 @@ def tile_set(course: Course) -> set[tuple[TileKind, tuple[int, int], int]]:
     return {(t.kind, (t.world_pos.y, t.world_pos.x), t.hex_rotation) for t in placed_tiles(course)}
 
 
-def test_the_five_cases_in_order(cases: dict[str, Case]) -> None:
+def test_the_cases_in_order(cases: dict[str, Case]) -> None:
     assert list(cases) == NAMES
 
 
@@ -73,7 +76,7 @@ def test_every_case_is_buildable_valid_to_validate_and_readable(
 def test_the_two_pad_boards_exceed_the_starter_set_only_by_a_pad_and_a_goal(
     cases: dict[str, Case],
 ) -> None:
-    for name in ("two_far", "two_near", "one_misses"):
+    for name in ("two_far", "two_near", "one_misses", "near_one_misses"):
         case = cases[name]
         assert case.inventory is TWO_PAD_SET
         found = errors(case, PRO_VERTICAL_STARTER_SET)
@@ -161,3 +164,77 @@ def test_main_writes_the_files_and_a_manifest_that_hashes_them(
     assert [r["solo_checker"] for r in by_name["one_misses"]["routes"]] == ["INVALID", "VALID"]
     assert by_name["two_far"]["checker"] == "UNMEASURED"
     assert len(capsys.readouterr().out.splitlines()) == len(NAMES) + 1
+
+
+# --- s55-t2: every wrong rotation, a near-pad miss, and the judge ----------------
+
+
+def test_the_turned_cases_turn_only_the_goal_and_every_wrong_rotation_once(
+    cases: dict[str, Case],
+) -> None:
+    (base,) = cases["base"].routes
+    turned = ["miss", "miss_turn2", "miss_turn3", "miss_turn4", "miss_turn5"]
+    rotations = set()
+    for name in turned:
+        (route,) = cases[name].routes
+        assert route[:-1] == base[:-1]
+        assert route[-1][:2] == base[-1][:2]
+        rotations.add(route[-1][2])
+        assert check_course(cases[name].course).status is TrackStatus.INVALID
+    assert rotations == set(range(6)) - {base[-1][2]}
+    assert check_course(cases["base"].course).status is TrackStatus.VALID
+
+
+def test_near_one_misses_is_two_near_with_its_first_goal_turned(cases: dict[str, Case]) -> None:
+    a, b = cases["near_one_misses"].routes
+    near_a, near_b = cases["two_near"].routes
+    assert b == near_b and a[:-1] == near_a[:-1] and a[-1][2] != near_a[-1][2]
+    assert [solo_status(r) for r in (a, b)] == [TrackStatus.INVALID, TrackStatus.VALID]
+
+
+def test_every_case_declares_an_outcome() -> None:
+    assert set(probe.DECLARED) == set(NAMES)
+
+
+@pytest.mark.parametrize(
+    ("declared", "finished", "want"),
+    [
+        ("never finished", True, False),
+        ("never finished", False, True),
+        ("never finished", None, True),
+        ("finished", True, True),
+        ("finished", False, False),
+        ("finished", None, None),
+        ("any", True, True),
+    ],
+)
+def test_agrees(declared: str, finished: bool | None, want: bool | None) -> None:
+    assert probe.agrees(declared, finished) is want
+
+
+def test_newest_run_takes_the_highest_run_number_not_the_last_by_name(tmp_path: Path) -> None:
+    for name in ("run_2", "run_10", "run_9"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "frames.json").write_text("{}")
+    (tmp_path / "frames.json").write_text("{}")
+    assert probe.newest_run(tmp_path) == tmp_path / "run_10"
+
+
+def test_newest_run_falls_back_to_the_code_folder_then_none(tmp_path: Path) -> None:
+    assert probe.newest_run(tmp_path) is None
+    (tmp_path / "frames.json").write_text("{}")
+    assert probe.newest_run(tmp_path) == tmp_path
+
+
+def test_upload_keeps_the_code_of_a_case_whose_bytes_are_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(probe, "OUT_DIR", tmp_path)
+    assert probe.main([]) == 0
+    rows = json.loads((tmp_path / "cases.json").read_text())
+    rows[0]["code"] = "KEEPCODE01"
+    (tmp_path / "cases.json").write_text(json.dumps(rows))
+    assert probe.main([]) == 0
+    again = json.loads((tmp_path / "cases.json").read_text())
+    assert again[0]["code"] == "KEEPCODE01"
+    assert all("code" not in r for r in again[1:])

@@ -15,6 +15,19 @@ the toolbar, so the reader accepts it:
   in directions at least two sides apart.
 - `one_misses`: `two_far` with its first route's goal turned as in `miss`.
 
+Added in s55-t2, after the trail reader learned which way a goal rail catches:
+
+- `miss_turn2` .. `miss_turn5`: `miss` with the goal turned 2 to 5 steps instead.
+- `near_one_misses`: `two_near` with its first route's goal turned as in `miss`.
+- `base`: `miss`'s route as the search hands it out, goal untouched.
+
+    uv run python -m scripts.probe_trail_cases --judge     # judge each case's newest saved run
+
+`--upload` keeps the code of any case whose bytes match the manifest already on
+disk, so re-running it uploads only new or changed cases. `--judge` reads
+`screenshots/finish_frames/<code>/`, newest run folder, and prints each case's
+declared outcome beside the trail's verdict and the burst's.
+
 Two routes on one board never touch: no cell of one is beside a cell of the
 other. The checker refuses a course with two launch pads (UNMEASURED), so each
 route's own verdict is its course run alone.
@@ -121,11 +134,11 @@ def has_error(course: Course, inventory: Inventory) -> bool:
     return any(v.severity is Severity.ERROR for v in validate(course, inventory))
 
 
-def turned_goal(route: Tiles) -> Tiles:
-    """`route` with its GOAL_RAIL turned MISS_TURN steps past the rotation that catches."""
+def turned_goal(route: Tiles, turn: int = MISS_TURN) -> Tiles:
+    """`route` with its GOAL_RAIL turned `turn` steps past the rotation that catches."""
     *rest, (kind, cell, _rotation) = route
     pad_side = next(d for d in range(6) if rest[-1][1].neighbor(d) == cell)
-    return (*rest, (kind, cell, (goal_rotation_for(pad_side) + MISS_TURN) % 6))
+    return (*rest, (kind, cell, (goal_rotation_for(pad_side) + turn) % 6))
 
 
 def leaving_side(route: Tiles) -> int:
@@ -185,7 +198,7 @@ def near(a: Tiles, b: Tiles) -> bool:
 
 
 def build_cases() -> list[Case]:
-    """The five cases, in order."""
+    """The cases, in order: s54-t6's five, then s55-t2's."""
     routes = short_routes()
     first = routes[0].tiles
     long_tiles = tuple(
@@ -199,6 +212,9 @@ def build_cases() -> list[Case]:
         ("two_far", (far_a, far_b)),
         ("two_near", (near_a, near_b)),
         ("one_misses", (turned_goal(far_a), far_b)),
+        *((f"miss_turn{t}", (turned_goal(first, t),)) for t in range(2, 6)),
+        ("near_one_misses", (turned_goal(near_a), near_b)),
+        ("base", (first,)),
     ]
     out = []
     for name, parts in cases:
@@ -237,17 +253,110 @@ def manifest_row(case: Case, data: bytes) -> dict[str, object]:
     }
 
 
+# What each case should read, declared before its live run (s54-t6, s55-t2).
+# "never finished": not finished or unread both agree; only finished is a mismatch.
+DECLARED: dict[str, str] = {
+    "miss": "never finished",
+    "long": "finished",
+    "two_far": "finished",
+    "two_near": "any",
+    "one_misses": "never finished",
+    **{f"miss_turn{t}": "never finished" for t in range(2, 6)},
+    "near_one_misses": "never finished",
+    "base": "finished",
+}
+
+
+def agrees(declared: str, finished: bool | None) -> bool | None:
+    """Whether a trail verdict matches what was declared; None when the trail read nothing
+    a declaration could be checked against (finished declared, trail unread)."""
+    if declared == "any":
+        return True
+    if declared == "never finished":
+        return finished is not True
+    return None if finished is None else finished is (declared == "finished")
+
+
+def newest_run(folder: Path) -> Path | None:
+    """The run folder `probe_finish_frames` wrote last for one code: run_<n> with the
+    highest n, else the code's own folder; None when it holds no frames."""
+    runs = sorted(
+        (p for p in folder.glob("run_*") if (p / "frames.json").exists()),
+        key=lambda p: int(p.name.split("_")[1]),
+    )
+    if runs:
+        return runs[-1]
+    return folder if (folder / "frames.json").exists() else None
+
+
+def judge(rows: list[dict[str, object]], frames_root: Path) -> list[str]:
+    """One line per case: declared, trail verdict, burst, match."""
+    from traxgen.android import judge_finish
+    from traxgen.parser import parse_course
+    from traxgen.trail import decide_finish, judge_trail, trail_layout
+
+    out = []
+    for row in rows:
+        name, code = str(row["name"]), row.get("code")
+        data = (OUT_DIR / str(row["file"])).read_bytes()
+        if hashlib.sha256(data).hexdigest() != row["sha256"]:
+            out.append(f"{name}: course file does not match the manifest's sha256")
+            continue
+        run = newest_run(frames_root / str(code)) if code else None
+        if run is None:
+            out.append(f"{name} {code}: no saved run")
+            continue
+        meta = json.loads((run / "frames.json").read_text())
+        n = int(meta["frames"])
+        if n == 0:
+            out.append(f"{name} {code}: run {run.name} saved no frames after play")
+            continue
+        before = (run / "before.png").read_bytes()
+        shots = [(run / f"after_{i:02d}.png").read_bytes() for i in range(n)]
+        trail = judge_trail(before, shots[-1], trail_layout(parse_course(data)))
+        burst = judge_finish(before, shots)
+        status, source = decide_finish(trail, burst)
+        declared = DECLARED.get(name, "any")
+        match = agrees(declared, trail.finished)
+        ends = ", ".join(
+            f"{e.pad} {'no trail' if e.end is None else f'{e.distance_px}px h{e.heading}'}"
+            for e in trail.ends
+        )
+        word = {True: "yes", False: "NO", None: "unchecked"}[match]
+        out.append(
+            f"{name} {code} [{run.name}]: declared {declared}; trail {trail.finished} "
+            f"({trail.reason}); burst {burst.status.value} {burst.peak_sparkles} sparkles; "
+            f"verdict {status.value} ({source}); ends {ends}; match {word}"
+        )
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--upload", action="store_true", help="upload each case")
+    parser.add_argument("--upload", action="store_true", help="upload new or changed cases")
+    parser.add_argument("--judge", action="store_true", help="judge each case's newest run")
     args = parser.parse_args(argv)
 
+    manifest = OUT_DIR / "cases.json"
+    if args.judge:
+        rows_on_disk = json.loads(manifest.read_text())
+        for line in judge(rows_on_disk, Path(DEFAULT_SCREENSHOT_DIR) / "finish_frames"):
+            print(line)
+        return 0
+
+    known = {
+        r["sha256"]: r["code"]
+        for r in (json.loads(manifest.read_text()) if manifest.exists() else [])
+        if r.get("code")
+    }
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     rows = []
     for case in build_cases():
         data = serialize_course(case.course)
         row = manifest_row(case, data)
-        if args.upload:
+        if row["sha256"] in known:
+            row["code"] = known[row["sha256"]]
+        elif args.upload:
             from traxgen.uploader import upload_course_with_retry
 
             row["code"], _attempts = upload_course_with_retry(data)
@@ -258,9 +367,8 @@ def main(argv: list[str] | None = None) -> int:
             f"{case.name}: pads {row['pads']} goals {row['goals']} solo {solo} "
             f"combined {row['checker']} sha256 {str(row['sha256'])[:12]} {row.get('code', '')}"
         )
-    out = OUT_DIR / "cases.json"
-    out.write_text(json.dumps(rows, indent=2) + "\n")
-    print(f"manifest: {out}")
+    manifest.write_text(json.dumps(rows, indent=2) + "\n")
+    print(f"manifest: {manifest}")
     return 0
 
 

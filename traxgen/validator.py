@@ -18,12 +18,15 @@ from enum import Enum, IntEnum, auto
 from traxgen.domain import (
     CellConstructionData,
     Course,
+    LayerConstructionData,
+    RailConstructionExitIdentifier,
     TileTowerConstructionData,
     TileTowerTreeNodeData,
     WallBalconyConstructionData,
     WallConstructionData,
 )
 from traxgen.graph import ConnectionStatus, start_goal_status
+from traxgen.heights import TOWER_SMALL, TOWERS
 from traxgen.hex import HEX_DIRECTIONS, HexVector
 from traxgen.inventory import (
     PIECE_CATALOG,
@@ -208,6 +211,13 @@ _STRUCTURAL_TILE_KINDS: frozenset[TileKind] = frozenset({
     TileKind.DOUBLE_BALCONY,
 })
 
+# Layers that are transparent level plates (s52-t7: LARGE_LAYER radius 2,
+# SMALL_LAYER radius 1). LARGE_GHOST_LAYER occurs in no corpus course.
+_LEVEL_LAYER_KINDS: frozenset[LayerKind] = frozenset({
+    LayerKind.LARGE_LAYER,
+    LayerKind.SMALL_LAYER,
+})
+
 # Wall length is not stored on the wall itself — it's inferred from the world
 # hex distance between the two tower endpoints. Corpus (s52-t11): all 1,161
 # walls in 640 app-saved courses sit 2, 3 or 4 cells apart (106 / 481 / 574),
@@ -246,7 +256,10 @@ _GOAL_KINDS: frozenset[TileKind] = frozenset(
 def _check_inventory_budget_tiles(
     course: Course, inventory: Inventory
 ) -> Iterable[Violation]:
-    """INVENTORY_BUDGET_TILES: placed tiles per TileKind must fit inventory, including baseplates and the switch pool."""
+    """INVENTORY_BUDGET_TILES: placed tiles per TileKind must fit inventory.
+
+    Baseplates, transparent levels and the switch pool are counted here too.
+    """
     violations: list[Violation] = []
     placed: Counter[TileKind] = Counter(
         tile.kind for tile in _iter_placed_tiles(course)
@@ -268,6 +281,24 @@ def _check_inventory_budget_tiles(
             message=(
                 f"Baseplate budget exceeded: placed {baseplate_count}, "
                 f"allowed {inventory.baseplates}"
+            ),
+        ))
+
+    # Transparent level sub-check (s55-t43): every LARGE_LAYER and SMALL_LAYER
+    # is a level plate, counted like the baseplates against the Inventory's own
+    # count. The inventory does not tell large levels from small ones.
+    level_count = sum(
+        1
+        for layer in course.layer_construction_data
+        if layer.layer_kind in _LEVEL_LAYER_KINDS
+    )
+    if level_count > inventory.transparent_levels:
+        violations.append(Violation(
+            severity=Severity.ERROR,
+            rule=Rule.INVENTORY_BUDGET_TILES,
+            message=(
+                f"Transparent level budget exceeded: placed {level_count}, "
+                f"allowed {inventory.transparent_levels}"
             ),
         ))
 
@@ -319,7 +350,7 @@ def _check_inventory_budget_tiles(
 def _check_inventory_budget_stackers(
     course: Course, inventory: Inventory
 ) -> Iterable[Violation]:
-    """INVENTORY_BUDGET_STACKERS: total small-stacker units and parity feasibility against inventory.
+    """INVENTORY_BUDGET_STACKERS: small-stacker units and parity must fit inventory.
 
     Each tree node's height_in_small_stacker field represents an independent
     stack of stackers — not a pool. A large stacker provides 2 units at one
@@ -332,13 +363,16 @@ def _check_inventory_budget_stackers(
 
     Either constraint can fail independently; we emit both violations if
     both fail. See docs/refs/tree-node-height-semantics.md.
+
+    A level's pillars are stacks too (s55-t43): each pillar is the stackers
+    between its lower surface and the level (`_pillar_stacks`).
     """
     violations: list[Violation] = []
     stacks = [
         tile.height_in_small_stacker
         for tile in _iter_placed_tiles(course)
         if tile.height_in_small_stacker > 0
-    ]
+    ] + [h for h in _pillar_stacks(course) if h > 0]
     total_units = sum(stacks)
     odd_count = sum(1 for h in stacks if h % 2 == 1)
     large = inventory.tile_count(TileKind.STACKER)
@@ -366,6 +400,39 @@ def _check_inventory_budget_stackers(
         ))
 
     return violations
+
+
+def _pillar_stacks(course: Course) -> list[int]:
+    """Each level pillar's height in small stackers: the level's height above its lower surface.
+
+    A pillar (`PillarConstructionData`) is no tile: its lower cell holds none
+    (5,480 of 5,480 pillars on a layer in 640 corpus courses, s55-t43), so what
+    holds the level up is stackers. The lower surface is a layer (a baseplate
+    at 0) or the top of a stacker tower, whose retainer the pillar names (1,128
+    in the corpus). Pillars on a light base or a double balcony, whose heights
+    are not modelled, and ends that do not resolve, are left out.
+    """
+    layers = {layer.layer_id: layer for layer in course.layer_construction_data}
+    tower_tops = {
+        node.construction_data.retainer_id: height + TOWER_SMALL
+        for _, _, node, height in _node_heights(course)
+        if node.construction_data.kind in TOWERS
+        and node.construction_data.retainer_id is not None
+    }
+    stacks: list[int] = []
+    for pillar in course.pillar_construction_data:
+        upper = layers.get(pillar.upper_layer_id)
+        if upper is None:
+            continue
+        lower = layers.get(pillar.lower_layer_id)
+        if lower is not None:
+            base = 0 if lower.layer_kind in BASEPLATE_LAYER_KINDS else _small(lower.layer_height)
+        elif pillar.lower_layer_id in tower_tops:
+            base = tower_tops[pillar.lower_layer_id]
+        else:
+            continue
+        stacks.append(_small(upper.layer_height) - base)
+    return stacks
 
 
 def _wall_distance(
@@ -1118,37 +1185,85 @@ _PORT_GROUND_Y = 0.27  # a ground port, above its piece's base
 _SMALL_STACKER_Y = 0.36
 
 
+def _node_heights(
+    course: Course,
+) -> Iterator[tuple[LayerConstructionData, CellConstructionData, TileTowerTreeNodeData, int]]:
+    """Every layer tree node with its layer, cell and height in small stackers.
+
+    The same arithmetic as `heights.tile_heights`, which reports world cells and
+    so cannot say which layer a tile is on, or which node holds a retainer.
+    """
+    for layer in course.layer_construction_data:
+        base = 0 if layer.layer_kind in BASEPLATE_LAYER_KINDS else _small(layer.layer_height)
+        for cell in layer.cell_construction_datas:
+            stack = [(cell.tree_node_data, base)]
+            while stack:
+                node, below = stack.pop()
+                height = below + node.construction_data.height_in_small_stacker
+                yield layer, cell, node, height
+                top = height + (TOWER_SMALL if node.construction_data.kind in TOWERS else 0)
+                stack.extend((child, top) for child in node.children)
+
+
+def _small(layer_height: float) -> int:
+    """A layer height in the format's units, as whole small stackers."""
+    return round(layer_height / _SMALL_STACKER_Y)
+
+
+def _rail_end_heights(course: Course) -> dict[tuple[int, int, int], int]:
+    """Tile height by (retainer_id, local y, local x) for the rail ends the corpus uses.
+
+    A rail end names a retainer and a cell local to it (s55-t43, 640 corpus
+    courses): 28,028 STRAIGHT rail ends name a layer, and every one lands on a
+    cell whose tree holds exactly one tile; 1,805 name a stacker tower's
+    retainer at (0, 0), and the rail meets the tower's one child. Ends on a
+    cell holding several tiles, on balconies, double balconies and light bases
+    are left out: which tile, or how high, is not modelled.
+    """
+    on_layer: dict[tuple[int, int, int], list[int]] = {}
+    found: dict[tuple[int, int, int], int] = {}
+    for layer, cell, node, height in _node_heights(course):
+        key = (layer.layer_id, cell.local_hex_position.y, cell.local_hex_position.x)
+        on_layer.setdefault(key, []).append(height)
+        data = node.construction_data
+        if data.kind in TOWERS and data.retainer_id is not None and len(node.children) == 1:
+            child = node.children[0].construction_data
+            found[(data.retainer_id, 0, 0)] = (
+                height + TOWER_SMALL + child.height_in_small_stacker
+            )
+    for key, heights in on_layer.items():
+        if len(heights) == 1:
+            found[key] = heights[0]
+    return found
+
+
 def _check_rail_drop_limit(course: Course, inventory: Inventory) -> Iterable[Violation]:
     """RAIL_DROP_LIMIT: a STRAIGHT rail's ends may differ in height by at most its limit.
 
-    An end's height is its tile's height (`heights.tile_heights`) plus the port's
-    height on that tile's face. Only ends on a layer, on a cell holding one tile,
-    are read; any other end has no height here, and its rail is skipped.
+    An end's height is its tile's height plus the port's height on that tile's
+    face. The tile is the one on the layer, or atop the stacker tower, that the
+    end's retainer names (`_rail_end_heights`), so a DROP on a level above a
+    CATCH in the same world cell is told apart from the CATCH (s55-t43). An end
+    with no height there is not read, and its rail is skipped.
     """
-    from traxgen.heights import tile_heights
+    retainers = _resolve_retainer_world_positions(course)
+    heights = _rail_end_heights(course)
 
-    layers = {layer.layer_id: layer.world_hex_position for layer in course.layer_construction_data}
-    per_cell: dict[tuple[int, int], list[int]] = {}
-    for _, cell, height in tile_heights(course):
-        per_cell.setdefault(cell, []).append(height)
-
-    def height(end) -> float | None:
-        if end.retainer_id not in layers:
+    def height(end: RailConstructionExitIdentifier) -> float | None:
+        local = end.cell_local_hex_pos
+        tile = heights.get((end.retainer_id, local.y, local.x))
+        if tile is None:
             return None
-        world = layers[end.retainer_id] + end.cell_local_hex_pos
-        found = per_cell.get((world.y, world.x), [])
-        if len(found) != 1:
-            return None
-        return found[0] + (end.exit_local_pos_y - _PORT_GROUND_Y) / _SMALL_STACKER_Y
+        return tile + (end.exit_local_pos_y - _PORT_GROUND_Y) / _SMALL_STACKER_Y
 
     for index, rail in enumerate(course.rail_construction_data):
         if rail.rail_kind is not RailKind.STRAIGHT:
             continue
         a, b = rail.exit_1_identifier, rail.exit_2_identifier
-        if a.retainer_id not in layers or b.retainer_id not in layers:
+        if a.retainer_id not in retainers or b.retainer_id not in retainers:
             continue
-        wa = layers[a.retainer_id] + a.cell_local_hex_pos
-        wb = layers[b.retainer_id] + b.cell_local_hex_pos
+        wa = retainers[a.retainer_id] + a.cell_local_hex_pos
+        wb = retainers[b.retainer_id] + b.cell_local_hex_pos
         limit = _RAIL_MAX_RISE.get(wa.distance_to(wb))
         ha, hb = height(a), height(b)
         if limit is None or ha is None or hb is None:

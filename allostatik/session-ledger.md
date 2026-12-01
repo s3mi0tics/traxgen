@@ -331,3 +331,11 @@ TASK-OPEN s55-t38 base=66572a7 scope=traxgen/track_graph.py,tests/test_track_gra
 TASK-CLOSED s55-t38 DONE
 CLOSED s55
 STEP-BLOCKED close 6/8 push not available here
+REOPENED s55 2026-12-01
+TASK-OPEN s55-t39 base=c590452 scope=scripts/probe_corpus_rails.py,tests/test_probe_corpus_rails.py
+TASK-OPEN s55-t40 base=c590452 scope=traxgen/trail.py,tests/test_trail.py,scripts/deliver.py,tests/test_deliver.py
+TASK-OPEN s55-t41 base=c590452 scope=traxgen/route_search.py,tests/test_route_search.py
+TASK-OPEN s55-t42 base=c590452 scope=scripts/trace_both.py,tests/test_sweep_starter_rotation.py,traxgen/_diff.py,traxgen/hex.py,scripts/sweep_side_hex_rot.py,scripts/probe_stackers.py,traxgen/_dump_format.py,tests/test_sweep_parity_model.py,tests/test_sweep_goal_rotation.py,tests/test_hex.py,scripts/sweep_parity_model.py,scripts/sweep_goal_rotation.py,traxgen/serializer.py,traxgen/android.py,tests/test_serializer.py,tests/test_parser.py,scripts/update_docs_20260727.py,scripts/sweep_starter_rotation.py,scripts/probe_tile_index.py,scripts/probe_switch_flip.py,scripts/probe_retainer_references.py,scripts/probe_baseplate_arrangement.py
+TASK-OPEN s55-t43 base=c590452 scope=traxgen/validator.py,tests/test_validator.py
+TASK-OPEN s55-t44 base=c590452 scope=allostatik/knowledge/docs/unattended-loop-proposal.md
+TASK-OPEN s55-t45 base=c590452 scope=scripts/analyze_run_times.py,tests/test_analyze_run_times.py

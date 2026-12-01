@@ -2666,3 +2666,38 @@ def test_validate_gdzjza3j3t_against_unlimited_inventory_is_clean() -> None:
         f"got {len(violations)}:\n"
         + "\n".join(f"  - [{v.rule.name}] {v.message}" for v in violations)
     )
+
+
+# --- RAIL_DROP_LIMIT (s55-t18, from s55-t11's rail boards) -------------------------
+
+import scripts.rail_board as _rail_board  # noqa: E402
+
+
+def _drop_violations(length: int, drop: int):
+    from traxgen.validator import Rule
+
+    test = _rail_board.Test("t", length, drop, 0)
+    [(_, placed, _)] = [b for b in _rail_board.build_boards()
+                        if any(t.length == length for t, _ in b[1])][:1]
+    pad = placed[0][1]
+    course = _rail_board.build_board("t", [(test, pad)])
+    return [v for v in validate(course, _rail_board.BOARD_SET) if v.rule is Rule.RAIL_DROP_LIMIT]
+
+
+@pytest.mark.parametrize(("length", "drop"), [(2, 7), (3, 9), (4, 10), (2, -7)])
+def test_a_rail_two_past_its_limit_is_an_error(length: int, drop: int) -> None:
+    """s55-t11: a short rail at 7 and a medium at 9 were not drawn by the app."""
+    [v] = _drop_violations(length, drop)
+    assert v.severity is Severity.ERROR
+
+
+@pytest.mark.parametrize(("length", "drop"), [(2, 6), (3, 8), (4, 9)])
+def test_a_rail_one_past_its_limit_warns(length: int, drop: int) -> None:
+    """Never played; app-saved corpus courses hold such rails (s55-t18)."""
+    [v] = _drop_violations(length, drop)
+    assert v.severity is Severity.WARNING
+
+
+@pytest.mark.parametrize(("length", "drop"), [(2, 0), (2, 5), (3, 7), (4, 8), (2, -2)])
+def test_a_rail_within_its_limit_is_silent(length: int, drop: int) -> None:
+    assert _drop_violations(length, drop) == []

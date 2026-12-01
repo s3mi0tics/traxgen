@@ -59,6 +59,7 @@ class Rule(Enum):
     TILE_INDEX_COLLISION = auto()
     WALL_ENDPOINT_MISSING = auto()
     START_GOAL_CONNECTED = auto()
+    RAIL_DROP_LIMIT = auto()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1106,6 +1107,71 @@ def _check_start_goal_connected(
     )]
 
 
+# --- RAIL_DROP_LIMIT -------------------------------------------------------
+
+# A STRAIGHT rail's most height difference, in small stackers, by its length
+# (hex distance). Past it the app does not draw the rail (s55-t11: a short rail
+# at 7 and a medium at 9 were not drawn; every drop up to these was played).
+# docs/refs/rail-specs.md's figures, and track_graph.RAIL_MAX_DROP's.
+_RAIL_MAX_RISE: dict[int, int] = {2: 5, 3: 7, 4: 8}
+_PORT_GROUND_Y = 0.27  # a ground port, above its piece's base
+_SMALL_STACKER_Y = 0.36
+
+
+def _check_rail_drop_limit(course: Course, inventory: Inventory) -> Iterable[Violation]:
+    """RAIL_DROP_LIMIT: a STRAIGHT rail's ends may differ in height by at most its limit.
+
+    An end's height is its tile's height (`heights.tile_heights`) plus the port's
+    height on that tile's face. Only ends on a layer, on a cell holding one tile,
+    are read; any other end has no height here, and its rail is skipped.
+    """
+    from traxgen.heights import tile_heights
+
+    layers = {layer.layer_id: layer.world_hex_position for layer in course.layer_construction_data}
+    per_cell: dict[tuple[int, int], list[int]] = {}
+    for _, cell, height in tile_heights(course):
+        per_cell.setdefault(cell, []).append(height)
+
+    def height(end) -> float | None:
+        if end.retainer_id not in layers:
+            return None
+        world = layers[end.retainer_id] + end.cell_local_hex_pos
+        found = per_cell.get((world.y, world.x), [])
+        if len(found) != 1:
+            return None
+        return found[0] + (end.exit_local_pos_y - _PORT_GROUND_Y) / _SMALL_STACKER_Y
+
+    for index, rail in enumerate(course.rail_construction_data):
+        if rail.rail_kind is not RailKind.STRAIGHT:
+            continue
+        a, b = rail.exit_1_identifier, rail.exit_2_identifier
+        if a.retainer_id not in layers or b.retainer_id not in layers:
+            continue
+        wa = layers[a.retainer_id] + a.cell_local_hex_pos
+        wb = layers[b.retainer_id] + b.cell_local_hex_pos
+        limit = _RAIL_MAX_RISE.get(wa.distance_to(wb))
+        ha, hb = height(a), height(b)
+        if limit is None or ha is None or hb is None:
+            continue
+        over = abs(ha - hb) - limit
+        if over > 0.01:
+            # Measured: limit + 2 is not drawn (s55-t11). limit + 1 was never
+            # played, and 8 app-saved corpus courses hold such rails, so it warns.
+            yield Violation(
+                severity=Severity.ERROR if over > 1.01 else Severity.WARNING,
+                rule=Rule.RAIL_DROP_LIMIT,
+                message=(
+                    f"STRAIGHT rail {wa.distance_to(wb)} cells long joins heights "
+                    f"{ha:.1f} and {hb:.1f} small stackers, past its limit of {limit}"
+                    + (": the app does not draw it (s55-t11)" if over > 1.01
+                       else " by one: unmeasured, and app-saved courses hold such rails")
+                ),
+                location=Location(
+                    rail_index=index, retainer_id=a.retainer_id, hex_position=a.cell_local_hex_pos
+                ),
+            )
+
+
 # --- Rule registry --------------------------------------------------------
 
 # Each entry takes (course, inventory) and yields Violations. Rules register
@@ -1125,6 +1191,7 @@ _CHECKS: tuple[_CheckFn, ...] = (
     _check_pillar_endpoint_missing,
     _check_wall_endpoint_missing,
     _check_start_goal_connected,
+    _check_rail_drop_limit,
 )
 
 

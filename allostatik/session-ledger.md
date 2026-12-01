@@ -282,3 +282,4 @@ TASK-CLOSED s55-t13 DONE
 TASK-OPEN s55-t14 base=1f98a52 scope=traxgen/route_search.py,tests/test_route_search.py,traxgen/__main__.py,tests/test_main.py,scripts/deliver.py,tests/test_deliver.py
 TASK-CLOSED s55-t14 DONE
 TASK-OPEN s55-t15 base=af9f3f9 scope=scripts/rail_landings.py,tests/test_rail_landings.py
+TASK-CLOSED s55-t15 DONE

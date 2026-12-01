@@ -124,3 +124,60 @@ def test_corpus_level_plus_one_clears_the_six_one_past_rails_and_flags_nothing_n
     assert (s.flagged, s.cleared, s.new) == (4, 6, 0)
     w = k_window(rows)
     assert (w.low, w.high) == (pytest.approx(1), pytest.approx(1))
+
+
+# --- the last five (s55-t71) ---------------------------------------------------------
+
+
+def read(index: int, length: int, ha: float, hb: float, cells=((0, 0), (0, 2))) -> pcr.Read:
+    return pcr.Read(index, length, cells, (ha, hb))
+
+
+def test_validator_reads_matches_the_validator_on_the_repro():
+    """The repro's one rail: a pad 12 up on a baseplate, a basin on a level at 6 + the raise."""
+    course = pcr.repro_course()
+    (r,) = list(pcr.validator_reads(course))
+    assert r.length == 2 and r.limit == 5
+    assert sorted(r.heights) == [pytest.approx(7), pytest.approx(12)]
+    assert r.excess == pytest.approx(0)
+
+
+def test_nodes_at_and_alternatives_read_every_node_in_the_cell():
+    course = pcr.repro_course()
+    _, _, pad, _ = pcr.repro_layout()
+    (node,) = pcr.nodes_at(course, (pad.y, pad.x))
+    assert (node.kind, node.height) == (TileKind.STARTER, 12)
+    assert pcr.end_alternatives(course, (pad.y, pad.x), 0.0) == {"STARTER@12": 12.0}
+    assert pcr.nodes_at(course, (99, 99)) == []
+
+
+def test_any_fit_lists_the_pairs_within_the_limit():
+    a = {"CROSS@0": 0.0}
+    b = {"CURVE@28": 28.0, "STACKER_TOWER_CLOSED@14": 14.0, "STACKER_TOWER_OPENED@0": 0.0}
+    assert pcr.any_fit(a, b, 7) == [("CROSS@0", "STACKER_TOWER_OPENED@0")]
+    assert pcr.any_fit(a, {"x": 7.5}, 7) == []
+
+
+def test_neighbours_and_excess_counts():
+    reads = [
+        read(0, 2, 8, 30),
+        read(1, 3, 8, 10, ((0, 0), (0, 3))),
+        read(2, 2, 3, 3, ((5, 5), (5, 7))),
+    ]
+    assert [(r.index, h) for r, h in pcr.neighbours(reads, (0, 0), skip=0)] == [(1, 8)]
+    assert pcr.excess_counts(reads) == {17: 1}
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(not pcr.CORPUS.is_dir(), reason="corpus not on this machine")
+def test_corpus_the_last_five_are_the_only_rails_past_and_far_past():
+    """Nothing in the corpus sits 1 to 15 past its limit: the five are a separate population.
+    No other node in their end cells puts the four baseplate rails within the limit."""
+    courses = list(pcr.load_corpus())
+    by_code = dict(courses)
+    reads = [(code, r) for code, c in courses for r in pcr.validator_reads(c)]
+    past = sorted((code, r.index) for code, r in reads if r.excess > pcr.TOLERANCE)
+    assert past == sorted(pcr.LAST)
+    assert pcr.excess_counts(r for _, r in reads) == {16: 1, 17: 3, 21: 1}
+    for code, index in pcr.LAST[:4]:
+        assert "within the limit: none" in pcr.describe_last(code, by_code[code], index)

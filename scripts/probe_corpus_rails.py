@@ -2,6 +2,13 @@
 
     uv run python -m scripts.probe_corpus_rails            # flagged rails, formula table
     uv run python -m scripts.probe_corpus_rails --repro    # also write the live repro course
+    uv run python -m scripts.probe_corpus_rails --last     # the five still past after +1 (s55-t71)
+
+`--last` reads rails the validator's way (layer cells and stacker-tower tops, the
+level raise included) and, for each of LAST, prints every node in both end
+cells, the other rails at each end, nearby levels, every alternative node
+reading and whether any puts the rail within its limit, then how far past its
+limit every flagged rail in the corpus sits.
 
 RAIL_DROP_LIMIT (`traxgen.validator`) flags 8 app-saved corpus courses. This
 reads every STRAIGHT rail in the corpus whose two ends resolve to one tile each,
@@ -436,9 +443,185 @@ def write_repro(drop: int = REPRO_DROP, out_dir: Path = OUT_DIR) -> Path:
     return path
 
 
+# --- the last five (s55-t71) -----------------------------------------------------
+
+# The rails RAIL_DROP_LIMIT still flags after the level raise (s55-t61): four short
+# rails between baseplate root tiles 21-22 apart, and one 3-cell rail from a CROSS
+# at 0 to a CURVE atop two stacker towers at 28.
+LAST: tuple[tuple[str, int], ...] = (
+    ("9AEECDMMIK", 2), ("EC5F4HNDRB", 5), ("EC5F4HNDRB", 14),
+    ("KLISZQMOG4", 127), ("ANR3TFLSJG", 28),
+)
+
+
+@dataclass(frozen=True)
+class Node:
+    """One tile tree node in a world cell, with traxgen.heights' height for it."""
+
+    layer_id: int
+    kind: TileKind
+    own: int  # height_in_small_stacker
+    height: int  # small stackers above the baseplate
+    retainer_id: int | None
+    children: int
+
+
+@dataclass(frozen=True)
+class Read:
+    """One STRAIGHT rail as the validator reads it: both ends' heights, port included."""
+
+    index: int
+    length: int
+    cells: tuple[Cell, Cell]
+    heights: tuple[float, float]
+
+    @property
+    def limit(self) -> int:
+        return RAIL_MAX_RISE[self.length]
+
+    @property
+    def excess(self) -> float:
+        """How far past its limit the rail is (negative: inside it)."""
+        return abs(self.heights[0] - self.heights[1]) - self.limit
+
+
+def validator_reads(course: Course) -> Iterator[Read]:
+    """Every STRAIGHT rail the validator's RAIL_DROP_LIMIT reads, with the heights it reads
+    (traxgen.validator's own resolution: layer cells and stacker-tower tops)."""
+    from traxgen.validator import _rail_end_heights, _resolve_retainer_world_positions
+
+    retainers = _resolve_retainer_world_positions(course)
+    heights = _rail_end_heights(course)
+
+    def height(end: RailConstructionExitIdentifier) -> float | None:
+        local = end.cell_local_hex_pos
+        tile = heights.get((end.retainer_id, local.y, local.x))
+        if tile is None:
+            return None
+        return tile + (end.exit_local_pos_y - PORT_GROUND_Y) / SMALL_HEIGHT
+
+    for index, rail in enumerate(course.rail_construction_data):
+        if rail.rail_kind is not RailKind.STRAIGHT:
+            continue
+        a, b = rail.exit_1_identifier, rail.exit_2_identifier
+        if a.retainer_id not in retainers or b.retainer_id not in retainers:
+            continue
+        wa = retainers[a.retainer_id] + a.cell_local_hex_pos
+        wb = retainers[b.retainer_id] + b.cell_local_hex_pos
+        length = wa.distance_to(wb)
+        ha, hb = height(a), height(b)
+        if length not in RAIL_MAX_RISE or ha is None or hb is None:
+            continue
+        yield Read(index, length, ((wa.y, wa.x), (wb.y, wb.x)), (ha, hb))
+
+
+def nodes_at(course: Course, cell: Cell) -> list[Node]:
+    """Every tile tree node standing in world `cell`, any layer, root first."""
+    from traxgen.heights import node_heights
+
+    return [
+        Node(n.layer.layer_id, n.kind, n.node.construction_data.height_in_small_stacker,
+             n.height, n.node.construction_data.retainer_id, len(n.node.children))
+        for n in node_heights(course) if n.world_cell == cell
+    ]
+
+
+def end_alternatives(course: Course, cell: Cell, port: float) -> dict[str, float]:
+    """Every height a rail end in `cell` could be read at: each node in the cell, and for a
+    stacker tower also its top (where a pillar or the next piece stands), port added."""
+    out: dict[str, float] = {}
+    for n in nodes_at(course, cell):
+        out[f"{n.kind.name}@{n.height}"] = n.height + port
+        if n.kind in TOWERS:
+            out[f"{n.kind.name}-top@{n.height + TOWER_SMALL}"] = n.height + TOWER_SMALL + port
+    return out
+
+
+def any_fit(a: dict[str, float], b: dict[str, float], limit: int) -> list[tuple[str, str]]:
+    """The pairs of alternative readings that put the rail within `limit`."""
+    return [(ka, kb) for ka, ha in a.items() for kb, hb in b.items()
+            if abs(ha - hb) <= limit + TOLERANCE]
+
+
+def neighbours(reads: Sequence[Read], cell: Cell, skip: int) -> list[tuple[Read, float]]:
+    """The other read rails with an end in `cell`, each with its height at that end."""
+    out = []
+    for r in reads:
+        if r.index == skip:
+            continue
+        for c, h in zip(r.cells, r.heights, strict=True):
+            if c == cell:
+                out.append((r, h))
+    return out
+
+
+def excess_counts(reads: Iterable[Read]) -> Counter:
+    """Rails past their limit, by whole small stackers past it."""
+    return Counter(round(r.excess) for r in reads if r.excess > TOLERANCE)
+
+
+def describe_last(code: str, course: Course, index: int) -> str:
+    """Everything about one of the LAST rails the corpus can say."""
+    reads = list(validator_reads(course))
+    (r,) = [x for x in reads if x.index == index]
+    rail = course.rail_construction_data[index]
+    levels = [
+        la for la in course.layer_construction_data if not la.layer_kind.name.startswith("BASE")
+    ]
+    walls = course.wall_construction_data
+    balconies = sum(len(w.balcony_construction_datas) for w in walls)
+    lines = [
+        f"{code} rail {index}: save v{int(course.header.version)} ({course.header.version.name}), "
+        f"length {r.length}, limit {r.limit}, heights {r.heights[0]:.2f} and {r.heights[1]:.2f}, "
+        f"excess {r.excess:+.2f}; course: {len(course.layer_construction_data)} layers "
+        f"({len(levels)} levels), {len(course.rail_construction_data)} rails, "
+        f"{len(course.pillar_construction_data)} pillars, {len(walls)} walls, "
+        f"{balconies} balconies"
+    ]
+    alts = []
+    for name, end, cell, h in (("a", rail.exit_1_identifier, r.cells[0], r.heights[0]),
+                               ("b", rail.exit_2_identifier, r.cells[1], r.heights[1])):
+        port = (end.exit_local_pos_y - PORT_GROUND_Y) / SMALL_HEIGHT
+        lines.append(f"  {name}: retainer {end.retainer_id} local "
+                     f"({end.cell_local_hex_pos.y},{end.cell_local_hex_pos.x}) world {cell} "
+                     f"side {end.side_hex_rot} exit_y {end.exit_local_pos_y:.3f}; read at {h:.2f}")
+        for n in nodes_at(course, cell):
+            lines.append(f"     node: layer {n.layer_id} {n.kind.name} own h={n.own} -> {n.height}"
+                         f" retainer={n.retainer_id} children={n.children}")
+        near_levels = [
+            (la.layer_id, la.layer_kind.name, round(la.layer_height / SMALL_HEIGHT))
+            for la in levels
+            if HexVector(y=cell[0], x=cell[1]).distance_to(la.world_hex_position) <= 3
+        ]
+        if near_levels:
+            lines.append(f"     levels within 3 cells: {near_levels}")
+        for other, oh in neighbours(reads, cell, index):
+            far = other.heights[1] if other.cells[0] == cell else other.heights[0]
+            ok = "within" if other.excess <= TOLERANCE else "PAST"
+            lines.append(f"     other rail {other.index}: length {other.length}, here {oh:.2f}, "
+                         f"far end {far:.2f}, {ok} its limit")
+        alts.append(end_alternatives(course, cell, port))
+    fits = any_fit(alts[0], alts[1], r.limit)
+    lines.append(f"  alternative readings: a {sorted(alts[0])}, b {sorted(alts[1])}; "
+                 f"within the limit: {fits or 'none'}")
+    return "\n".join(lines)
+
+
+def run_last(courses: Sequence[tuple[str, Course]]) -> None:
+    by_code = dict(courses)
+    for code, index in LAST:
+        print(describe_last(code, by_code[code], index) + "\n")
+    reads = [r for _, c in courses for r in validator_reads(c)]
+    counts = excess_counts(reads)
+    print(f"{len(reads)} STRAIGHT rails read the validator's way; past the limit, by whole "
+          f"small stackers past it: {dict(sorted(counts.items()))}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repro", action="store_true", help="write the live repro course only")
+    parser.add_argument("--last", action="store_true",
+                        help="the five rails still past the limit after the level raise (s55-t71)")
     parser.add_argument("--drop", type=int, default=REPRO_DROP, help="the repro's drop")
     parser.add_argument("--root", type=Path, default=CORPUS)
     parser.add_argument("--out", type=Path, default=OUT_DIR, help="where --repro writes")
@@ -448,7 +631,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"wrote {write_repro(args.drop, args.out)}")
         return 0
     courses = list(load_corpus(args.root))
-    rows = [r for code, c in courses for r in rows_of(code, c)]
+    if args.last:
+        run_last(courses)
+        return 0
+    rows =[r for code, c in courses for r in rows_of(code, c)]
     flagged = [r for r in rows if over(r)]
     print(f"{len(courses)} courses parsed, {len(rows)} STRAIGHT rails read, "
           f"{len(flagged)} past the limit in {len({r.code for r in flagged})} courses; "

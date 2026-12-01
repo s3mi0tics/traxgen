@@ -64,6 +64,8 @@ RAIL_PIECES = frozenset({
     TileKind.SWITCH_RIGHT, TileKind.GOAL_BASIN,
     # Rails into them, falling onto a level (s55-t28).
     TileKind.DROP, TileKind.SPIRAL, TileKind.THREE_ENTRANCE_FUNNEL,
+    # A rail out of its side 5 (s55-t26); a rail into one is UNMEASURED (`_across`).
+    TileKind.CANNON,
 })
 # Pieces the app does not draw a rail to: no connection (s55-t15, into_goal_rail;
 # and no corpus rail ends at one, 0 of 19,836).
@@ -91,6 +93,14 @@ DOWN = 6
 CATCH_EXIT = 2
 CATCH_SIDE_ENTRANCES = frozenset({5, 3})
 LEVEL_KINDS = frozenset({LayerKind.LARGE_LAYER})
+
+# The CANNON: in by side 2, out by side 5 (D114). The rail out of its side 5 may
+# climb: a lone marble went up 6 small stackers over 3 cells, and flat over 2
+# (s55-t26, trail and burst agreeing). Those (length, rise) pairs are the claim;
+# any other climb out of a cannon is UNMEASURED.
+CANNON_IN, CANNON_OUT = 2, 5
+CANNON_CLIMBS = frozenset({(3, 6)})
+UNMEASURED_STEP = "unmeasured:"
 
 # GOAL_RAIL's way in, in its own frame. World side = (2 + hex_rotation) % 6,
 # which is the goal-side rule `(d + 1) % 6` seen from the goal's cell: a goal
@@ -276,6 +286,13 @@ def drop_rule(tile: PlacedTile, entered: int | None, board: Board) -> Through:
     return Through(exits=frozenset({DOWN}))
 
 
+def cannon_rule(tile: PlacedTile, entered: int | None, board: Board) -> Through:
+    """CANNON: in by side 2, out by side 5."""
+    if entered is None or (entered - tile.hex_rotation) % 6 != CANNON_IN:
+        return Through(accepts=False)
+    return Through(exits=frozenset({(CANNON_OUT + tile.hex_rotation) % 6}))
+
+
 def catch_rule(tile: PlacedTile, entered: int | None, board: Board) -> Through:
     """CATCH: in from above or by side 5 or 3, out by side 2."""
     if entered is None:
@@ -306,6 +323,7 @@ PIECE_RULES: Mapping[TileKind, PieceRule] = MappingProxyType(
         TileKind.SPIRAL: drop_rule,
         TileKind.THREE_ENTRANCE_FUNNEL: drop_rule,
         TileKind.CATCH: catch_rule,
+        TileKind.CANNON: cannon_rule,
     }
 )
 
@@ -560,6 +578,14 @@ class _Walk:
             if end is not None and end.kind in RAIL_REFUSED:
                 return door, f"{UNDRAWN} a {end.kind.name} (s55-t15)", far_tile
         drop = self._height(tile) - far_height
+        if far_tile is not None and far_tile.kind is TileKind.CANNON:
+            return door, f"{UNMEASURED_STEP} a rail into a CANNON", far_tile
+        if tile.kind is TileKind.CANNON and drop < 0:
+            if (length, -drop) in CANNON_CLIMBS:
+                return door, None, far_tile
+            return door, (
+                f"{UNMEASURED_STEP} a cannon's rail climbing {-drop} over {length} cells"
+            ), far_tile
         if drop < 0:
             return door, f"{RISES} {-drop}: the marble does not get up it (s55-t11)", far_tile
         if drop > RAIL_MAX_DROP[length]:
@@ -575,6 +601,8 @@ class _Walk:
         """The marble leaves `tile` by `side`, by a rail or into the neighbouring cell."""
         door, blocked, behind = self._across(tile, side)
         nxt = door.cell
+        if blocked is not None and blocked.startswith(UNMEASURED_STEP):
+            return TrackVerdict(TrackStatus.UNMEASURED, blocked, door)
         if blocked is not None:
             return TrackVerdict(TrackStatus.INVALID, f"dead end: {blocked}", door)
         if door in self.on_route:
@@ -636,7 +664,7 @@ class _Walk:
         # flat one onto a level (s55-t28); both then fail in `_enter`. A rail past its
         # limit is not drawn at all.
         if behind is None or (
-            blocked is not None and not blocked.startswith((RISES, BOUNCES))
+            blocked is not None and not blocked.startswith((RISES, BOUNCES, UNMEASURED_STEP))
         ):
             return False
         if not is_on_plate(behind.layer_kind, behind.local_pos):

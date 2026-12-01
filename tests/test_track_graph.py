@@ -735,8 +735,8 @@ HEIGHT_LIVE = {
     "three_entrance_funnel_side0_rail": "bounced",
     "catch_side5_from_raised_curve": "finished",
     "catch_side3_from_raised_curve": "finished",
-    "cannon_rail_up6_len3": "no rule",
-    "cannon_rail_up0_len2": "no rule",
+    "cannon_rail_up6_len3": "finished",
+    "cannon_rail_up0_len2": "finished",
     **{f"{name}_fall{fall}": "finished"
        for fall in (1, 2)
        for name in ("drop_side2_rail", "spiral_side5_rail", "three_entrance_funnel_side0_rail")},
@@ -794,3 +794,37 @@ def test_pillars_without_a_level_are_unmeasured() -> None:
         if layer.layer_id != height_pieces.LEVEL_ID
     ))
     assert check_course(flat).status is TrackStatus.UNMEASURED
+
+
+
+# --- the CANNON (s55-t30, from s55-t26) --------------------------------------------
+
+
+@pytest.mark.parametrize(("rise", "length"), [(7, 3), (6, 2), (4, 4)])
+def test_a_cannon_rail_climbing_other_than_measured_is_unmeasured(rise: int, length: int) -> None:
+    course = height_pieces.build(height_pieces.cannon_up(rise, length))[1]
+    verdict = check_course(course)
+    assert verdict.status is TrackStatus.UNMEASURED and "climbing" in verdict.reason
+
+
+def test_the_climb_belongs_to_the_cannon_alone() -> None:
+    """A rail climbing 6 over 3 cells out of a launch pad still rises: no finish (s55-t11)."""
+    placed = {
+        (t.length, t.drop, t.direction): (t, p)
+        for _, tests, _ in rail_board.build_boards() for t, p in tests
+    }
+    test, pad = placed[(3, 0, 0)]
+    climbing = dataclasses.replace(test, drop=-6)
+    verdict = check_course(rail_board.build_board("t", [(climbing, pad)]))
+    assert verdict.status is TrackStatus.INVALID and "rail rises" in verdict.reason
+
+
+def test_a_cannon_entered_by_another_side_takes_no_marble() -> None:
+    from traxgen.track_graph import cannon_rule
+
+    class _Tile:
+        hex_rotation = 0
+
+    assert cannon_rule(_Tile(), 2, None).accepts  # type: ignore[arg-type]
+    for side in (0, 1, 3, 4, 5):
+        assert not cannon_rule(_Tile(), side, None).accepts  # type: ignore[arg-type]

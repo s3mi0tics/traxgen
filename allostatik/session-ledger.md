@@ -379,3 +379,4 @@ TASK-OPEN s55-t61 base=8c0ac06 scope=traxgen/heights.py,tests/test_heights.py,tr
 TASK-OPEN s55-t62 base=8c0ac06 scope=scripts/probe_board_screen.py,tests/test_probe_board_screen.py
 TASK-OPEN s55-t65 base=8c0ac06 scope=scripts/analyze_run_times.py,tests/test_analyze_run_times.py
 TASK-OPEN s55-t63 base=8c0ac06 scope=
+TASK-CLOSED s55-t60 DONE

@@ -289,3 +289,4 @@ TASK-OPEN s55-t17 base=880393b scope=traxgen/route_search.py,tests/test_route_se
 TASK-CLOSED s55-t17 DONE
 TASK-OPEN s55-t18 base=4afe0e6 scope=traxgen/validator.py,tests/test_validator.py
 TASK-CLOSED s55-t18 DONE
+TASK-OPEN s55-t19 base=b9107ad scope=scripts/rail_board.py,tests/test_rail_board.py

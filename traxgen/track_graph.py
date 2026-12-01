@@ -43,7 +43,7 @@ from traxgen.graph import STARTER_INTRINSIC_PORTS, PlacedTile, course_plate_posi
 from traxgen.heights import tile_heights
 from traxgen.hex import HexVector
 from traxgen.plates import half_hole_cells, is_on_plate
-from traxgen.types import RailKind, TileKind
+from traxgen.types import LayerKind, RailKind, TileKind
 
 # The plate that completes a half-hole sits at this offset from the half-hole's
 # own plate (D066; `plates.is_buildable_on_plate`).
@@ -62,11 +62,35 @@ RISES = "the rail rises"
 RAIL_PIECES = frozenset({
     TileKind.STARTER, TileKind.CURVE, TileKind.CROSS, TileKind.SWITCH_LEFT,
     TileKind.SWITCH_RIGHT, TileKind.GOAL_BASIN,
+    # Rails into them, falling onto a level (s55-t28).
+    TileKind.DROP, TileKind.SPIRAL, TileKind.THREE_ENTRANCE_FUNNEL,
 })
 # Pieces the app does not draw a rail to: no connection (s55-t15, into_goal_rail;
 # and no corpus rail ends at one, 0 of 19,836).
 RAIL_REFUSED = frozenset({TileKind.GOAL_RAIL})
 UNDRAWN = "the app draws no rail to"
+BOUNCES = "a rail onto a level piece must fall"
+
+# Pieces on a transparent level that drop the marble into a CATCH below them in
+# the same cell, by the piece sides they take it in by (s55-t26, t28: by burst
+# and frames, the trail reader cannot follow them): DROP by 2, SPIRAL by 2 and
+# 5, the funnel by 0, 2 and 4. Each was played into a CATCH 6 small stackers
+# below, so that is the only gap measured.
+DROP_ENTRANCES: Mapping[TileKind, frozenset[int]] = MappingProxyType({
+    TileKind.DROP: frozenset({2}),
+    TileKind.SPIRAL: frozenset({2, 5}),
+    TileKind.THREE_ENTRANCE_FUNNEL: frozenset({0, 2, 4}),
+})
+DROP_GAP = 6
+# A side that is not a side: the marble leaving a drop piece downward, and
+# entering the CATCH below from above.
+DOWN = 6
+# The CATCH lets a marble out by its side 2 (corpus: 486 of 486 rail ends;
+# s55-t26). It takes one in from above, or from a piece DROP_GAP higher beside it
+# by its side 5 or 3 (s55-t26, one run each).
+CATCH_EXIT = 2
+CATCH_SIDE_ENTRANCES = frozenset({5, 3})
+LEVEL_KINDS = frozenset({LayerKind.LARGE_LAYER})
 
 # GOAL_RAIL's way in, in its own frame. World side = (2 + hex_rotation) % 6,
 # which is the goal-side rule `(d + 1) % 6` seen from the goal's cell: a goal
@@ -245,6 +269,22 @@ def tracks_rule(tracks: Mapping[int, int | None]) -> PieceRule:
 # The corpus agrees: rail ends on sides 1, 2, 3 and 5 only (s52-t13).
 THREEWAY_TRACKS: Mapping[int, int | None] = MappingProxyType({1: 5, 2: 5, 3: 5, 5: 2})
 
+def drop_rule(tile: PlacedTile, entered: int | None, board: Board) -> Through:
+    """A DROP, SPIRAL or funnel: entered by a way in, the marble goes down."""
+    if entered is None or (entered - tile.hex_rotation) % 6 not in DROP_ENTRANCES[tile.kind]:
+        return Through(accepts=False)
+    return Through(exits=frozenset({DOWN}))
+
+
+def catch_rule(tile: PlacedTile, entered: int | None, board: Board) -> Through:
+    """CATCH: in from above or by side 5 or 3, out by side 2."""
+    if entered is None:
+        return Through(accepts=False)
+    if entered != DOWN and (entered - tile.hex_rotation) % 6 not in CATCH_SIDE_ENTRANCES:
+        return Through(accepts=False)
+    return Through(exits=frozenset({(CATCH_EXIT + tile.hex_rotation) % 6}))
+
+
 curve_rule = tracks_rule(CURVE_TRACKS)
 cross_rule = tracks_rule(CROSS_TRACKS)
 switch_left_rule = tracks_rule(SWITCH_LEFT_TRACKS)
@@ -262,6 +302,10 @@ PIECE_RULES: Mapping[TileKind, PieceRule] = MappingProxyType(
         TileKind.SWITCH_LEFT: switch_left_rule,
         TileKind.SWITCH_RIGHT: switch_right_rule,
         TileKind.THREEWAY: threeway_rule,
+        TileKind.DROP: drop_rule,
+        TileKind.SPIRAL: drop_rule,
+        TileKind.THREE_ENTRANCE_FUNNEL: drop_rule,
+        TileKind.CATCH: catch_rule,
     }
 )
 
@@ -280,12 +324,29 @@ def check_course(course: Course, rules: Mapping[TileKind, PieceRule] = PIECE_RUL
         return TrackVerdict(TrackStatus.UNMEASURED, refusal)
 
     tiles = list(placed_tiles(course))
+    tile_height = {(k, cell): h for k, cell, h in tile_heights(course)}
     by_cell: dict[tuple[int, int], PlacedTile] = {}
-    for tile in tiles:
+    below: dict[tuple[int, int], PlacedTile] = {}
+    for tile in sorted(tiles, key=lambda t: -_height_of(t, tile_height)):
         key = (tile.world_pos.y, tile.world_pos.x)
-        if key in by_cell:
+        if key not in by_cell:
+            by_cell[key] = tile
+            continue
+        upper = by_cell[key]
+        gap = _height_of(upper, tile_height) - _height_of(tile, tile_height)
+        if key in below or upper.kind not in DROP_ENTRANCES or tile.kind is not TileKind.CATCH:
             return TrackVerdict(TrackStatus.UNMEASURED, f"cell {key} holds more than one tile")
-        by_cell[key] = tile
+        if gap != DROP_GAP:
+            return TrackVerdict(
+                TrackStatus.UNMEASURED,
+                f"a {upper.kind.name} {gap} above its CATCH: only {DROP_GAP} measured",
+            )
+        below[key] = tile
+    for key, tile in by_cell.items():
+        if tile.kind in DROP_ENTRANCES and key not in below:
+            return TrackVerdict(
+                TrackStatus.UNMEASURED, f"a {tile.kind.name} with no CATCH below: unmeasured"
+            )
     unruled = sorted({t.kind.name for t in tiles if t.kind not in rules})
     if unruled:
         return TrackVerdict(TrackStatus.UNMEASURED, f"no measured rule for {', '.join(unruled)}")
@@ -295,7 +356,7 @@ def check_course(course: Course, rules: Mapping[TileKind, PieceRule] = PIECE_RUL
     if not is_on_plate(starters[0].layer_kind, starters[0].local_pos):
         return TrackVerdict(TrackStatus.UNMEASURED, "starter is off its plate's footprint")
 
-    heights = {cell: h for _, cell, h in tile_heights(course)}
+    heights = {cell: _height_of(t, tile_height) for cell, t in by_cell.items()}
     rails = _rails(course)
     if isinstance(rails, str):
         return TrackVerdict(TrackStatus.UNMEASURED, rails)
@@ -308,8 +369,15 @@ def check_course(course: Course, rules: Mapping[TileKind, PieceRule] = PIECE_RUL
     beside = _side_by_side_at_two_heights(by_cell, heights, rails)
     if beside is not None:
         return TrackVerdict(TrackStatus.UNMEASURED, beside)
-    walk = _Walk(by_cell, rules, Board(frozenset(course_plate_positions(course))), heights, rails)
+    walk = _Walk(
+        by_cell, rules, Board(frozenset(course_plate_positions(course))), heights, rails,
+        below, {cell: _height_of(t, tile_height) for cell, t in below.items()},
+    )
     return walk.launch(starters[0])
+
+
+def _height_of(tile: PlacedTile, heights: Mapping[tuple[TileKind, tuple[int, int]], int]) -> int:
+    return heights.get((tile.kind, (tile.world_pos.y, tile.world_pos.x)), 0)
 
 
 # A rail end, keyed by the world cell and the world side it leaves by: the far
@@ -350,7 +418,7 @@ def _side_by_side_at_two_heights(
     heights: Mapping[tuple[int, int], int],
     rails: RailEnds,
 ) -> str | None:
-    """Why two neighbouring pieces put the course outside what was measured, or None."""
+    """Why a rail and a piece share a cell's side, which no run has measured; or None."""
     for cell, tile in by_cell.items():
         for side in range(6):
             nxt = tile.world_pos.neighbor(side)
@@ -358,23 +426,26 @@ def _side_by_side_at_two_heights(
                 continue
             if (cell, side) in rails:
                 return f"cell {cell} has a rail and a piece beside it on side {side}"
-            if heights[cell] != heights[(nxt.y, nxt.x)]:
-                return (
-                    f"pieces side by side at heights {heights[cell]} and "
-                    f"{heights[(nxt.y, nxt.x)]}: unmeasured"
-                )
+            # Heights are checked where a marble crosses (`_Walk._enter`): a
+            # difference matters only on an edge a route uses (s55-t29).
     return None
 
 
 def _unmodelled(course: Course) -> str | None:
     """Why this course is outside the first build, or None."""
-    if course.pillar_construction_data:
-        return "course has pillars"
+    levels = {
+        layer.layer_id for layer in course.layer_construction_data
+        if layer.layer_height != 0.0 and layer.layer_kind in LEVEL_KINDS
+    }
+    for pillar in course.pillar_construction_data:
+        # Only the pillars that hold a level up, standing on the baseplates (s55-t26).
+        if pillar.upper_layer_id not in levels:
+            return "course has pillars that hold no level"
     if any(w.balcony_construction_datas for w in course.wall_construction_data):
         return "course has balconies"
     for layer in course.layer_construction_data:
-        if layer.layer_height != 0.0:
-            return f"layer {layer.layer_id} is raised"
+        if layer.layer_height != 0.0 and layer.layer_id not in levels:
+            return f"layer {layer.layer_id} is raised and not a level"
         for cell in layer.cell_construction_datas:
             if cell.tree_node_data.children:
                 return f"layer {layer.layer_id} has a stacked cell"
@@ -400,12 +471,16 @@ class _Walk:
         board: Board,
         heights: Mapping[tuple[int, int], int] | None = None,
         rails: RailEnds | None = None,
+        below: Mapping[tuple[int, int], PlacedTile] | None = None,
+        below_heights: Mapping[tuple[int, int], int] | None = None,
     ) -> None:
         self.by_cell = by_cell
         self.rules = rules
         self.board = board
         self.heights = heights or {}
         self.rails = rails or {}
+        self.below = below or {}
+        self.below_heights = below_heights or {}
         self.on_route: set[Doorway] = set()
         self.done: set[Doorway] = set()
 
@@ -445,34 +520,60 @@ class _Walk:
                 return verdict
         return None
 
-    def _across(self, tile: PlacedTile, side: int) -> tuple[Doorway, str | None]:
-        """The doorway a marble leaving `tile` by `side` crosses into, and why it cannot,
-        if it cannot: by a rail when one leaves there, else into the neighbouring cell."""
+    def _height(self, tile: PlacedTile) -> int:
+        cell = (tile.world_pos.y, tile.world_pos.x)
+        if self.below.get(cell) is tile:
+            return self.below_heights.get(cell, 0)
+        return self.heights.get(cell, 0)
+
+    def _beside(self, tile: PlacedTile, cell: tuple[int, int]) -> PlacedTile | None:
+        """The piece in `cell` on `tile`'s own surface: a level piece touches only level
+        pieces, a baseplate piece only baseplate pieces (s55-t29)."""
+        on_level = tile.layer_kind in LEVEL_KINDS
+        for other in (self.by_cell.get(cell), self.below.get(cell)):
+            if other is not None and (other.layer_kind in LEVEL_KINDS) == on_level:
+                return other
+        return None
+
+    def _across(
+        self, tile: PlacedTile, side: int
+    ) -> tuple[Doorway, str | None, PlacedTile | None]:
+        """The doorway a marble leaving `tile` by `side` crosses into, why it cannot if it
+        cannot, and the piece behind it: down into the CATCH below, by a rail when one
+        leaves there, else into the neighbouring cell."""
         here = (tile.world_pos.y, tile.world_pos.x)
+        if side == DOWN:
+            catch = self.below.get(here)
+            door = Doorway(cell=tile.world_pos, side=DOWN, height=self.below_heights.get(here, 0))
+            return door, None, catch
         rail = self.rails.get((here, side))
         if rail is None:
             nxt = tile.world_pos.neighbor(side)
-            return Doorway(cell=nxt, side=(side + 3) % 6, height=self.heights.get(here, 0)), None
+            behind = self._beside(tile, (nxt.y, nxt.x))
+            height = self._height(behind) if behind is not None else 0
+            return Doorway(cell=nxt, side=(side + 3) % 6, height=height), None, behind
         far, far_side, length = rail
         far_height = self.heights.get((far.y, far.x), 0)
         door = Doorway(cell=far, side=far_side, height=far_height)
         far_tile = self.by_cell.get((far.y, far.x))
         for end in (tile, far_tile):
             if end is not None and end.kind in RAIL_REFUSED:
-                return door, f"{UNDRAWN} a {end.kind.name} (s55-t15)"
-        drop = self.heights.get(here, 0) - far_height
+                return door, f"{UNDRAWN} a {end.kind.name} (s55-t15)", far_tile
+        drop = self._height(tile) - far_height
         if drop < 0:
-            return door, f"{RISES} {-drop}: the marble does not get up it (s55-t11)"
+            return door, f"{RISES} {-drop}: the marble does not get up it (s55-t11)", far_tile
         if drop > RAIL_MAX_DROP[length]:
             return door, (
                 f"the rail drops {drop}, past {RAIL_MAX_DROP[length]} for its length "
                 f"{length}: the app does not draw it (s55-t11)"
-            )
-        return door, None
+            ), far_tile
+        if drop < 1 and far_tile is not None and far_tile.layer_kind in LEVEL_KINDS:
+            return door, f"{BOUNCES}: flat, the marble rolls back (s55-t28)", far_tile
+        return door, None, far_tile
 
     def _enter(self, tile: PlacedTile, side: int) -> TrackVerdict | None:
         """The marble leaves `tile` by `side`, by a rail or into the neighbouring cell."""
-        door, blocked = self._across(tile, side)
+        door, blocked, behind = self._across(tile, side)
         nxt = door.cell
         if blocked is not None:
             return TrackVerdict(TrackStatus.INVALID, f"dead end: {blocked}", door)
@@ -482,9 +583,11 @@ class _Walk:
             )
         if door in self.done:
             return None
-        behind = self.by_cell.get((nxt.y, nxt.x))
         if behind is None:
             return TrackVerdict(TrackStatus.INVALID, "dead end: nothing behind this doorway", door)
+        unmeasured = self._unmeasured_step(tile, side, behind)
+        if unmeasured is not None:
+            return TrackVerdict(TrackStatus.UNMEASURED, unmeasured, door)
         if not is_on_plate(behind.layer_kind, behind.local_pos):
             return TrackVerdict(
                 TrackStatus.INVALID,
@@ -509,15 +612,35 @@ class _Walk:
         self.done.add(door)
         return verdict
 
+    def _unmeasured_step(self, tile: PlacedTile, side: int, behind: PlacedTile) -> str | None:
+        """Why stepping from `tile` by `side` into the piece beside it is outside what was
+        measured: pieces side by side at different heights, except into a CATCH
+        DROP_GAP lower by its side 5 or 3 (s55-t26). Rails and drops are not steps."""
+        here = (tile.world_pos.y, tile.world_pos.x)
+        if side == DOWN or (here, side) in self.rails:
+            return None
+        high, low = self._height(tile), self._height(behind)
+        if high == low:
+            return None
+        entered = ((side + 3) % 6 - behind.hex_rotation) % 6
+        if (behind.kind is TileKind.CATCH and high - low == DROP_GAP
+                and entered in CATCH_SIDE_ENTRANCES):
+            return None
+        return f"pieces side by side at heights {high} and {low}: unmeasured"
+
     def _accepts(self, tile: PlacedTile, side: int) -> bool:
         """Whether the piece across `side` (beside it, or at a rail's far end) is on its
         plate and takes the marble in there; a rail the marble cannot cross is no connection."""
-        door, blocked = self._across(tile, side)
-        behind = self.by_cell.get((door.cell.y, door.cell.x))
-        # A rising rail is drawn and a marble loads onto it (s55-t11, L2d-2); it
-        # then fails in `_enter`. A rail past its limit is not drawn at all.
-        if behind is None or (blocked is not None and not blocked.startswith(RISES)):
+        door, blocked, behind = self._across(tile, side)
+        # A rising rail is drawn and a marble loads onto it (s55-t11, L2d-2), as does a
+        # flat one onto a level (s55-t28); both then fail in `_enter`. A rail past its
+        # limit is not drawn at all.
+        if behind is None or (
+            blocked is not None and not blocked.startswith((RISES, BOUNCES))
+        ):
             return False
         if not is_on_plate(behind.layer_kind, behind.local_pos):
             return False
+        if self._unmeasured_step(tile, side, behind) is not None:
+            return True  # the walk then reports it UNMEASURED rather than guessing
         return self.rules[behind.kind](behind, door.side, self.board).accepts

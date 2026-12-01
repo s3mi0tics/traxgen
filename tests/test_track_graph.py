@@ -159,11 +159,11 @@ def test_a_piece_with_no_rule_makes_the_course_unmeasured() -> None:
     course = course_of(
         (TileKind.STARTER, (0, 0), 0),
         (TileKind.GOAL_RAIL, (-1, 0), 3),
-        (TileKind.SPIRAL, (-4, 3), 0),
+        (TileKind.VOLCANO, (-4, 3), 0),
     )
     verdict = check_course(course)
     assert verdict.status is TrackStatus.UNMEASURED
-    assert "SPIRAL" in verdict.reason
+    assert "VOLCANO" in verdict.reason
 
 
 def test_two_valid_connections_are_two_routes_both_caught() -> None:
@@ -230,9 +230,9 @@ def test_a_ring_of_pieces_is_a_loop_named_at_its_doorway() -> None:
     assert not set(others) & set(RING)  # only one piece attached to the starter
     course = course_of(
         (TileKind.STARTER, (starter.y, starter.x), 1),
-        *((TileKind.SPIRAL, (c.y, c.x), 0) for c in RING),
+        *((TileKind.VOLCANO, (c.y, c.x), 0) for c in RING),
     )
-    verdict = check_course(course, rules={**PIECE_RULES, TileKind.SPIRAL: ring_rule})
+    verdict = check_course(course, rules={**PIECE_RULES, TileKind.VOLCANO: ring_rule})
     assert verdict.status is TrackStatus.INVALID
     assert verdict.reason.startswith("loop")
     # RING[0] is entered twice by *different* sides (from the starter, then from
@@ -248,7 +248,7 @@ def test_without_the_ring_rule_the_same_course_is_unmeasured() -> None:
     starter = CENTRE + HexVector(y=2 * HEX_DIRECTIONS[0][0], x=2 * HEX_DIRECTIONS[0][1])
     course = course_of(
         (TileKind.STARTER, (starter.y, starter.x), 1),
-        *((TileKind.SPIRAL, (c.y, c.x), 0) for c in RING),
+        *((TileKind.VOLCANO, (c.y, c.x), 0) for c in RING),
     )
     assert check_course(course).status is TrackStatus.UNMEASURED
 
@@ -550,9 +550,9 @@ def test_a_route_back_into_its_own_switch_is_unmeasured() -> None:
     course = course_of(
         (TileKind.STARTER, (RING[0].y, RING[0].x), 1),
         (TileKind.SWITCH_LEFT, (CENTRE.y, CENTRE.x), 0),
-        *((TileKind.SPIRAL, (c.y, c.x), 0) for c in RING[2:5]),
+        *((TileKind.VOLCANO, (c.y, c.x), 0) for c in RING[2:5]),
     )
-    verdict = check_course(course, rules={**PIECE_RULES, TileKind.SPIRAL: back_round})
+    verdict = check_course(course, rules={**PIECE_RULES, TileKind.VOLCANO: back_round})
     assert verdict.status is TrackStatus.UNMEASURED, verdict
     assert verdict.at == Doorway(cell=CENTRE, side=4)
 
@@ -674,15 +674,15 @@ def test_every_rail_landing_reads_as_the_app_played_it(name: str) -> None:
 
 def test_a_rail_end_at_an_unmeasured_piece_is_unmeasured() -> None:
     """Swap the CROSS in into_cross for a piece with a rule but no rail run: none exist yet,
-    so inject a rule for SPIRAL and check the rail end is still refused."""
+    so inject a rule for VOLCANO and check the rail end is still refused."""
     placed = {s.name: (s, p) for _, tests, _ in rail_landings.build_boards() for s, p in tests}
     spec, pad = placed["into_cross"]
     swapped = dataclasses.replace(spec, tiles=tuple(
-        (TileKind.SPIRAL if k is TileKind.CROSS else k, off, r, h) for k, off, r, h in spec.tiles
+        (TileKind.VOLCANO if k is TileKind.CROSS else k, off, r, h) for k, off, r, h in spec.tiles
     ))
-    rules = {**PIECE_RULES, TileKind.SPIRAL: PIECE_RULES[TileKind.CROSS]}
+    rules = {**PIECE_RULES, TileKind.VOLCANO: PIECE_RULES[TileKind.CROSS]}
     verdict = check_course(rail_landings.build([(swapped, pad)], "alone"), rules)
-    assert verdict.status is TrackStatus.UNMEASURED and "SPIRAL" in verdict.reason
+    assert verdict.status is TrackStatus.UNMEASURED and "VOLCANO" in verdict.reason
 
 
 
@@ -718,3 +718,79 @@ def test_each_threeway_ring_reads_as_the_app_played_it(rotation: int) -> None:
         assert verdict.status is TrackStatus.INVALID and "no marble" in verdict.reason
     else:
         assert verdict.status is TrackStatus.VALID, verdict
+
+
+# --- drops, spirals, funnels and catches (s55-t29, from s55-t26 and t28) ---------
+
+import scripts.height_pieces as height_pieces  # noqa: E402
+
+# Each height-piece course as the app played it, read by burst and frames.
+HEIGHT_LIVE = {
+    "drop_side2_adjacent": "finished",
+    "drop_side2_rail": "bounced",
+    "spiral_side2_adjacent": "finished",
+    "spiral_side5_rail": "bounced",
+    "three_entrance_funnel_side2_adjacent": "finished",
+    "three_entrance_funnel_side4_adjacent": "finished",
+    "three_entrance_funnel_side0_rail": "bounced",
+    "catch_side5_from_raised_curve": "finished",
+    "catch_side3_from_raised_curve": "finished",
+    "cannon_rail_up6_len3": "no rule",
+    "cannon_rail_up0_len2": "no rule",
+    **{f"{name}_fall{fall}": "finished"
+       for fall in (1, 2)
+       for name in ("drop_side2_rail", "spiral_side5_rail", "three_entrance_funnel_side0_rail")},
+}
+
+
+def test_every_height_piece_course_has_a_live_reading() -> None:
+    assert {t.name for t in height_pieces.TESTS} == set(HEIGHT_LIVE)
+
+
+@pytest.mark.parametrize("name", sorted(HEIGHT_LIVE))
+def test_every_height_piece_course_reads_as_the_app_played_it(name: str) -> None:
+    [test] = [t for t in height_pieces.TESTS if t.name == name]
+    _, course = height_pieces.build(test)
+    verdict = check_course(course)
+    live = HEIGHT_LIVE[name]
+    if live == "finished":
+        assert verdict.status is TrackStatus.VALID, verdict
+    elif live == "bounced":
+        assert verdict.status is TrackStatus.INVALID and "must fall" in verdict.reason, verdict
+    else:
+        assert verdict.status is TrackStatus.UNMEASURED and "CANNON" in verdict.reason
+
+
+def _with_gap(name: str, gap: int) -> Course:
+    """The named level course with its level moved so the drop piece stands `gap` up."""
+    [test] = [t for t in height_pieces.TESTS if t.name == name]
+    _, course = height_pieces.build(test)
+    layers = tuple(
+        dataclasses.replace(layer, layer_height=gap * 0.36)
+        if layer.layer_id == height_pieces.LEVEL_ID else layer
+        for layer in course.layer_construction_data
+    )
+    return dataclasses.replace(course, layer_construction_data=layers)
+
+
+@pytest.mark.parametrize("gap", [5, 7])
+def test_a_drop_at_an_unmeasured_gap_is_unmeasured(gap: int) -> None:
+    verdict = check_course(_with_gap("drop_side2_adjacent", gap))
+    assert verdict.status is TrackStatus.UNMEASURED and "only 6 measured" in verdict.reason
+
+
+def test_a_drop_with_no_catch_below_is_unmeasured() -> None:
+    [test] = [t for t in height_pieces.TESTS if t.name == "drop_side2_adjacent"]
+    bare = dataclasses.replace(test, base=tuple(b for b in test.base if b[0] is not TileKind.CATCH))
+    _, course = height_pieces.build(bare)
+    verdict = check_course(course)
+    assert verdict.status is TrackStatus.UNMEASURED and "no CATCH below" in verdict.reason
+
+
+def test_pillars_without_a_level_are_unmeasured() -> None:
+    _, course = height_pieces.build(height_pieces.TESTS[0])
+    flat = dataclasses.replace(course, layer_construction_data=tuple(
+        layer for layer in course.layer_construction_data
+        if layer.layer_id != height_pieces.LEVEL_ID
+    ))
+    assert check_course(flat).status is TrackStatus.UNMEASURED

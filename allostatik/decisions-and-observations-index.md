@@ -144,6 +144,7 @@ D114 · The CANNON is one-way: in by piece side 2, ball out by side 5; a marble 
 D115 · A control course that renders wrong is a failed run, whatever the play button says (2026-11-24, s53) → decisions.md:132, body 71w
 D116 · The finish check also reads light that comes and goes, as a second opinion (2026-11-30, s53) → decisions.md:133, body 92w
 D117 · Where each trail ends decides whether a marble finished; the burst is a labelled guess where the trail can't be read (2026-11-30, s53) → decisions.md:134, body 107w
+D118 · `generate --search` hands out the route search's courses, checked before any is written (2026-11-30, s54) → decisions.md:135, body 170w
 
 ## Observations
 
@@ -236,3 +237,7 @@ kind. Promotion means three or more firings across separate sessions.*
 #78 · **A number from a fan source went into code without its unit, and the corpus would have caught it the day it was written.** → observations.md:160, body 67w
 #79 · **A doubt Colby raised was filed as a plan item and then built around for four sessions.** → observations.md:166, body 70w
 #80 · **A same-boot retry fixes a failure in the app's start, not one in the boot.** → observations.md:168, body 58w
+#81 · **A finish check calibrated only on finishes passed the first miss that ended inside the goal's cell.** → observations.md:172, body 106w
+#82 · **Three builders working from one spec agreed on behaviour, so the defects that survived came from outside the arena.** → observations.md:174, body 82w
+#83 · **The fan-out was sized to the default guideline, not to the budget Colby said he had.** → observations.md:176, body 126w
+#84 · **A chained shell command committed a task close after the scope check refused it.** → observations.md:178, body 79w

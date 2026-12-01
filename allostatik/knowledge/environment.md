@@ -4,7 +4,7 @@ Project-runtime environment context. Machine-wide setup lives in the user-scope 
 
 > **Never put secrets here.** Env-var *names*, ports, and URLs are fine; actual keys, tokens, passwords, and credentials are not — these files are meant to be committed.
 
-**Last updated:** 2026-11-30 (s53)
+**Last updated:** 2026-11-30 (s54)
 
 ## Runtime
 
@@ -63,6 +63,12 @@ Project-runtime environment context. Machine-wide setup lives in the user-scope 
 - **Read the Mac's memory before blaming the emulator** (s49, #70). `sysctl vm.swapusage` and `uptime`; on 2026-11-02 swap was 18.4 of 19.5 GB used and every emulator boot failed its first app launch. In Activity Monitor: the Memory tab's *Memory Pressure* graph (green, yellow, red) and *Swap Used*. BambuStudio (~5 GB) and Docker's virtual machines (~9 GB) are the big ones to quit before a render session.
 
 - **s52 tools.** `uv run python -m scripts.search_routes [--upload]` generates courses the checker calls VALID (manifest `screenshots/ring_board/routes.json`); `scripts.probe_goal_basin` builds the basin board; `scripts.read_trail_ends <frames dir> <manifest> [key]` reads where each trail ends (standard square; pads closer than two cells claim each other's trails). `sh allostatik/scripts/state-check.sh` is the open's clean-start check (D109); this session's auto-mode classifier refused to run it, so Colby runs it.
+- **s54 tools.**
+  - `uv run python -m traxgen generate --set vertical-starter --board standard-square --search --count N --out x.course` writes `x-1.course` .. `x-N.course` (D118).
+  - `uv run python -m scripts.probe_trail_cases [--upload]` builds s54-t6's five stress courses into `screenshots/trail_cases/`.
+  - `scripts.search_routes.course_of(route)` still takes the one argument s53's recipe uses.
+  - For several codes, `uv run python -m scripts.probe_finish_frames --link CODE ...` plays them all in one boot and keeps the frames. On 2026-11-30 it played 4 of 4 while `render_course --fresh` died before loading in 3 of 5 boots.
+  - Workflow and `isolation: worktree` agents put their worktrees under `.claude/worktrees/` inside the repo, where `task_check` counts them as changed files. Remove them (`git worktree remove`) once their branches are committed.
 - **s53 tools.** `uv run python -m scripts.render_course CODE --fresh --detect-finish --course FILE` judges the finish by trail (D117); `FILE` is the `.course` the code was uploaded from (rebuild a generated route with `scripts.search_routes.course_of` and check its sha256 against `routes.json`). The reader is `traxgen/trail.py`; `scripts.read_trail_ends` is its command line over saved frames, and wants one manifest entry, not `routes.json`'s list.
 - **The Play Store's pending GraviTrax is 2.8.1** (store page 2026-10-12, s52-t1); preflight refuses it.
 - **Memory on this Mac, 2026-11-24 (s52, #70):** free-percentage near 31% with 21 GB of swap was not enough; Colby's safety program's Docker containers (three VS Code dev containers ~0.9 GB each, seven Supabase containers ~0.6 GB) were the movable load, and stopping them dropped swap 21.7 -> 18.9 GB. Docker Desktop's own engine struggled to stop one; quitting Docker Desktop is the cleaner move. Screenshots on this Mac save to `~/Screenshots`.

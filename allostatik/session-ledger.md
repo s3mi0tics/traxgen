@@ -250,3 +250,5 @@ TASK-OPEN s54-t6 base=2427006 scope=scripts/probe_trail_cases.py,tests/test_prob
 TASK-CLOSED s54-t6 STOPPED
 TASK-OPEN s54-t7 base=d68e978 scope=
 TASK-CLOSED s54-t7 DONE
+CLOSED s54
+STEP-BLOCKED close 6/8 push not available here

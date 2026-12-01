@@ -144,6 +144,26 @@ def test_a_finishing_run_is_read_and_play_comes_after_both_guards(tmp_path: Path
     assert [t for t in taps if t > checks[-1]] == taps[-4:]
 
 
+def test_the_play_frames_are_kept_beside_the_screenshot(tmp_path: Path) -> None:
+    """s55-t5: the before-play and last frames, byte for byte, so a verdict can be re-read."""
+    trail_end = frame(sparkles=1)  # a still last screen unlike the one before play
+    run = [IDLE, IDLE, frame(stop=True), frame(stop=True, sparkles=20)] + [trail_end] * 4
+    fake = FakeAdb(screencap_pngs=run)
+    result = render_course(CODE, ctx=ctx_with(fake), screenshot_dir=tmp_path, detect_finish=True)
+    assert result.play_frames is not None
+    before, last = result.play_frames
+    assert before.parent == last.parent == result.screenshot.parent
+    assert before.read_bytes() == IDLE
+    assert last.read_bytes() == trail_end
+
+
+def test_without_detect_finish_no_play_frames_are_kept(tmp_path: Path) -> None:
+    fake = FakeAdb(screencap_pngs=FINISHING_RUN)
+    result = render_course(CODE, ctx=ctx_with(fake), screenshot_dir=tmp_path, cleanup=False)
+    assert result.play_frames is None
+    assert sorted(p.name for p in tmp_path.iterdir()) == [f"rendered_{CODE}.png"]
+
+
 def test_the_before_frame_is_captured_after_the_screenshot_not_reused(tmp_path: Path) -> None:
     """The burst is counted against the screen just before play, not the screenshot.
 
@@ -170,6 +190,7 @@ def test_a_refused_screen_is_never_played(tmp_path: Path) -> None:
     with pytest.raises(RefusedScreenError):
         render_course(CODE, ctx=ctx_with(fake), screenshot_dir=tmp_path, detect_finish=True)
     assert not fake.has(IS_PLAY)
+    assert not list(tmp_path.glob("*_last.png"))
 
 
 # --- the watch loop's exits ----------------------------------------------------

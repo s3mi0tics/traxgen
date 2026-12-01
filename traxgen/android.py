@@ -1361,6 +1361,9 @@ class RenderResult(NamedTuple):
     validity: str | None  # placement: 'active' | 'inactive' | None (when not detected)
     finish: FinishReading | None = None  # the burst; None when not detected
     trail: TrailReading | None = None  # None when not detected or no course given
+    # The frame before play and the last frame after it, saved beside the
+    # screenshot so a verdict can be re-read (s55-t5); None when play never ran.
+    play_frames: tuple[Path, Path] | None = None
 
 
 # Known control renders: share code -> md5 of the screenshot a good render
@@ -1576,6 +1579,7 @@ def render_course(
     # is no course to run, and a reading from it would be about nothing.
     finish = None
     trail_reading = None
+    play_frames: tuple[Path, Path] | None = None
     watch_error: AndroidAutomationError | None = None
     if detect_finish and not refusal:
         try:
@@ -1583,6 +1587,13 @@ def render_course(
         except AndroidAutomationError as exc:
             watch_error = exc
         else:
+            if frames:
+                play_frames = (
+                    screenshot_dir / f"{name}_before_play.png",
+                    screenshot_dir / f"{name}_last.png",
+                )
+                play_frames[0].write_bytes(before)
+                play_frames[1].write_bytes(frames[-1])
             finish = judge_finish(before, frames)
             if course is not None and finish.status is not FinishStatus.UNJUDGED:
                 trail_reading = _read_trail(before, frames[-1], course)
@@ -1613,7 +1624,11 @@ def render_course(
         raise refusal
 
     return RenderResult(
-        screenshot=out_path, validity=validity, finish=finish, trail=trail_reading
+        screenshot=out_path,
+        validity=validity,
+        finish=finish,
+        trail=trail_reading,
+        play_frames=play_frames,
     )
 
 

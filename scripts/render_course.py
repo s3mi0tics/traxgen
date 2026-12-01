@@ -246,6 +246,9 @@ def _run(args: argparse.Namespace) -> int:
         return 3
 
     print(f"screenshot saved: {result.screenshot}", file=sys.stderr)
+    if result.play_frames is not None:
+        before, last = result.play_frames
+        print(f"play frames saved: {before} {last}", file=sys.stderr)
     if result.validity is not None:
         print(f"play button: {result.validity}", file=sys.stderr)
     if result.finish is not None:

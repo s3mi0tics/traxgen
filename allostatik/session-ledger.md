@@ -308,3 +308,4 @@ TASK-CLOSED s55-t26 DONE
 TASK-OPEN s55-t27 base=6b1710b scope=traxgen/trail.py,tests/test_trail.py
 TASK-CLOSED s55-t27 DONE
 TASK-OPEN s55-t28 base=6d1f0d6 scope=scripts/height_pieces.py,tests/test_height_pieces.py
+TASK-CLOSED s55-t28 DONE

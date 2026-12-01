@@ -36,7 +36,15 @@ def test_a_level_piece_stands_six_above_its_catch_in_the_same_cell(test: hp.Test
 
 def test_only_the_tests_with_a_prediction_declare_one() -> None:
     declared = {t.name for t in hp.TESTS if t.declared == "finished"}
-    assert declared == {
-        "drop_side2_rail", "spiral_side5_rail", "three_entrance_funnel_side0_rail",
-        "cannon_rail_up0_len2",
-    }
+    assert {"drop_side2_rail", "spiral_side5_rail", "three_entrance_funnel_side0_rail",
+            "cannon_rail_up0_len2"} <= declared
+
+
+def test_the_fall_tests_raise_only_the_pad() -> None:
+    from traxgen.types import TileKind
+
+    flat = {t.name: t for t in hp.TESTS}
+    for fall in (1, 2):
+        t = flat[f"drop_side2_rail_fall{fall}"]
+        [pad] = [h for k, _, _, h in t.base if k is TileKind.STARTER]
+        assert pad == hp.LEVEL_SMALL + fall

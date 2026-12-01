@@ -104,7 +104,7 @@ CATCH_OUT = rot_for(2, E)                    # CATCH out by side 2, facing E
 BASIN = (off(E, E, E), basin_rotation(E))
 
 
-def drop_into_catch(kind: K, side: int, feed: str) -> Test:
+def drop_into_catch(kind: K, side: int, feed: str, fall: int = 0) -> Test:
     """`kind` on the level at D entered by piece side `side`; CATCH below on the base; basin."""
     catch = (K.CATCH, D, CATCH_OUT, 0)
     goal = (K.GOAL_BASIN, BASIN[0], BASIN[1], 0)
@@ -119,8 +119,9 @@ def drop_into_catch(kind: K, side: int, feed: str) -> Test:
     # level), joined by a flat short STRAIGHT rail to D's NE side.
     piece = (kind, D, rot_for(side, NE))
     pad_cell = off(E, E, NE, NE)
-    pad = (K.STARTER, pad_cell, starter_rot(SW), LEVEL_SMALL)
-    return Test(f"{kind.name.lower()}_side{side}_rail", (catch, goal, pad), (piece,),
+    pad = (K.STARTER, pad_cell, starter_rot(SW), LEVEL_SMALL + fall)
+    suffix = f"_fall{fall}" if fall else ""
+    return Test(f"{kind.name.lower()}_side{side}_rail{suffix}", (catch, goal, pad), (piece,),
                 ((pad_cell, False, D, True, SW),),
                 f"{kind.name} in by {side} from a flat 2-cell rail at the level's height",
                 "finished")
@@ -171,6 +172,11 @@ TESTS: tuple[Test, ...] = (
     catch_from_beside(3),
     cannon_up(6, 3),
     cannon_up(0, 2),
+    # #41 (s55-t28): the flat rail-fed tests bounced back; the same with the pad 1 and 2
+    # higher, as the corpus' rails into level pieces fall.
+    *(drop_into_catch(kind, side, "rail", fall)
+      for fall in (1, 2)
+      for kind, side in ((K.DROP, 2), (K.SPIRAL, 5), (K.THREE_ENTRANCE_FUNNEL, 0))),
 )
 
 

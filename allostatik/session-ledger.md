@@ -350,3 +350,8 @@ TASK-OPEN s55-t49 base=3350a76 scope=scripts/probe_board_screen.py,tests/test_pr
 TASK-OPEN s55-t50 base=3350a76 scope=scripts/perpetual_probe.py,tests/test_perpetual_probe.py,allostatik/knowledge/docs/perpetual-feasibility.md
 TASK-OPEN s55-t51 base=2570908 scope=
 TASK-CLOSED s55-t51 DONE
+TASK-CLOSED s55-t39 DONE
+TASK-CLOSED s55-t40 DONE
+TASK-CLOSED s55-t43 DONE
+TASK-CLOSED s55-t45 DONE
+TASK-CLOSED s55-t48 DONE

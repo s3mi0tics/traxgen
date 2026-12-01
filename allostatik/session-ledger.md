@@ -295,3 +295,4 @@ TASK-OPEN s55-t20 base=b548378 scope=traxgen/validator.py,tests/test_validator.p
 TASK-CLOSED s55-t20 DONE
 TASK-OPEN s55-t21 base=23386d6 scope=scripts/read_ring_exits.py,tests/test_read_ring_exits.py
 TASK-CLOSED s55-t21 DONE
+TASK-OPEN s55-t22 base=ad47222 scope=traxgen/track_graph.py,tests/test_track_graph.py,traxgen/route_search.py,tests/test_route_search.py

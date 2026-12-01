@@ -1,0 +1,137 @@
+"""deliver: a palette in, only share codes finished by trail out (s55-t7).
+
+Path: traxgen/tests/test_deliver.py
+"""
+
+from __future__ import annotations
+
+import io
+import json
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+import scripts.deliver as deliver
+from traxgen.android import FinishReading, FinishStatus
+from traxgen.inventory import PRO_VERTICAL_STARTER_SET
+from traxgen.plates import STANDARD_SQUARE
+from traxgen.route_search import order_key, search
+from traxgen.track_graph import TrackStatus, check_course
+from traxgen.trail import TrailReading
+
+
+@pytest.fixture(scope="module")
+def six() -> list[deliver.Candidate]:
+    return deliver.candidates(PRO_VERTICAL_STARTER_SET, 6, 3)
+
+
+def test_spread_reaches_six_launch_pads_not_one(six: list[deliver.Candidate]) -> None:
+    pads = {c.route.tiles[0][1] for c in six}
+    assert len(pads) == 6
+    assert all(check_course(c.course).status is TrackStatus.VALID for c in six)
+    assert all(len(c.route.middle) == 3 for c in six)
+
+
+def test_spread_takes_every_route_when_there_are_fewer_than_asked() -> None:
+    routes = list(search(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=0))
+    assert deliver.spread(routes[:4], 10) == sorted(routes[:4], key=order_key)
+    assert deliver.spread([], 3) == []
+
+
+def test_candidates_clear_the_toolbar(six: list[deliver.Candidate]) -> None:
+    assert all(deliver.readable(c.route) for c in six)
+
+
+# --- only a finish by trail is handed out ----------------------------------------
+
+BURST_HIT = FinishReading(FinishStatus.FINISHED, 900, 10, "sparkle burst", 30)
+BURST_MISS = FinishReading(FinishStatus.NOT_FINISHED, 9, 10, "no burst", 0)
+
+
+def _fake_play(outcomes: dict[int, str]):
+    """A player that saves blank frames; `outcomes` by candidate index: error or frames."""
+    def play_all(plan: list[tuple[str, Path]]) -> dict[str, dict[str, object]]:
+        out = {}
+        for i, (code, folder) in enumerate(plan):
+            if outcomes.get(i) == "error":
+                out[code] = {"attempt": 2, "error": "RefusedScreenError: build tutorial"}
+                continue
+            blank = Image.new("RGB", (2400, 1080), (40, 140, 190))
+            blank.save(folder / "before.png")
+            blank.save(folder / "after_00.png")
+            out[code] = {"attempt": 1, "frames": 1}
+        return out
+    return play_all
+
+
+def test_only_codes_finished_by_trail_are_delivered(
+    six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # by candidate: 0 trail finished, 1 trail missed, 2 unread + burst (a guess),
+    # 3 load failed, 4 trail finished, 5 trail finished
+    trails = [TrailReading(True, "1 of 1 trails end in a goal"),
+              TrailReading(False, "1 of 1 trails end outside a goal"),
+              TrailReading(None, "no trail beside any launch pad"),
+              None,
+              TrailReading(True, "1 of 1 trails end in a goal"),
+              TrailReading(True, "1 of 1 trails end in a goal")]
+    calls = iter(t for t in trails if t is not None)
+    monkeypatch.setattr(deliver, "judge_trail", lambda *a: next(calls))
+    monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_HIT)
+    monkeypatch.setattr(deliver, "candidates", lambda inv, n, m: six)
+    codes = iter(f"CODE{i:06d}" for i in range(6))
+    rc = deliver.main(["--count", "3"], upload=lambda data: next(codes),
+                      play_all=_fake_play({3: "error"}), out_root=tmp_path)
+    assert rc == 0
+    assert capsys.readouterr().out.split() == ["CODE000000", "CODE000004", "CODE000005"]
+    [run] = list(tmp_path.iterdir())
+    manifest = json.loads((run / "deliver.json").read_text())
+    assert manifest["delivered"] == ["CODE000000", "CODE000004", "CODE000005"]
+    verdicts = [r["verdict"] for r in manifest["rows"]]
+    assert verdicts == ["finished", "not_finished", "finished", "no run", "finished", "finished"]
+    assert manifest["rows"][2]["delivered"] is False  # the burst's guess is not handed out
+    for row in manifest["rows"]:
+        assert (run / row["file"]).exists()
+
+
+def test_fewer_finished_than_wanted_exits_3(
+    six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(deliver, "judge_trail", lambda *a: TrailReading(False, "out"))
+    monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_MISS)
+    monkeypatch.setattr(deliver, "candidates", lambda inv, n, m: six[:2])
+    codes = iter(["AAAAAAAAAA", "BBBBBBBBBB"])
+    stdout = io.StringIO()
+    monkeypatch.setattr("sys.stdout", stdout)
+    rc = deliver.main(["--count", "1"], upload=lambda d: next(codes),
+                      play_all=_fake_play({}), out_root=tmp_path)
+    assert rc == 3
+    assert stdout.getvalue() == ""
+
+
+def test_each_candidate_is_judged_with_its_own_bytes(
+    six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen = []
+
+    def judge_trail(before, last, layout):
+        seen.append(layout.pads)
+        return TrailReading(True, "ok")
+
+    monkeypatch.setattr(deliver, "judge_trail", judge_trail)
+    monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_HIT)
+    codes = iter(f"C{i:09d}" for i in range(3))
+    rows = deliver.run(six[:3], tmp_path, upload=lambda d: next(codes),
+                       play_all=_fake_play({}))
+    assert [p[0][1] for p in seen] == [
+        (c.route.tiles[0][1].y, c.route.tiles[0][1].x) for c in six[:3]
+    ]
+    assert [r["sha256"] for r in rows] == [c.sha256 for c in six[:3]]
+
+
+def test_a_malformed_palette_is_a_usage_error() -> None:
+    with pytest.raises(SystemExit) as exc:
+        deliver.main(["--pieces", "FOO=1"])
+    assert exc.value.code == 2

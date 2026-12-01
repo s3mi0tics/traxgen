@@ -342,6 +342,16 @@ def check_course(course: Course, rules: Mapping[TileKind, PieceRule] = PIECE_RUL
         return TrackVerdict(TrackStatus.UNMEASURED, refusal)
 
     tiles = list(placed_tiles(course))
+    tops = {
+        (p.upper_layer_id, p.upper_cell_local_position) for p in course.pillar_construction_data
+    }
+    on_top = [t for t in tiles if (t.layer_id, t.local_pos) in tops]
+    if on_top:
+        return TrackVerdict(
+            TrackStatus.UNMEASURED,
+            f"a {on_top[0].kind.name} on the level cell above a pillar: the app drew such a "
+            "board empty (s55-t37)",
+        )
     tile_height = {(k, cell): h for k, cell, h in tile_heights(course)}
     by_cell: dict[tuple[int, int], PlacedTile] = {}
     below: dict[tuple[int, int], PlacedTile] = {}
@@ -378,8 +388,12 @@ def check_course(course: Course, rules: Mapping[TileKind, PieceRule] = PIECE_RUL
     rails = _rails(course)
     if isinstance(rails, str):
         return TrackVerdict(TrackStatus.UNMEASURED, rails)
-    for (cell, _side), _far in rails.items():
-        tile = by_cell.get(cell)
+    for (cell, _side), (_far, _fs, _len, _far_up, near_up) in rails.items():
+        tile = next(
+            (t for t in (by_cell.get(cell), below.get(cell))
+             if t is not None and (t.layer_kind in LEVEL_KINDS) == near_up),
+            None,
+        )
         if tile is not None and tile.kind not in RAIL_PIECES | RAIL_REFUSED:
             return TrackVerdict(
                 TrackStatus.UNMEASURED, f"a rail end at {tile.kind.name}: no run has measured one"
@@ -400,17 +414,25 @@ def _height_of(tile: PlacedTile, heights: Mapping[tuple[TileKind, tuple[int, int
 
 # A rail end, keyed by the world cell and the world side it leaves by: the far
 # end's cell and side, and the rail's length.
-RailEnds = dict[tuple[tuple[int, int], int], tuple[HexVector, int, int]]
+# Each end also says whether it is on a level: a rail end names its retainer, and
+# the same world cell can hold a level piece above a baseplate piece (s55-t38).
+RailEnds = dict[tuple[tuple[int, int], int], tuple[HexVector, int, int, bool, bool]]
 
 
 def _rails(course: Course) -> RailEnds | str:
     """Every rail end in world terms, or why the rails are outside what was measured."""
     layers = {layer.layer_id: layer.world_hex_position for layer in course.layer_construction_data}
+    levels = {
+        layer.layer_id for layer in course.layer_construction_data
+        if layer.layer_kind in LEVEL_KINDS
+    }
     ends: RailEnds = {}
     for rail in course.rail_construction_data:
         if rail.rail_kind is not RailKind.STRAIGHT:
             return f"a {rail.rail_kind.name} rail: only STRAIGHT is measured"
         world: list[tuple[HexVector, int]] = []
+        up = [rail.exit_1_identifier.retainer_id in levels,
+              rail.exit_2_identifier.retainer_id in levels]
         for end in (rail.exit_1_identifier, rail.exit_2_identifier):
             if end.retainer_id not in layers:
                 return f"a rail end on retainer {end.retainer_id}, not a layer: unmeasured"
@@ -426,8 +448,8 @@ def _rails(course: Course) -> RailEnds | str:
         for key in (((a.y, a.x), sa), ((b.y, b.x), sb)):
             if key in ends:
                 return f"two rails leave cell {key[0]} by side {key[1]}"
-        ends[((a.y, a.x), sa)] = (b, sb, length)
-        ends[((b.y, b.x), sb)] = (a, sa, length)
+        ends[((a.y, a.x), sa)] = (b, sb, length, up[1], up[0])
+        ends[((b.y, b.x), sb)] = (a, sa, length, up[0], up[1])
     return ends
 
 
@@ -544,6 +566,13 @@ class _Walk:
             return self.below_heights.get(cell, 0)
         return self.heights.get(cell, 0)
 
+    def _on_surface(self, cell: tuple[int, int], up: bool) -> PlacedTile | None:
+        """The piece in `cell` on a level (`up`) or on the baseplates."""
+        for other in (self.by_cell.get(cell), self.below.get(cell)):
+            if other is not None and (other.layer_kind in LEVEL_KINDS) == up:
+                return other
+        return None
+
     def _beside(self, tile: PlacedTile, cell: tuple[int, int]) -> PlacedTile | None:
         """The piece in `cell` on `tile`'s own surface: a level piece touches only level
         pieces, a baseplate piece only baseplate pieces (s55-t29)."""
@@ -570,10 +599,15 @@ class _Walk:
             behind = self._beside(tile, (nxt.y, nxt.x))
             height = self._height(behind) if behind is not None else 0
             return Doorway(cell=nxt, side=(side + 3) % 6, height=height), None, behind
-        far, far_side, length = rail
-        far_height = self.heights.get((far.y, far.x), 0)
+        far, far_side, length, far_up, near_up = rail
+        if near_up != (tile.layer_kind in LEVEL_KINDS):
+            nxt = tile.world_pos.neighbor(side)
+            behind = self._beside(tile, (nxt.y, nxt.x))
+            height = self._height(behind) if behind is not None else 0
+            return Doorway(cell=nxt, side=(side + 3) % 6, height=height), None, behind
+        far_tile = self._on_surface((far.y, far.x), far_up)
+        far_height = self._height(far_tile) if far_tile is not None else 0
         door = Doorway(cell=far, side=far_side, height=far_height)
-        far_tile = self.by_cell.get((far.y, far.x))
         for end in (tile, far_tile):
             if end is not None and end.kind in RAIL_REFUSED:
                 return door, f"{UNDRAWN} a {end.kind.name} (s55-t15)", far_tile

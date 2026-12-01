@@ -828,3 +828,62 @@ def test_a_cannon_entered_by_another_side_takes_no_marble() -> None:
     assert cannon_rule(_Tile(), 2, None).accepts  # type: ignore[arg-type]
     for side in (0, 1, 3, 4, 5):
         assert not cannon_rule(_Tile(), side, None).accepts  # type: ignore[arg-type]
+
+
+
+# --- what the app draws as an empty board (s55-t38, #43, from s55-t37) -----------
+
+
+def _rail_fed_level_route():
+    from itertools import islice
+
+    from traxgen.inventory import PRO_VERTICAL_STARTER_SET
+    from traxgen.plates import STANDARD_SQUARE
+    from traxgen.route_search import _candidates, _plates
+
+    found = _candidates(PRO_VERTICAL_STARTER_SET, _plates(STANDARD_SQUARE), 1, True, 1, 0, True)
+    return next(islice((r for r in found if r.level is not None and r.level_tiles == (1,)), 1))
+
+
+def test_a_tile_on_the_level_cell_above_a_pillar_is_unmeasured() -> None:
+    from traxgen.plates import STANDARD_SQUARE
+    from traxgen.route_search import LEVEL_PILLARS, course_of
+
+    route = _rail_fed_level_route()
+    corner = route.level + HexVector(*LEVEL_PILLARS[0])
+    moved = dataclasses.replace(route, tiles=(
+        route.tiles[0], (route.tiles[1][0], corner, route.tiles[1][2]), *route.tiles[2:]
+    ))
+    verdict = check_course(course_of(moved, plate_offsets=STANDARD_SQUARE))
+    assert verdict.status is TrackStatus.UNMEASURED and "above a pillar" in verdict.reason
+
+
+def test_a_rail_end_resolves_to_the_tile_on_the_layer_it_names() -> None:
+    """s55-t37's first run: the rail's level end named the baseplate, so it runs to the
+    CATCH there, not the DROP above it on the level -- and no run has measured a rail
+    into a CATCH. Before s55-t38 the walk followed it into the DROP and said VALID."""
+    from traxgen.plates import STANDARD_SQUARE
+    from traxgen.route_search import course_of
+
+    route = _rail_fed_level_route()
+    course = course_of(route, plate_offsets=STANDARD_SQUARE)
+    assert check_course(course).status is TrackStatus.VALID
+    [rail] = course.rail_construction_data
+    base = next(layer for layer in course.layer_construction_data
+                if (layer.world_hex_position + rail.exit_1_identifier.cell_local_hex_pos)
+                == route.tiles[0][1])
+    level_end = rail.exit_2_identifier
+    level = next(layer for layer in course.layer_construction_data
+                 if layer.layer_id == level_end.retainer_id)
+    world = level.world_hex_position + level_end.cell_local_hex_pos
+    owner = next(layer for layer in course.layer_construction_data
+                 if layer.layer_id != level.layer_id
+                 and any(layer.world_hex_position + c.local_hex_position == world
+                         for c in layer.cell_construction_datas))
+    wrong = dataclasses.replace(rail, exit_2_identifier=dataclasses.replace(
+        level_end, retainer_id=owner.layer_id,
+        cell_local_hex_pos=world - owner.world_hex_position,
+    ))
+    assert base is not None
+    verdict = check_course(dataclasses.replace(course, rail_construction_data=(wrong,)))
+    assert verdict.status is TrackStatus.UNMEASURED and "CATCH" in verdict.reason

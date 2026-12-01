@@ -1,8 +1,13 @@
 # s55-t38 — #43: the checker refuses what the app draws as an empty board
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** _written at close_
+**In one paragraph:** #43 is fixed. s55-t37's first-run course, which the app drew as an empty board, now reads UNMEASURED instead of VALID, for two reasons:
+
+- **A tile on a pillar's top cell:** any tile on the level cell above a pillar reads UNMEASURED, checked first.
+- **A rail end resolves to the tile on the layer it names.** Before this, a rail naming the baseplate at a cell holding a level piece above a CATCH was followed into the level piece. That walk said VALID for a rail the app never drew there.
+
+The full suite is green: 1600.
 
 ## Open (written before the work)
 
@@ -18,3 +23,18 @@
   4. *Reads:* the saved course file.
   5. *Check:* a test built from that course's structure (rebuilt with the bug, not the file, so the test runs anywhere), plus the suite.
 - **Outcomes declared before any live run:** none, because there is no live run.
+
+## Close
+
+- **What changed:**
+  - `traxgen/track_graph.py`: the pillar-top check; `RailEnds` carries each end's surface; `_on_surface`; `_across` and the rail-end kind check resolve by surface.
+  - `tests/test_track_graph.py`: 2 tests.
+- **Evidence:**
+  - `task_check`: in scope. `tests/test_track_graph.py`: 135 passed. Full suite: 1600 passed, 330 s.
+  - The saved course `screenshots/deliver/20261201-035316/c1.course` reads UNMEASURED ("a DROP on the level cell above a pillar").
+- **Decisions made inside the task:**
+  - Pillar-top tiles are UNMEASURED, not INVALID. The app showed an empty board once; what it does with a piece there is not known.
+  - A rail into a CATCH stays UNMEASURED.
+- **For the record:** #43 is answered.
+- **Friction:** two test expectations were wrong at first: check order, and what a correctly resolved rail meets. Fixed in the test, with the reasoning in its docstring.
+- **Next:** the session close.

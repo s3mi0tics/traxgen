@@ -361,3 +361,4 @@ TASK-OPEN s55-t55 base=d8c31c9 scope=scripts/deliver.py,tests/test_deliver.py,tr
 TASK-OPEN s55-t56 base=d8c31c9 scope=traxgen/heights.py,tests/test_heights.py,traxgen/validator.py,tests/test_validator.py
 TASK-OPEN s55-t58 base=d8c31c9 scope=scripts/sweep_goal_rotation.py,scripts/probe_plate_membership.py,tests/test_layout.py
 TASK-OPEN s55-t59 base=d8c31c9 scope=scripts/probe_finish_frames.py,tests/test_probe_finish_frames.py
+TASK-CLOSED s55-t52 DONE

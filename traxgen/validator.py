@@ -18,7 +18,6 @@ from enum import Enum, IntEnum, auto
 from traxgen.domain import (
     CellConstructionData,
     Course,
-    LayerConstructionData,
     RailConstructionExitIdentifier,
     TileTowerConstructionData,
     TileTowerTreeNodeData,
@@ -26,7 +25,7 @@ from traxgen.domain import (
     WallConstructionData,
 )
 from traxgen.graph import ConnectionStatus, start_goal_status
-from traxgen.heights import TOWER_SMALL, TOWERS
+from traxgen.heights import SMALL_HEIGHT, TOWER_SMALL, TOWERS, layer_base, node_heights
 from traxgen.hex import HEX_DIRECTIONS, HexVector
 from traxgen.inventory import (
     PIECE_CATALOG,
@@ -414,10 +413,9 @@ def _pillar_stacks(course: Course) -> list[int]:
     """
     layers = {layer.layer_id: layer for layer in course.layer_construction_data}
     tower_tops = {
-        node.construction_data.retainer_id: height + TOWER_SMALL
-        for _, _, node, height in _node_heights(course)
-        if node.construction_data.kind in TOWERS
-        and node.construction_data.retainer_id is not None
+        n.node.construction_data.retainer_id: n.height + TOWER_SMALL
+        for n in node_heights(course)
+        if n.kind in TOWERS and n.node.construction_data.retainer_id is not None
     }
     stacks: list[int] = []
     for pillar in course.pillar_construction_data:
@@ -426,7 +424,7 @@ def _pillar_stacks(course: Course) -> list[int]:
             continue
         lower = layers.get(pillar.lower_layer_id)
         if lower is not None:
-            base = 0 if lower.layer_kind in BASEPLATE_LAYER_KINDS else _small(lower.layer_height)
+            base = layer_base(lower)
         elif pillar.lower_layer_id in tower_tops:
             base = tower_tops[pillar.lower_layer_id]
         else:
@@ -1182,27 +1180,7 @@ def _check_start_goal_connected(
 # docs/refs/rail-specs.md's figures, and track_graph.RAIL_MAX_DROP's.
 _RAIL_MAX_RISE: dict[int, int] = {2: 5, 3: 7, 4: 8}
 _PORT_GROUND_Y = 0.27  # a ground port, above its piece's base
-_SMALL_STACKER_Y = 0.36
-
-
-def _node_heights(
-    course: Course,
-) -> Iterator[tuple[LayerConstructionData, CellConstructionData, TileTowerTreeNodeData, int]]:
-    """Every layer tree node with its layer, cell and height in small stackers.
-
-    The same arithmetic as `heights.tile_heights`, which reports world cells and
-    so cannot say which layer a tile is on, or which node holds a retainer.
-    """
-    for layer in course.layer_construction_data:
-        base = 0 if layer.layer_kind in BASEPLATE_LAYER_KINDS else _small(layer.layer_height)
-        for cell in layer.cell_construction_datas:
-            stack = [(cell.tree_node_data, base)]
-            while stack:
-                node, below = stack.pop()
-                height = below + node.construction_data.height_in_small_stacker
-                yield layer, cell, node, height
-                top = height + (TOWER_SMALL if node.construction_data.kind in TOWERS else 0)
-                stack.extend((child, top) for child in node.children)
+_SMALL_STACKER_Y = SMALL_HEIGHT  # heights.py's unit
 
 
 def _small(layer_height: float) -> int:
@@ -1222,14 +1200,14 @@ def _rail_end_heights(course: Course) -> dict[tuple[int, int, int], int]:
     """
     on_layer: dict[tuple[int, int, int], list[int]] = {}
     found: dict[tuple[int, int, int], int] = {}
-    for layer, cell, node, height in _node_heights(course):
-        key = (layer.layer_id, cell.local_hex_position.y, cell.local_hex_position.x)
-        on_layer.setdefault(key, []).append(height)
-        data = node.construction_data
-        if data.kind in TOWERS and data.retainer_id is not None and len(node.children) == 1:
-            child = node.children[0].construction_data
+    for n in node_heights(course):
+        local = n.cell.local_hex_position
+        on_layer.setdefault((n.layer.layer_id, local.y, local.x), []).append(n.height)
+        data = n.node.construction_data
+        if data.kind in TOWERS and data.retainer_id is not None and len(n.node.children) == 1:
+            child = n.node.children[0].construction_data
             found[(data.retainer_id, 0, 0)] = (
-                height + TOWER_SMALL + child.height_in_small_stacker
+                n.height + TOWER_SMALL + child.height_in_small_stacker
             )
     for key, heights in on_layer.items():
         if len(heights) == 1:

@@ -37,6 +37,7 @@ from traxgen.route_search import (
     basin_rotation,
     course_of,
     generate_routes,
+    kind_spread_key,
     order_key,
     sample_routes,
     search,
@@ -523,3 +524,55 @@ def test_sample_routes_returns_fewer_when_few_starts_have_a_pick() -> None:
         PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=1, n=4,
         accept=lambda r: False,
     ) == []
+
+
+# --- sample_routes spreads over middle kinds too (s55-t55) ---------------------------
+
+
+def test_sample_routes_spreads_over_middle_kinds(
+    two_rail_sample: tuple[list[Route], float],
+) -> None:
+    picks, _ = two_rail_sample
+    assert len({k for r in picks for k, _, _ in r.middle}) >= 4
+
+
+def test_sample_routes_first_pick_is_the_first_starts_order_key_first() -> None:
+    """With nothing picked yet, the first pick is the first start's first VALID route by
+    `order_key` among its deepest -- the kind spread changes only later picks."""
+    [first] = sample_routes(
+        PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=1, n=1
+    )
+    pad = first.tiles[0][1]
+    own = sorted(
+        (r for r in search(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=1)
+         if r.tiles[0][1] == pad and len(r.middle) == 1),
+        key=order_key,
+    )
+    assert first == own[0]
+
+
+def test_kind_spread_key_prefers_the_least_used_kind() -> None:
+    used = Counter({TileKind.CURVE: 3, TileKind.CROSS: 1})
+    curves = frozenset({TileKind.CURVE})
+    cross = frozenset({TileKind.CROSS})
+    switch = frozenset({TileKind.SWITCH_LEFT, TileKind.CURVE})
+    ranked = sorted([curves, cross, switch], key=lambda ks: kind_spread_key(used, ks))
+    assert ranked == [switch, cross, curves]
+    assert kind_spread_key(used, frozenset()) > kind_spread_key(used, curves)
+
+
+def test_sample_routes_asks_check_only_of_routes_it_considers() -> None:
+    asked: list[Route] = []
+
+    def check(route: Route) -> bool:
+        asked.append(route)
+        return len(asked) % 2 == 0  # refuse every other route asked about
+
+    picks = sample_routes(
+        PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=2, n=4,
+        check=check,
+    )
+    refused = set(asked[0::2])
+    assert len(picks) == 4
+    assert set(picks) <= set(asked) and not refused & set(picks)
+    assert len(asked) == len(set(asked)) < 20  # never asked twice, never of every route

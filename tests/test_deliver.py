@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -15,8 +16,7 @@ from PIL import Image
 import scripts.deliver as deliver
 from traxgen.android import FinishReading, FinishStatus
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET
-from traxgen.plates import STANDARD_SQUARE
-from traxgen.route_search import Route, order_key, search
+from traxgen.route_search import Route
 from traxgen.track_graph import TrackStatus, check_course
 from traxgen.trail import TrailReading
 from traxgen.types import TileKind
@@ -27,17 +27,23 @@ def six() -> list[deliver.Candidate]:
     return deliver.candidates(PRO_VERTICAL_STARTER_SET, 6, 2)
 
 
-def test_spread_reaches_six_launch_pads_not_one(six: list[deliver.Candidate]) -> None:
+def test_candidates_reach_six_launch_pads_not_one(six: list[deliver.Candidate]) -> None:
     pads = {c.route.tiles[0][1] for c in six}
     assert len(pads) == 6
     assert all(check_course(c.course).status is TrackStatus.VALID for c in six)
     assert all(len(c.route.middle) == 2 for c in six)
 
 
-def test_spread_takes_every_route_when_there_are_fewer_than_asked() -> None:
-    routes = list(search(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=0))
-    assert deliver.spread(routes[:4], 10) == sorted(routes[:4], key=order_key)
-    assert deliver.spread([], 3) == []
+def test_candidates_spread_over_middle_kinds(six: list[deliver.Candidate]) -> None:
+    """s55-t55: picking by `order_key` alone gave curves only (s55-t51)."""
+    kinds = {k for c in six for k, _, _ in c.route.middle}
+    assert len(kinds) >= 4
+
+
+def test_candidates_are_fewer_when_few_routes_exist() -> None:
+    found = deliver.candidates(PRO_VERTICAL_STARTER_SET, 500, 0)
+    assert 0 < len(found) < 500
+    assert len({c.route.tiles[0][1] for c in found}) == len(found)
 
 
 def test_candidates_clear_the_toolbar(six: list[deliver.Candidate]) -> None:
@@ -192,20 +198,59 @@ def test_a_judge_that_fails_leaves_every_code_on_disk(
     assert [r["code"] for r in played] == ["AAAAAAAAA1", "AAAAAAAAA2"]
 
 
-def test_spread_checks_only_from_each_pick_and_never_repeats() -> None:
-    """s55-t36: validity is asked of picks, skipping forward past a failure."""
-    routes = list(search(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=1))
+def test_candidates_never_check_trail_readability_of_every_route(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The costly trail check is asked of routes considered as picks, not of every
+    candidate a visited pad holds (s55-t55)."""
     asked: list[Route] = []
-    first_bad = sorted(routes, key=order_key)[0]
+    real = deliver.trail_readable
 
-    def valid(r: Route) -> bool:
-        asked.append(r)
-        return r != first_bad
+    def counting(route: Route) -> bool:
+        asked.append(route)
+        return real(route)
 
-    picks = deliver.spread(routes, 4, valid)
-    assert len(picks) == 4 and len(set(picks)) == 4
-    assert first_bad not in picks
-    assert len(asked) <= 4 + 1
+    monkeypatch.setattr(deliver, "trail_readable", counting)
+    found = deliver.candidates(PRO_VERTICAL_STARTER_SET, 4, 2)
+    assert len(found) == 4
+    assert len(asked) <= 8
+
+
+def test_candidates_skip_a_route_the_trail_reader_refuses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    refused: set[Route] = set()
+
+    def first_refused(route: Route) -> bool:
+        if not refused:
+            refused.add(route)
+            return False
+        return route not in refused
+
+    monkeypatch.setattr(deliver, "trail_readable", first_refused)
+    found = deliver.candidates(PRO_VERTICAL_STARTER_SET, 4, 2)
+    assert len(found) == 4
+    assert not refused & {c.route for c in found}
+
+
+@pytest.fixture(scope="module")
+def eight_deep() -> tuple[list[deliver.Candidate], float]:
+    start = time.monotonic()
+    found = deliver.candidates(PRO_VERTICAL_STARTER_SET, 8, 3, rails=True)
+    return found, time.monotonic() - start
+
+
+def test_depth_3_with_rails_spreads_over_pads_and_kinds_quickly(
+    eight_deep: tuple[list[deliver.Candidate], float],
+) -> None:
+    """s55-t55's targets: 8 picks in under 60 s (listing took minutes), on at least 6
+    pads, with at least 4 distinct middle kinds among them (s55-t51: curves only)."""
+    found, seconds = eight_deep
+    assert len(found) == 8
+    assert seconds < 60
+    assert len({c.route.tiles[0][1] for c in found}) >= 6
+    assert len({k for c in found for k, _, _ in c.route.middle}) >= 4
+    assert all(len(c.route.middle) == 3 for c in found)
 
 
 # --- level courses, read by trail (s55-t40) --------------------------------------

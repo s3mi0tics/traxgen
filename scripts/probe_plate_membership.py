@@ -581,11 +581,16 @@ def _build_course(base: Course, cell: ProbeCell) -> Course:
 def _assert_certified_control_matches_generator(base: Course, cells: list[ProbeCell]) -> None:
     """The certified control must serialize byte-identically to `generate_minimal()`.
 
-    Guards the variant builder only -- both sides share an origin, which is the
-    shape observation #12 names, so this cannot detect generator-vs-app drift.
-    That separate question was settled on 2026-08-07 by diffing against
-    FLW4TMLP5V's raw bytes. What it does catch is the new `starter_pos`
-    parameter silently moving a tile it should have left alone.
+    The two sides are built by different code: `build_variant` hands its tiles
+    to `layout.build_course`, while `generate_minimal()` builds its layer
+    inline. So this catches generator drift and `build_course` drift, as well
+    as the `starter_pos` parameter silently moving a tile it should have left
+    alone (plan item 7(a), s55-t47; before then the variant copied the
+    generator's layer, so the two sides shared an origin, the shape
+    observation #12 names, and generator drift reached both). It still cannot
+    detect generator-vs-app drift: nothing here reads the app's bytes. That
+    was settled on 2026-08-07 by diffing against FLW4TMLP5V's raw bytes, and
+    nothing re-checks it.
     """
     control = next(c for c in cells if c.role == "certified_control")
     if serialize_course(_build_course(base, control)) != serialize_course(base):

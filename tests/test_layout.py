@@ -13,7 +13,9 @@ What the test does establish is real and was verified by mutation: the two
 builders do not share a code path (`generate_minimal()` constructs its layer
 inline, `build_course()` builds from a placement list), so a transcription
 error in either shows up as a byte difference rather than cancelling out
-(observations #12).
+(observations #12). The sweep scripts' `build_variant` now goes through
+`build_course()` too (plan item 7(a), s55-t47), which leaves this test's two
+paths separate and gives the sweeps' control checks the same property.
 """
 
 from __future__ import annotations

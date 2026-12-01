@@ -160,6 +160,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="with --search: also start routes from a raised launch pad down a straight rail",
     )
     gen.add_argument(
+        "--levels",
+        action="store_true",
+        help=("with --search: also start routes on a transparent level, down a drop piece "
+              "into a catch"),
+    )
+    gen.add_argument(
         "--max-rails",
         type=int,
         default=None,
@@ -185,8 +191,8 @@ def _usage_problem(args: argparse.Namespace) -> str | None:
     """Why this flag combination is not a command, or None if it is."""
     if not args.search:
         if (args.count is not None or args.max_pieces is not None or args.pieces is not None
-                or args.rails):
-            return "--count, --max-pieces, --pieces and --rails need --search"
+                or args.rails or args.levels):
+            return "--count, --max-pieces, --pieces, --rails and --levels need --search"
         return None
     if args.max_rails is not None and not args.rails:
         return "--max-rails needs --rails"
@@ -240,8 +246,12 @@ def palette(base: Inventory, counts: Mapping[TileKind, int]) -> Inventory:
     )
 
 
-# Pieces the search places: the launch pad, the goal rail and its middle pieces.
-SEARCHED = frozenset({TileKind.STARTER, TileKind.GOAL_RAIL, *MIDDLE_TRACKS})
+# Pieces the search places: the launch pad, the goals and its middle pieces; with
+# --levels also the drop pieces and the catch.
+SEARCHED = frozenset({TileKind.STARTER, TileKind.GOAL_RAIL, TileKind.GOAL_BASIN, *MIDDLE_TRACKS})
+SEARCHED_ON_LEVELS = frozenset({
+    TileKind.DROP, TileKind.SPIRAL, TileKind.THREE_ENTRANCE_FUNNEL, TileKind.CATCH,
+})
 
 
 def _single(make: Callable[[Inventory], Course]) -> Generator:
@@ -251,7 +261,7 @@ def _single(make: Callable[[Inventory], Course]) -> Generator:
 
 def _board_generator(
     board: str, *, measured_only: bool, search: bool, max_pieces: int, count: int,
-    rails: bool = False, max_rails: int = 1,
+    rails: bool = False, max_rails: int = 1, levels: bool = False,
 ) -> Generator:
     """The generator for `board`, with the run's flags already bound."""
     plate_offsets = BOARDS[board]
@@ -259,7 +269,7 @@ def _board_generator(
         assert plate_offsets is not None  # _usage_problem refuses search off the square
         return partial(
             generate_routes, plate_offsets=plate_offsets, max_middle=max_pieces, count=count,
-            rails=rails, max_rails=max_rails,
+            rails=rails, max_rails=max_rails, levels=levels,
         )
     if plate_offsets is None:
         return _single(generate_minimal)
@@ -302,7 +312,8 @@ def main(
     if args.pieces is not None:
         counts = parse_pieces(args.pieces)
         inventory = palette(inventory, counts)
-        unused = sorted(k.name for k, n in counts.items() if n and k not in SEARCHED)
+        placed = SEARCHED | (SEARCHED_ON_LEVELS if args.levels else frozenset())
+        unused = sorted(k.name for k, n in counts.items() if n and k not in placed)
         if unused:
             print(f"not placed by the search yet: {', '.join(unused)}", file=stderr)
     out: Path = args.out if args.out is not None else Path(f"{args.set}.course")
@@ -317,6 +328,7 @@ def main(
         count=DEFAULT_COUNT if args.count is None else args.count,
         rails=args.rails,
         max_rails=1 if args.max_rails is None else args.max_rails,
+        levels=args.levels,
     )
     try:
         courses = chosen(inventory)

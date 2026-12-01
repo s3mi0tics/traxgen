@@ -316,3 +316,4 @@ TASK-CLOSED s55-t30 DONE
 TASK-OPEN s55-t31 base=591e7c1 scope=
 TASK-CLOSED s55-t31 DONE
 TASK-OPEN s55-t32 base=677896a scope=traxgen/route_search.py,tests/test_route_search.py,traxgen/__main__.py,tests/test_main.py,scripts/deliver.py,tests/test_deliver.py
+TASK-CLOSED s55-t32 DONE

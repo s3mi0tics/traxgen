@@ -150,3 +150,20 @@ def test_with_rail_keeps_only_routes_down_a_rail() -> None:
     assert len(found) == 4
     assert all(c.route.rails for c in found)
     assert all(len(c.course.rail_construction_data) == 1 for c in found)
+
+
+def test_a_course_the_trail_reader_refuses_is_judged_by_burst_and_never_handed_out(
+    six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """s55-t32: a level course crashed deliver's judge; now the burst answers, as a guess."""
+    from traxgen.trail import TrailUnreadableError
+
+    def refuse(course):
+        raise TrailUnreadableError("no trail reading measured for CATCH, DROP")
+
+    monkeypatch.setattr(deliver, "trail_layout", refuse)
+    monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_HIT)
+    codes = iter(["LEVELCODE1"])
+    rows = deliver.run(six[:1], tmp_path, upload=lambda d: next(codes), play_all=_fake_play({}))
+    assert rows[0]["verdict"] == "finished" and rows[0]["delivered"] is False
+    assert "a guess" in rows[0]["source"]

@@ -22,6 +22,7 @@ from traxgen.ring_board import is_buildable, under_toolbar
 from traxgen.route_search import (
     GOALS,
     KIND_RANK,
+    LEVEL_CELLS,
     MIDDLE_TRACKS,
     RAIL_DROPS,
     RAIL_LANDINGS,
@@ -37,7 +38,13 @@ from traxgen.route_search import (
     search,
 )
 from traxgen.serializer import serialize_course
-from traxgen.track_graph import GOAL_BASIN_ENTRANCES, TrackStatus, check_course
+from traxgen.track_graph import (
+    DROP_ENTRANCES,
+    DROP_GAP,
+    GOAL_BASIN_ENTRANCES,
+    TrackStatus,
+    check_course,
+)
 from traxgen.types import TileKind
 from traxgen.validator import validate_strict
 
@@ -321,3 +328,41 @@ def test_the_search_places_the_threeway(routes: list[Route]) -> None:
     for route in with_threeway[:: max(1, len(with_threeway) // 50)]:
         course = course_of(route, plate_offsets=STANDARD_SQUARE)
         assert check_course(course).status is TrackStatus.VALID
+
+
+
+# --- a level: launch pad, drop piece, catch below (s55-t32) ------------------------
+
+
+@pytest.fixture(scope="module")
+def level_routes() -> list[Route]:
+    found = _candidates(PRO_VERTICAL_STARTER_SET, PLATES, 1, False, 1, 0, True)
+    return list(islice((r for r in found if r.level is not None), 600))
+
+
+def test_level_routes_are_valid_and_within_the_set(level_routes: list[Route]) -> None:
+    assert level_routes
+    for route in level_routes[::30]:
+        course = course_of(route, plate_offsets=STANDARD_SQUARE)
+        assert check_course(course).status is TrackStatus.VALID
+        validate_strict(course, PRO_VERTICAL_STARTER_SET)
+        assert len(course.pillar_construction_data) == 3
+
+
+def test_a_level_route_has_its_pad_and_drop_up_and_its_catch_below(
+    level_routes: list[Route],
+) -> None:
+    for route in level_routes[::60]:
+        course = course_of(route, plate_offsets=STANDARD_SQUARE)
+        found = {(k, c): h for k, c, h in tile_heights(course)}
+        (_, pad, _), (drop, spot, _), (catch, cell, _) = route.tiles[:3]
+        assert drop in DROP_ENTRANCES and catch is TileKind.CATCH and spot == cell
+        assert found[(TileKind.STARTER, (pad.y, pad.x))] == DROP_GAP
+        assert found[(drop, (spot.y, spot.x))] == DROP_GAP
+        assert found[(TileKind.CATCH, (cell.y, cell.x))] == 0
+        level = {route.level + HexVector(y=y, x=x) for y, x in LEVEL_CELLS}
+        assert not {c for _, c, _ in route.tiles[3:]} & level
+
+
+def test_without_levels_no_route_has_a_level(routes: list[Route]) -> None:
+    assert all(r.level is None for r in routes)

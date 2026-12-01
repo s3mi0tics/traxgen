@@ -37,7 +37,16 @@ from dataclasses import dataclass
 from itertools import islice
 from types import MappingProxyType
 
-from traxgen.domain import Course, RailConstructionData, RailConstructionExitIdentifier
+from traxgen.domain import (
+    CellConstructionData,
+    Course,
+    LayerConstructionData,
+    PillarConstructionData,
+    RailConstructionData,
+    RailConstructionExitIdentifier,
+    TileTowerConstructionData,
+    TileTowerTreeNodeData,
+)
 from traxgen.graph import STARTER_INTRINSIC_PORTS, goal_rotation_for
 from traxgen.hex import HexVector
 from traxgen.inventory import Inventory
@@ -46,6 +55,8 @@ from traxgen.ring_board import is_buildable, under_toolbar
 from traxgen.track_graph import (
     CROSS_TRACKS,
     CURVE_TRACKS,
+    DROP_ENTRANCES,
+    DROP_GAP,
     GOAL_BASIN_ENTRANCES,
     RAIL_PORT_Y,
     SWITCH_LEFT_TRACKS,
@@ -54,7 +65,7 @@ from traxgen.track_graph import (
     TrackStatus,
     check_course,
 )
-from traxgen.types import RailKind, TileKind
+from traxgen.types import LayerKind, RailKind, TileKind
 from traxgen.validator import Severity, validate
 
 # The middle pieces the search may place, each with its tracks in its own frame
@@ -89,6 +100,18 @@ RAIL_LANDINGS = frozenset({
 RAIL_SOURCES = frozenset({TileKind.STARTER, TileKind.CURVE})
 DEFAULT_MAX_RAILS = 1
 
+# A transparent level (s55-t26, t29): a LARGE_LAYER DROP_GAP small stackers up on
+# three pillars at its level-local corners, the corpus' commonest triple. Its id
+# follows the format's count from 1000 for non-base retainers (#5).
+LEVEL_ID = 1000
+LEVEL_PILLARS = ((-2, 2), (0, -2), (2, 0))
+LEVEL_CELLS = tuple(
+    (y, x) for y in range(-2, 3) for x in range(-2, 3) if abs(y + x) <= 2
+)
+# The drop pieces a level route may use, in walk order.
+LEVEL_DROPS = (TileKind.DROP, TileKind.SPIRAL, TileKind.THREE_ENTRANCE_FUNNEL)
+CATCH_EXIT = 2
+
 # The order kinds sort in, within a route's tiles. The kinds the search held
 # before s55-t8 keep their old relative order (by TileKind value: CURVE, CROSS,
 # GOAL_RAIL), and the newer ones sort after them, so a set the old search could
@@ -102,6 +125,10 @@ KIND_RANK: Mapping[TileKind, int] = MappingProxyType({
     TileKind.SWITCH_RIGHT: 5,
     TileKind.GOAL_BASIN: 6,
     TileKind.THREEWAY: 7,
+    TileKind.DROP: 8,
+    TileKind.SPIRAL: 9,
+    TileKind.THREE_ENTRANCE_FUNNEL: 10,
+    TileKind.CATCH: 11,
 })
 
 
@@ -136,6 +163,9 @@ class Route:
     # (index, direction, drop) per STRAIGHT rail: it leaves tile `index` in
     # `direction` and lands on tile `index + 1`, `drop` small stackers lower.
     rails: tuple[tuple[int, int, int], ...] = ()
+    # The level's centre when the route starts on one: then the launch pad and the
+    # drop piece (the first two tiles) stand on it, and the CATCH below the drop.
+    level: HexVector | None = None
 
     @property
     def middle(self) -> tuple[WorldTile, ...]:
@@ -143,9 +173,11 @@ class Route:
 
     @property
     def heights(self) -> tuple[int, ...]:
-        """Each tile's height: the drops of the rails still ahead of it."""
+        """Each tile's height: the drops of the rails still ahead of it, plus the level's
+        for the two tiles on it."""
         return tuple(
             sum(drop for index, _, drop in self.rails if index >= i)
+            + (DROP_GAP if self.level is not None and i < 2 else 0)
             for i in range(len(self.tiles))
         )
 
@@ -189,6 +221,7 @@ def _candidates(
     rails: bool = False,
     max_rails: int = DEFAULT_MAX_RAILS,
     min_rails: int = 0,
+    levels: bool = False,
 ) -> Iterator[Route]:
     """Every route within the inventory, unchecked, in walk order; with `min_rails`, only
     routes with at least that many rails (dropped before any check, which is the cost).
@@ -214,6 +247,7 @@ def _candidates(
         left: Counter[TileKind],
         taken: tuple[tuple[int, int, int], ...] = (),
         only: frozenset[TileKind] | None = None,
+        level: HexVector | None = None,
     ) -> Iterator[Route]:
         nxt = cell.neighbor(travel)
         if nxt in used or not usable(nxt):
@@ -225,7 +259,7 @@ def _candidates(
                 goal_rotation_for(travel) if goal is TileKind.GOAL_RAIL else basin_rotation(travel)
             )
             if len(taken) >= min_rails:
-                yield Route((*tiles, (goal, nxt, rotation)), taken)
+                yield Route((*tiles, (goal, nxt, rotation)), taken, level)
         if len(tiles) - 1 >= max_middle:
             return
         for kind, tracks in middle.items():
@@ -235,8 +269,8 @@ def _candidates(
             spent[kind] -= 1
             for rotation, leave in _steps(tracks, travel):
                 here = (*tiles, (kind, nxt, rotation))
-                yield from walk(nxt, leave, here, used | {nxt}, spent, taken)
-                if kind in RAIL_SOURCES:
+                yield from walk(nxt, leave, here, used | {nxt}, spent, taken, None, level)
+                if kind in RAIL_SOURCES and level is None:
                     yield from rail_out(nxt, leave, here, used | {nxt}, spent, taken)
 
     def rail_out(
@@ -261,6 +295,35 @@ def _candidates(
                     (*taken, (len(tiles) - 1, travel, drop)), RAIL_LANDINGS,
                 )
 
+    def level_routes(centre: HexVector) -> Iterator[Route]:
+        """A launch pad one cell out from a level's centre, a drop piece beside it at the
+        level's edge, the CATCH below that, then the ground walk out of the CATCH's side 2,
+        the layout s55-t26 played (`drop_side2_adjacent`)."""
+        footprint = {centre + HexVector(y=y, x=x) for y, x in LEVEL_CELLS}
+        pillars = [centre + HexVector(y=y, x=x) for y, x in LEVEL_PILLARS]
+        if not all(usable(c) for c in pillars) or not all(usable(c) for c in footprint):
+            return
+        for port in _PORTS:
+            pad = centre.neighbor(port)
+            spot = pad.neighbor(port)
+            entered = (port + 3) % 6
+            for kind in LEVEL_DROPS:
+                if not inventory.has_tile(kind):
+                    continue
+                rotation = min(
+                    r for r in range(6) if (entered - r) % 6 in DROP_ENTRANCES[kind]
+                )
+                for out in range(6):
+                    tiles = (
+                        (TileKind.STARTER, pad, 0),
+                        (kind, spot, rotation),
+                        (TileKind.CATCH, spot, (out - CATCH_EXIT) % 6),
+                    )
+                    yield from walk(
+                        spot, out, tiles, frozenset(footprint | set(pillars)), budget,
+                        (), None, centre,
+                    )
+
     budget = Counter({k: inventory.tile_count(k) for k in middle})
     pads = sorted(
         {p + HexVector(y=y, x=x) for p in plates for y in range(-6, 1) for x in range(6)},
@@ -276,6 +339,9 @@ def _candidates(
             continue
         for port in _PORTS:
             yield from rail_out(pad, port, launch, frozenset({pad}), budget, ())
+    if levels and inventory.has_tile(TileKind.CATCH):
+        for centre in pads:
+            yield from level_routes(centre)
 
 
 def course_of(
@@ -283,6 +349,8 @@ def course_of(
 ) -> Course:
     """The course holding `route` on the board `plate_offsets` names."""
     plates = _plates(plate_offsets)
+    if route.level is not None:
+        return _with_level(route, plates, title)
     course = build_course(
         plate_world_positions=plates, tiles=world_placements(plates, route.tiles), title=title
     )
@@ -300,6 +368,41 @@ def course_of(
             )
             for index, direction, _ in route.rails
         ),
+    )
+
+
+def _with_level(route: Route, plates: Sequence[HexVector], title: str) -> Course:
+    """The course for a route starting on a level: its first two tiles on the level, the
+    rest on the baseplates, and the level on three pillars."""
+    assert route.level is not None
+    centre = route.level
+    course = build_course(
+        plate_world_positions=plates, tiles=world_placements(plates, route.tiles[2:]),
+        title=title,
+    )
+    on_level = tuple(
+        CellConstructionData(
+            HexVector(y=cell.y - centre.y, x=cell.x - centre.x),
+            TileTowerTreeNodeData(0, TileTowerConstructionData(
+                kind=kind, height_in_small_stacker=0, hex_rotation=rotation,
+            )),
+        )
+        for kind, cell, rotation in route.tiles[:2]
+    )
+    layers = list(course.layer_construction_data)
+    layers.append(LayerConstructionData(
+        LEVEL_ID, LayerKind.LARGE_LAYER, DROP_GAP * 0.36, centre, on_level,
+    ))
+    pillars = []
+    for y, x in LEVEL_PILLARS:
+        found = owning_plate(plates, centre + HexVector(y=y, x=x))
+        assert found is not None
+        index, local = found
+        pillars.append(PillarConstructionData(
+            layers[index].layer_id, local, LEVEL_ID, HexVector(y=y, x=x),
+        ))
+    return dataclasses.replace(
+        course, layer_construction_data=tuple(layers), pillar_construction_data=tuple(pillars),
     )
 
 
@@ -355,10 +458,11 @@ def search(
     rails: bool = False,
     max_rails: int = DEFAULT_MAX_RAILS,
     min_rails: int = 0,
+    levels: bool = False,
 ) -> Iterator[Route]:
     """Every VALID route with up to `max_middle` pieces between pad and goal, in walk order."""
     for route in _candidates(
-        inventory, _plates(plate_offsets), max_middle, rails, max_rails, min_rails
+        inventory, _plates(plate_offsets), max_middle, rails, max_rails, min_rails, levels
     ):
         if _is_valid(route, inventory, plate_offsets):
             yield route
@@ -371,6 +475,7 @@ def order_key(route: Route) -> tuple:
     return (
         -len(route.middle),
         len(route.rails),
+        route.level is not None,
         pad.y,
         pad.x,
         tuple((KIND_RANK[k], c.y, c.x, r) for k, c, r in route.tiles),
@@ -386,6 +491,7 @@ def generate_routes(
     count: int = 1,
     rails: bool = False,
     max_rails: int = DEFAULT_MAX_RAILS,
+    levels: bool = False,
 ) -> list[Course]:
     """The first `count` VALID routes by `order_key`, as courses; NoRouteError if fewer exist.
 
@@ -395,7 +501,7 @@ def generate_routes(
     each is held to the whole inventory.
     """
     candidates = sorted(
-        _candidates(inventory, _plates(plate_offsets), max_middle, rails, max_rails),
+        _candidates(inventory, _plates(plate_offsets), max_middle, rails, max_rails, 0, levels),
         key=order_key,
     )
     valid = (r for r in candidates if _is_valid(r, inventory, plate_offsets))

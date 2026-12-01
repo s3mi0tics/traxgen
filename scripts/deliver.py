@@ -43,7 +43,13 @@ from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import under_toolbar
 from traxgen.route_search import Route, course_of, order_key, search
 from traxgen.serializer import serialize_course
-from traxgen.trail import decide_finish, judge_trail, trail_layout
+from traxgen.trail import (
+    TrailReading,
+    TrailUnreadableError,
+    decide_finish,
+    judge_trail,
+    trail_layout,
+)
 from traxgen.types import TileKind
 from traxgen.validator import validate_strict
 
@@ -94,12 +100,14 @@ def readable(route: Route) -> bool:
 def candidates(
     inventory: Inventory, n: int, max_middle: int, using: frozenset[TileKind] = frozenset(),
     *, rails: bool = False, rail_only: bool = False, max_rails: int = 1, min_rails: int = 0,
+    levels: bool = False,
 ) -> list[Candidate]:
     """`n` spread routes as strictly valid courses, each with its bytes; with `using`,
     only routes holding at least one of those kinds; with `rail_only`, only routes
     starting down a rail (which needs `rails`)."""
     found = search(inventory, plate_offsets=STANDARD_SQUARE, max_middle=max_middle, rails=rails,
-                   max_rails=max_rails, min_rails=max(min_rails, 1 if rail_only else 0))
+                   max_rails=max_rails, min_rails=max(min_rails, 1 if rail_only else 0),
+                   levels=levels)
     routes = spread(
         [r for r in found
          if readable(r)
@@ -124,7 +132,11 @@ def judge(candidate: Candidate, folder: Path, record: dict[str, object]) -> dict
     shots = [(folder / f"after_{i:02d}.png").read_bytes() for i in range(n)]
     if not shots:
         return {"verdict": "no run", "source": "no frames after play", "delivered": False}
-    trail = judge_trail(before, shots[-1], trail_layout(candidate.course))
+    try:
+        trail = judge_trail(before, shots[-1], trail_layout(candidate.course))
+    except TrailUnreadableError as exc:
+        # The burst answers, labelled a guess; never handed out (#42).
+        trail = TrailReading(None, f"trail not read: {exc}")
     burst = judge_finish(before, shots)
     status, source = decide_finish(trail, burst)
     return {
@@ -219,6 +231,9 @@ def main(
                         help="also start routes from a raised launch pad down a rail")
     parser.add_argument("--with-rail", action="store_true",
                         help="only routes starting down a rail (implies --rails)")
+    parser.add_argument("--levels", action="store_true",
+                        help="also start routes on a level, down a drop piece into a catch; "
+                             "the trail reader refuses these, so none is handed out (#42)")
     parser.add_argument("--max-rails", type=int, default=1, help="most rails per route")
     parser.add_argument("--min-rails", type=int, default=0, help="fewest rails per route")
     parser.add_argument("--with", dest="using", default=None,
@@ -241,7 +256,7 @@ def main(
     cands = candidates(inventory, n, args.max_pieces, using,
                        rails=args.rails or args.with_rail or args.min_rails > 0,
                        rail_only=args.with_rail, max_rails=args.max_rails,
-                       min_rails=args.min_rails)
+                       min_rails=args.min_rails, levels=args.levels)
     if not cands:
         print("no VALID route in this palette", file=sys.stderr)
         return 3

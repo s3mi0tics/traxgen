@@ -431,3 +431,9 @@ def test_max_rails_without_rails_is_a_usage_error(tmp_path: Path) -> None:
     with pytest.raises(SystemExit) as exc:
         main([*SEARCH, "--max-rails", "2", "--out", str(tmp_path / "x")])
     assert exc.value.code == 2
+
+
+def test_levels_without_search_is_a_usage_error(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["generate", "--set", "vertical-starter", "--levels", "--out", str(tmp_path / "x")])
+    assert exc.value.code == 2

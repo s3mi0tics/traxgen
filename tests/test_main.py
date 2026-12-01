@@ -408,3 +408,15 @@ def test_pieces_without_search_is_a_usage_error(tmp_path: Path) -> None:
         main(["generate", "--set", "vertical-starter", "--pieces", "CURVE=1",
               "--out", str(tmp_path / "x")])
     assert exc.value.code == 2
+
+
+def test_search_with_rails_still_hands_out_the_default_course_first(tmp_path: Path) -> None:
+    out = tmp_path / "r.course"
+    assert main([*SEARCH, "--rails", "--out", str(out)], stdout=io.StringIO()) == 0
+    assert hashlib.sha256(out.read_bytes()).hexdigest().startswith(DEFAULT_SEARCH_SHA256)
+
+
+def test_rails_without_search_is_a_usage_error(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["generate", "--set", "vertical-starter", "--rails", "--out", str(tmp_path / "x")])
+    assert exc.value.code == 2

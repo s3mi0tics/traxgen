@@ -81,7 +81,7 @@ def test_only_codes_finished_by_trail_are_delivered(
     calls = iter(t for t in trails if t is not None)
     monkeypatch.setattr(deliver, "judge_trail", lambda *a: next(calls))
     monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_HIT)
-    monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u: six)
+    monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u, **kw: six)
     codes = iter(f"CODE{i:06d}" for i in range(6))
     rc = deliver.main(["--count", "3"], upload=lambda data: next(codes),
                       play_all=_fake_play({3: "error"}), out_root=tmp_path)
@@ -102,7 +102,7 @@ def test_fewer_finished_than_wanted_exits_3(
 ) -> None:
     monkeypatch.setattr(deliver, "judge_trail", lambda *a: TrailReading(False, "out"))
     monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_MISS)
-    monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u: six[:2])
+    monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u, **kw: six[:2])
     codes = iter(["AAAAAAAAAA", "BBBBBBBBBB"])
     stdout = io.StringIO()
     monkeypatch.setattr("sys.stdout", stdout)
@@ -143,3 +143,10 @@ def test_with_keeps_only_routes_holding_one_of_the_kinds() -> None:
     found = deliver.candidates(PRO_VERTICAL_STARTER_SET, 6, 2, using)
     assert len(found) == 6
     assert all({k for k, _, _ in c.route.tiles} & using for c in found)
+
+
+def test_with_rail_keeps_only_routes_down_a_rail() -> None:
+    found = deliver.candidates(PRO_VERTICAL_STARTER_SET, 4, 1, rails=True, rail_only=True)
+    assert len(found) == 4
+    assert all(c.route.rail is not None for c in found)
+    assert all(len(c.course.rail_construction_data) == 1 for c in found)

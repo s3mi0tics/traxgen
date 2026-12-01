@@ -155,6 +155,11 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     gen.add_argument(
+        "--rails",
+        action="store_true",
+        help="with --search: also start routes from a raised launch pad down a straight rail",
+    )
+    gen.add_argument(
         "--pieces",
         default=None,
         help=(
@@ -173,8 +178,9 @@ def build_parser() -> argparse.ArgumentParser:
 def _usage_problem(args: argparse.Namespace) -> str | None:
     """Why this flag combination is not a command, or None if it is."""
     if not args.search:
-        if args.count is not None or args.max_pieces is not None or args.pieces is not None:
-            return "--count, --max-pieces and --pieces need --search"
+        if (args.count is not None or args.max_pieces is not None or args.pieces is not None
+                or args.rails):
+            return "--count, --max-pieces, --pieces and --rails need --search"
         return None
     if args.pieces is not None:
         try:
@@ -236,14 +242,16 @@ def _single(make: Callable[[Inventory], Course]) -> Generator:
 
 
 def _board_generator(
-    board: str, *, measured_only: bool, search: bool, max_pieces: int, count: int
+    board: str, *, measured_only: bool, search: bool, max_pieces: int, count: int,
+    rails: bool = False,
 ) -> Generator:
     """The generator for `board`, with the run's flags already bound."""
     plate_offsets = BOARDS[board]
     if search:
         assert plate_offsets is not None  # _usage_problem refuses search off the square
         return partial(
-            generate_routes, plate_offsets=plate_offsets, max_middle=max_pieces, count=count
+            generate_routes, plate_offsets=plate_offsets, max_middle=max_pieces, count=count,
+            rails=rails,
         )
     if plate_offsets is None:
         return _single(generate_minimal)
@@ -299,6 +307,7 @@ def main(
         search=args.search,
         max_pieces=DEFAULT_MAX_PIECES if args.max_pieces is None else args.max_pieces,
         count=DEFAULT_COUNT if args.count is None else args.count,
+        rails=args.rails,
     )
     try:
         courses = chosen(inventory)

@@ -13,6 +13,7 @@ import pytest
 
 from traxgen.domain import Course
 from traxgen.graph import placed_tiles
+from traxgen.heights import tile_heights
 from traxgen.hex import HexVector
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 from traxgen.plates import STANDARD_SQUARE
@@ -21,6 +22,8 @@ from traxgen.route_search import (
     GOALS,
     KIND_RANK,
     MIDDLE_TRACKS,
+    RAIL_DROPS,
+    RAIL_LANDINGS,
     NoRouteError,
     Route,
     _steps,
@@ -206,3 +209,59 @@ def test_no_goal_in_the_inventory_means_no_route() -> None:
     with pytest.raises(NoRouteError) as exc:
         generate_routes(no_goal, plate_offsets=STANDARD_SQUARE, max_middle=2)
     assert exc.value.found == 0
+
+
+# --- a raised launch pad down a rail (s55-t14) -----------------------------------
+
+
+@pytest.fixture(scope="module")
+def rail_routes() -> list[Route]:
+    found = search(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=1,
+                   rails=True)
+    return [r for r in found if r.rail is not None]
+
+
+def test_without_rails_no_route_has_a_rail(routes: list[Route]) -> None:
+    assert all(r.rail is None for r in routes)
+
+
+def test_rail_routes_use_only_measured_lengths_drops_and_landings(
+    rail_routes: list[Route],
+) -> None:
+    assert rail_routes
+    for route in rail_routes:
+        pad, first, direction, drop = route.rail
+        length = max(abs(pad.y - first.y), abs(pad.x - first.x),
+                     abs(pad.y - first.y + pad.x - first.x))
+        assert drop in RAIL_DROPS[length]
+        assert route.tiles[1][1] == first and route.tiles[1][0] in RAIL_LANDINGS
+        cell = pad
+        for _ in range(length - 1):
+            cell = cell.neighbor(direction)
+            assert cell not in {c for _, c, _ in route.tiles}
+
+
+def test_every_rail_route_is_valid_and_within_the_set(rail_routes: list[Route]) -> None:
+    for route in rail_routes[:: max(1, len(rail_routes) // 200)]:
+        course = course_of(route, plate_offsets=STANDARD_SQUARE)
+        assert check_course(course).status is TrackStatus.VALID
+        validate_strict(course, PRO_VERTICAL_STARTER_SET)
+        assert len(course.rail_construction_data) == 1
+        heights = {c: h for k, c, h in tile_heights(course)}
+        pad = route.tiles[0][1]
+        assert heights[(pad.y, pad.x)] == route.rail[3]
+
+
+def test_a_rail_route_sorts_after_a_flat_one_of_the_same_length(rail_routes: list[Route]) -> None:
+    flat = next(r for r in search(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE,
+                                  max_middle=1) if len(r.middle) == 1)
+    railed = next(r for r in rail_routes if len(r.middle) == 1)
+    assert order_key(flat) < order_key(railed)
+
+
+def test_rails_leave_the_default_first_courses_alone() -> None:
+    plain = generate_routes(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE,
+                            max_middle=2, count=3)
+    railed = generate_routes(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE,
+                             max_middle=2, count=3, rails=True)
+    assert [serialize_course(c) for c in plain] == [serialize_course(c) for c in railed]

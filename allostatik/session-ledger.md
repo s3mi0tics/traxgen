@@ -305,3 +305,4 @@ TASK-OPEN s55-t25 base=f1529a4 scope=README.md
 TASK-CLOSED s55-t25 DONE
 TASK-OPEN s55-t26 base=e9fd68f scope=scripts/height_pieces.py,tests/test_height_pieces.py
 TASK-CLOSED s55-t26 DONE
+TASK-OPEN s55-t27 base=6b1710b scope=traxgen/trail.py,tests/test_trail.py

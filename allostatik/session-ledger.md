@@ -301,3 +301,4 @@ TASK-OPEN s55-t23 base=ec09ac5 scope=tests/test_main.py,tests/test_deliver.py,te
 TASK-CLOSED s55-t23 DONE
 TASK-OPEN s55-t24 base=60b05e2 scope=tests/test_search_routes.py
 TASK-CLOSED s55-t24 DONE
+TASK-OPEN s55-t25 base=f1529a4 scope=README.md

@@ -328,3 +328,31 @@ def test_the_route_here_is_the_one_that_was_uploaded() -> None:
         pytest.skip("no routes manifest on this machine")
     [entry] = [e for e in json.loads(manifest.read_text()) if e["code"] == "X6XXWZV7FS"]
     assert entry["tiles"] == [[k.name, list(c), r] for k, c, r in ROUTE]
+
+
+
+# --- what the reader refuses (s55-t27, from s55-t26) ---------------------------
+# A transparent level alone is read: PROBOOK12's runs (s55-t4) have one.
+
+
+def test_a_piece_that_drops_the_marble_out_of_sight_is_refused() -> None:
+    """Every s55-t26 course with a DROP, SPIRAL, funnel or CATCH; the cannon courses,
+    whose trails agreed with the burst, are still read."""
+    import scripts.height_pieces as hp
+
+    hidden = {TileKind.DROP, TileKind.SPIRAL, TileKind.THREE_ENTRANCE_FUNNEL, TileKind.CATCH}
+    for test in hp.TESTS:
+        _, built = hp.build(test)
+        kinds = {k for k, _, _, _ in test.base} | {k for k, _, _ in test.level}
+        if kinds & hidden:
+            with pytest.raises(TrailUnreadableError):
+                trail_layout(built)
+        else:
+            assert trail_layout(built).pads
+
+
+def test_rails_and_stackers_are_still_read() -> None:
+    import scripts.probe_rails as pr
+
+    for case in pr.build_cases():
+        assert trail_layout(case.course).pads

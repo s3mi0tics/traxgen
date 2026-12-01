@@ -77,7 +77,9 @@ IN_GOAL_PX = 45.0
 
 LAUNCH_PADS = frozenset({TileKind.STARTER})
 GOALS = frozenset({TileKind.GOAL_RAIL, TileKind.GOAL_BASIN})
-# Start and goal pieces whose trail ending has never been seen in a run.
+# Pieces whose trail the reader cannot follow: start and goal pieces never read in a
+# run, and the pieces that drop a marble out of sight, under a level or into a catch
+# (s55-t26). A level alone is readable (PROBOOK12, s55-t4).
 # The final stretch is the trail within one cell's shortest screen step of its end
 # (62.5 px, world E/W): the rail's length plus the step into the cell. Taken from
 # the screen map, not fitted; s54-t7 found every verdict the same at 45 and 90 px.
@@ -90,7 +92,8 @@ _STEPS = tuple(
 STRETCH_PX = min(math.hypot(*v) for v in _STEPS)
 
 UNREAD_ENDS = frozenset({
-    TileKind.CATCH, TileKind.DOME_STARTER, TileKind.FINISH_TRIGGER, TileKind.FINISH_ARENA,
+    TileKind.CATCH, TileKind.SPIRAL, TileKind.DROP, TileKind.THREE_ENTRANCE_FUNNEL,
+    TileKind.DOME_STARTER, TileKind.FINISH_TRIGGER, TileKind.FINISH_ARENA,
     TileKind.LIFT_SMALL, TileKind.LIFT_LARGE, TileKind.ELEVATOR,
 })
 

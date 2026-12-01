@@ -273,3 +273,4 @@ TASK-OPEN s55-t9 base=d6cb77d scope=scripts/probe_trail_cases.py,tests/test_prob
 TASK-CLOSED s55-t9 DONE
 TASK-OPEN s55-t10 base=7b4448d scope=scripts/probe_rails.py,tests/test_probe_rails.py
 TASK-CLOSED s55-t10 DONE
+TASK-OPEN s55-t11 base=fcf21a1 scope=scripts/rail_board.py,tests/test_rail_board.py

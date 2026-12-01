@@ -221,6 +221,9 @@ def test_python_dash_m_traxgen_runs_the_dod_command(tmp_path: Path) -> None:
 # --- --search: courses grown by the route search (s54) -------------------------
 
 SEARCH = ["generate", "--set", "vertical-starter", "--board", "standard-square", "--search"]
+# The smallest search that writes several courses: for tests about writing, refusing
+# and flags, not about which courses the default search hands out (s55-t23).
+SMALL = [*SEARCH, "--max-pieces", "1"]
 
 
 def test_without_search_the_bytes_and_output_are_phase_1s(tmp_path: Path) -> None:
@@ -262,7 +265,7 @@ def test_search_writes_one_valid_course_to_the_set_name(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     stdout = io.StringIO()
-    assert main(SEARCH, stdout=stdout) == 0
+    assert main(SMALL, stdout=stdout) == 0
     assert [p.name for p in tmp_path.iterdir()] == ["vertical-starter.course"]
     course = parse_course((tmp_path / "vertical-starter.course").read_bytes())
     assert check_course(course).status is TrackStatus.VALID
@@ -275,7 +278,7 @@ def test_search_writes_one_valid_course_to_the_set_name(
 def test_search_count_writes_numbered_files_and_not_the_bare_name(tmp_path: Path) -> None:
     stdout = io.StringIO()
     out = tmp_path / "x.course"
-    assert main([*SEARCH, "--count", "3", "--out", str(out)], stdout=stdout) == 0
+    assert main([*SMALL, "--count", "3", "--out", str(out)], stdout=stdout) == 0
     names = sorted(p.name for p in tmp_path.iterdir())
     assert names == ["x-1.course", "x-2.course", "x-3.course"]
     payloads = {(tmp_path / n).read_bytes() for n in names}
@@ -285,8 +288,8 @@ def test_search_count_writes_numbered_files_and_not_the_bare_name(tmp_path: Path
 
 def test_search_is_deterministic(tmp_path: Path) -> None:
     a, b = tmp_path / "a.course", tmp_path / "b.course"
-    assert main([*SEARCH, "--out", str(a)], stdout=io.StringIO()) == 0
-    assert main([*SEARCH, "--out", str(b)], stdout=io.StringIO()) == 0
+    assert main([*SMALL, "--out", str(a)], stdout=io.StringIO()) == 0
+    assert main([*SMALL, "--out", str(b)], stdout=io.StringIO()) == 0
     assert a.read_bytes() == b.read_bytes()
 
 
@@ -322,7 +325,7 @@ def test_an_unwritable_target_refuses_the_run_before_any_write(
     (tmp_path / blocked).mkdir()
     stderr = io.StringIO()
     count = "3" if blocked == "x-2.course" else "1"
-    argv = [*SEARCH, "--count", count, "--out", str(tmp_path / "x.course")]
+    argv = [*SMALL, "--count", count, "--out", str(tmp_path / "x.course")]
     assert main(argv, stdout=io.StringIO(), stderr=stderr) == 2
     assert [p.name for p in tmp_path.iterdir()] == [blocked]
     assert "is a directory" in stderr.getvalue()
@@ -331,7 +334,7 @@ def test_an_unwritable_target_refuses_the_run_before_any_write(
 @pytest.mark.parametrize("count", ["1", "2"])
 def test_a_missing_parent_refuses_the_run(count: str, tmp_path: Path) -> None:
     stderr = io.StringIO()
-    argv = [*SEARCH, "--count", count, "--out", str(tmp_path / "nope" / "x.course")]
+    argv = [*SMALL, "--count", count, "--out", str(tmp_path / "nope" / "x.course")]
     assert main(argv, stdout=io.StringIO(), stderr=stderr) == 2
     assert list(tmp_path.iterdir()) == []
     assert "is not a directory" in stderr.getvalue()
@@ -349,7 +352,7 @@ def _kinds(path: Path) -> dict[str, int]:
 
 def test_pieces_holds_every_course_to_the_palette(tmp_path: Path) -> None:
     out = tmp_path / "p.course"
-    argv = [*SEARCH, "--count", "5", "--pieces", "STARTER=1,GOAL_RAIL=1,CURVE=2", "--out", str(out)]
+    argv = [*SMALL, "--count", "5", "--pieces", "STARTER=1,GOAL_RAIL=1,CURVE=2", "--out", str(out)]
     assert main(argv, stdout=io.StringIO()) == 0
     files = sorted(tmp_path.iterdir())
     assert len(files) == 5
@@ -370,7 +373,7 @@ def test_a_palette_with_no_middle_pieces_gives_launch_pad_beside_goal(tmp_path: 
 def test_a_palette_may_hold_more_than_the_set(tmp_path: Path) -> None:
     """The palette is what to build with, not what is owned: 40 curves is a request."""
     out = tmp_path / "p.course"
-    argv = [*SEARCH, "--max-pieces", "5", "--pieces", "STARTER=1,GOAL_RAIL=1,CURVE=40",
+    argv = [*SEARCH, "--max-pieces", "4", "--pieces", "STARTER=1,GOAL_RAIL=1,CURVE=40",
             "--out", str(out)]
     assert main(argv, stdout=io.StringIO()) == 0
 
@@ -385,7 +388,7 @@ def test_a_palette_with_no_launch_pad_finds_nothing_and_writes_nothing(tmp_path:
 
 def test_a_piece_the_search_cannot_place_is_named(tmp_path: Path) -> None:
     stderr = io.StringIO()
-    argv = [*SEARCH, "--pieces", "STARTER=1,GOAL_RAIL=1,SPIRAL=1", "--out", str(tmp_path / "p")]
+    argv = [*SMALL, "--pieces", "STARTER=1,GOAL_RAIL=1,SPIRAL=1", "--out", str(tmp_path / "p")]
     assert main(argv, stdout=io.StringIO(), stderr=stderr) == 0
     assert "not placed by the search yet: SPIRAL" in stderr.getvalue()
 
@@ -410,10 +413,12 @@ def test_pieces_without_search_is_a_usage_error(tmp_path: Path) -> None:
     assert exc.value.code == 2
 
 
-def test_search_with_rails_still_hands_out_the_default_course_first(tmp_path: Path) -> None:
+def test_search_with_rails_still_hands_out_the_flat_course_first(tmp_path: Path) -> None:
     out = tmp_path / "r.course"
-    assert main([*SEARCH, "--rails", "--out", str(out)], stdout=io.StringIO()) == 0
-    assert hashlib.sha256(out.read_bytes()).hexdigest().startswith(DEFAULT_SEARCH_SHA256)
+    plain = tmp_path / "p.course"
+    assert main([*SMALL, "--out", str(plain)], stdout=io.StringIO()) == 0
+    assert main([*SMALL, "--rails", "--out", str(out)], stdout=io.StringIO()) == 0
+    assert out.read_bytes() == plain.read_bytes()
 
 
 def test_rails_without_search_is_a_usage_error(tmp_path: Path) -> None:

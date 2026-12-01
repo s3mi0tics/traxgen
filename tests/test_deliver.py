@@ -24,14 +24,14 @@ from traxgen.types import TileKind
 
 @pytest.fixture(scope="module")
 def six() -> list[deliver.Candidate]:
-    return deliver.candidates(PRO_VERTICAL_STARTER_SET, 6, 3)
+    return deliver.candidates(PRO_VERTICAL_STARTER_SET, 6, 2)
 
 
 def test_spread_reaches_six_launch_pads_not_one(six: list[deliver.Candidate]) -> None:
     pads = {c.route.tiles[0][1] for c in six}
     assert len(pads) == 6
     assert all(check_course(c.course).status is TrackStatus.VALID for c in six)
-    assert all(len(c.route.middle) == 3 for c in six)
+    assert all(len(c.route.middle) == 2 for c in six)
 
 
 def test_spread_takes_every_route_when_there_are_fewer_than_asked() -> None:

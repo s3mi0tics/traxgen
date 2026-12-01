@@ -341,3 +341,6 @@ TASK-OPEN s55-t44 base=c590452 scope=allostatik/knowledge/docs/unattended-loop-p
 TASK-OPEN s55-t45 base=c590452 scope=scripts/analyze_run_times.py,tests/test_analyze_run_times.py
 TASK-OPEN s55-t46 base=249efc9 scope=
 TASK-CLOSED s55-t46 DONE
+TASK-CLOSED s55-t41 DONE
+TASK-CLOSED s55-t42 DONE
+TASK-CLOSED s55-t44 DONE

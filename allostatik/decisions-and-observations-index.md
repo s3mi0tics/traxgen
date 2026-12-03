@@ -158,6 +158,8 @@ D128 · A tile on a transparent level stands one small stacker above its layer's
 D129 · The trail reader reads a level course: a CATCH under a drop piece is a second origin (2026-12-01, s55) → decisions.md:146, body 121w
 D130 · `deliver` picks with `route_search.sample_routes`, spread over launch pads and middle kinds (2026-12-01, s55) → decisions.md:147, body 83w
 D131 · The validator counts transparent levels and the stackers under them, and resolves a rail end on the layer it names (2026-12-01, s55) → decisions.md:148, body 88w
+D132 · The unattended loop's five decisions (2026-12-02, s56) → decisions.md:149, body 270w
+D133 · Perpetual mode is parked; app-only perpetual is Phase 3's first step (2026-12-02, s56) → decisions.md:150, body 151w
 
 ## Observations
 

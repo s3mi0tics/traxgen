@@ -1,0 +1,186 @@
+"""Score every labelled run on disk under two cell-to-screen maps (s56-t1).
+
+`ring_board.STANDARD_SQUARE_SCREEN` decides where the trail reader looks for each
+launch pad and goal. This reads every run whose frames and course file are on
+disk under each map in turn and prints, per run, the verdict and the distance of
+each trail end from its goal, then a summary: verdict flips, and the distance
+ranges of finished and missed ends. Offline: no device, no upload.
+
+    uv run python -m scripts.score_trail_maps [--rows]
+
+s56-t1's finding: the piece-centre map tightens every end on these runs, but
+it does not ship. Two spiral finishes outside this script's sources (deliver rows
+judged by burst) end 33.3-33.8 px from a goal rail, against a turned-rail miss at
+33.7, so no single radius separates them: a goal rail's drawn centre moves with
+its rotation (s55-t62). The suite's level and spiral tests catch it.
+
+Sources, each with the label the suite already holds it to:
+  - s54-t7's labelled set (`screenshots/trail_cases/s54t7_dataset.json`);
+  - every `screenshots/deliver/*/deliver.json` row with a run on disk, labelled by
+    its manifest's verdict (a weaker label: the trail's own, from the old map).
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import json
+import math
+import statistics
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from traxgen import ring_board
+from traxgen.parser import parse_course
+
+Affine = tuple[tuple[float, float, float], tuple[float, float, float]]
+
+
+@dataclass(frozen=True)
+class ReaderMap:
+    """A cell-to-screen map with the two reader constants measured against it."""
+
+    affine: Affine
+    in_goal_px: float
+    raise_px: tuple[float, float]
+
+
+# The ring-centroid map fitted in s46-t3 (D100), as the reader ran before s56-t1.
+RING_CENTROID = ReaderMap(
+    ((-82.95, 17.67, 1281.57), (-39.73, -59.91, 540.39)), 45.0, (-0.66, -7.15)
+)
+# The basin calibration square, s55-t54 (RMS 0.74 px); s55-t66's goal-rail
+# square has the same shape within 1.0 px at every calibration cell.
+PIECE_CENTRE = ReaderMap(((-81.38, 18.64, 1265.44), (-39.17, -60.14, 532.84)), 28.0, (0.07, -6.82))
+
+DATASET = Path("screenshots/trail_cases/s54t7_dataset.json")
+DELIVER = Path("screenshots/deliver")
+
+
+@dataclass(frozen=True)
+class Run:
+    name: str
+    source: str
+    course: Path
+    before: Path
+    last: Path
+    label: bool  # True: finished
+
+
+@dataclass(frozen=True)
+class Score:
+    run: Run
+    finished: bool | None
+    distances: tuple[float, ...]  # every trail end that reached a goal's reach
+
+
+def _last_frame(folder: Path) -> Path | None:
+    meta = folder / "frames.json"
+    if not meta.exists():
+        return None
+    n = json.loads(meta.read_text()).get("frames")
+    return folder / f"after_{n - 1:02d}.png" if n else None
+
+
+def labelled_runs() -> Iterator[Run]:
+    if DATASET.exists():
+        for e in json.loads(DATASET.read_text()):
+            if Path(e["last"]).exists():
+                label = all(p["truth"] == "finished" for p in e["pads"])
+                yield Run(
+                    e["code"],
+                    "s54-t7",
+                    Path(e["course_path"]),
+                    Path(e["before"]),
+                    Path(e["last"]),
+                    label,
+                )
+    for manifest in sorted(DELIVER.glob("*/deliver.json")):
+        for row in json.loads(manifest.read_text())["rows"]:
+            folder = manifest.parent / row["code"]
+            last = _last_frame(folder)
+            verdict, source = row.get("verdict"), str(row.get("source", ""))
+            if last is None or not last.exists() or not source.startswith("by trail"):
+                continue
+            yield Run(
+                row["code"],
+                manifest.parent.name,
+                manifest.parent / row["file"],
+                folder / "before.png",
+                last,
+                verdict == "finished",
+            )
+
+
+def use_map(m: ReaderMap):
+    """Point the trail reader at `m`; returns the reloaded `traxgen.trail`."""
+    ring_board.STANDARD_SQUARE_SCREEN = m.affine
+    import traxgen.trail as trail
+
+    trail = importlib.reload(trail)
+    trail.IN_GOAL_PX = m.in_goal_px
+    trail.RAISE_PX = m.raise_px
+    up = math.hypot(*m.raise_px)
+    trail.COLUMN_PX = (m.raise_px[0] / up * trail.STRETCH_PX, m.raise_px[1] / up * trail.STRETCH_PX)
+    return trail
+
+
+def score(runs: Sequence[Run], m: ReaderMap) -> list[Score]:
+    trail = use_map(m)
+    out = []
+    for run in runs:
+        layout = trail.trail_layout(parse_course(run.course.read_bytes()))
+        try:
+            reading = trail.judge_trail(run.before.read_bytes(), run.last.read_bytes(), layout)
+        except trail.TrailUnreadableError:
+            out.append(Score(run, None, ()))
+            continue
+        dists = tuple(e.distance_px for e in reading.ends if e.distance_px is not None)
+        out.append(Score(run, reading.finished, dists))
+    return out
+
+
+def summary(scores: Sequence[Score]) -> dict[str, object]:
+    """Distance ranges by label, and the count of false finishes."""
+    fin = [min(s.distances) for s in scores if s.run.label and s.finished and s.distances]
+    miss = [min(s.distances) for s in scores if not s.run.label and s.distances]
+    return {
+        "runs": len(scores),
+        "false_finishes": sum(1 for s in scores if not s.run.label and s.finished),
+        "finished_max": max(fin, default=None),
+        "finished_median": statistics.median(fin) if fin else None,
+        "missed_min": min(miss, default=None),
+    }
+
+
+def flips(a: Sequence[Score], b: Sequence[Score]) -> list[tuple[str, object, object]]:
+    return [
+        (x.run.name, x.finished, y.finished)
+        for x, y in zip(a, b, strict=True)
+        if x.finished != y.finished
+    ]
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--rows", action="store_true", help="print every run")
+    args = ap.parse_args(argv)
+    runs = list(labelled_runs())
+    old, new = score(runs, RING_CENTROID), score(runs, PIECE_CENTRE)
+    importlib.reload(ring_board)
+    if args.rows:
+        for o, n in zip(old, new, strict=True):
+            fmt = lambda s: ",".join(f"{d:.1f}" for d in s.distances) or "-"  # noqa: E731
+            print(
+                f"{o.run.source:16} {o.run.name:12} label={'fin' if o.run.label else 'miss':4}"
+                f" old={o.finished!s:5} [{fmt(o)}]  new={n.finished!s:5} [{fmt(n)}]"
+            )
+    print("ring centroid:", summary(old))
+    print("piece centre: ", summary(new))
+    print("verdict flips:", flips(old, new) or "none")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

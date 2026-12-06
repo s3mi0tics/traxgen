@@ -264,3 +264,6 @@ kind. Promotion means three or more firings across separate sessions.*
 #90 · **Parallel agents share the scratchpad.** → observations.md:194, body 26w
 #91 · **A control in a calibration caught a tight fit to the wrong reference.** → observations.md:196, body 69w
 #92 · **An agent can end its turn while its own suite runs in the background, leaving its work uncommitted.** → observations.md:200, body 69w
+#93 · **A scoring script's coverage is not the suite's.** → observations.md:202, body 61w
+#94 · **Agent worktrees outlive their session, locked to its process.** → observations.md:204, body 46w
+#95 · **Session writes go in before a `TASK-OPEN`.** → observations.md:206, body 48w

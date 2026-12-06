@@ -198,3 +198,11 @@ A separate path runs to `decisions.md`: when an observation hardens into a commi
 *Re-fired s55 (reopened):* #83 -- after Colby's "you only used like 6% of my usage", the reopened run ran 35 tasks in five parallel waves, most by agents in worktrees, with the main session holding the emulator, the ledger and the merges. #85 -- every agent ran the full suite before handing back, and every merge was followed by one.
 
 92. **An agent can end its turn while its own suite runs in the background, leaving its work uncommitted.** (candidate, s55) s55-t70's agent wrote "I'll wait for it to finish before I run task_check and commit", then ended its turn. The main session found the work uncommitted and the suite still running half an hour later. *How to apply:* agent kickoffs say to run the suite in the foreground; on hand-back, the main session checks the branch has a commit past its base before it reads the report.
+
+93. **A scoring script's coverage is not the suite's.** (candidate, s56) s56-t1's script scored 117 runs under the new screen map and found no verdict flips; the suite's level and spiral tests then failed 4 runs the script had skipped, because their manifests were judged by burst. *How to apply:* a script's "no flips" is a pass only after the suite's labelled tests agree; run them before reading the script.
+
+94. **Agent worktrees outlive their session, locked to its process.** (candidate, s56) s55's 23 worktrees were locked by its subagents to the Claude process, and `/clear` keeps that process alive, so the s56 open inherited the locks and a DIRTY start. *How to apply:* the close removes every agent worktree whose branch is merged, before `CLOSED`.
+
+95. **Session writes go in before a `TASK-OPEN`.** (candidate, s56) D132 and D133 sat uncommitted in `decisions.md` when s56-t1 opened, and `task_check` counts every changed file since the open commit, so the open had to be redone on top of a session commit. *How to apply:* commit any session-level record write before appending a task's `TASK-OPEN`.
+
+*Re-fired s56:* #53 -- outcomes declared before the scoring caught the swap's failure, and the task stopped rather than tuning the radius until the tests passed. #91 -- the calibration control's lesson again: a tighter fit is not a better reader.

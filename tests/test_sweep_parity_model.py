@@ -39,7 +39,7 @@ def rival_says_active(starter_rot: int, direction: int, goal_rot: int) -> bool:
 
 
 def _observations() -> list[tuple[int, int, int, str]]:
-    """Every rendered cell to date, as (starter_rot, direction, goal_rot, validity).
+    """Every rendered cell to date, as (starter_rot, direction, goal_rot, placement).
 
     2026-08-07 goal-rotation sweep: starter pinned at 0, all six adjacent
     directions x all six goal rotations. Two actives: E rot 1 and NW rot 3.
@@ -50,8 +50,8 @@ def _observations() -> list[tuple[int, int, int, str]]:
     actives_at_s0 = {(DIR_E, 1), (DIR_NW, 3)}
     for direction in range(6):
         for goal_rot in range(6):
-            validity = "active" if (direction, goal_rot) in actives_at_s0 else "inactive"
-            obs.append((0, direction, goal_rot, validity))
+            placement = "active" if (direction, goal_rot) in actives_at_s0 else "inactive"
+            obs.append((0, direction, goal_rot, placement))
 
     # 2026-08-08 starter-rotation sweep: E rot 1 across starter rotations 0-5.
     for starter_rot in range(6):
@@ -74,9 +74,9 @@ def test_model_reproduces_every_measurement_taken_so_far() -> None:
     observations = _observations()
     assert len(observations) == 36 + 6 + 2
     mismatches = [
-        (s, d, g, validity)
-        for s, d, g, validity in observations
-        if parity_model_says_active(s, d, g) != (validity == "active")
+        (s, d, g, placement)
+        for s, d, g, placement in observations
+        if parity_model_says_active(s, d, g) != (placement == "active")
     ]
     assert mismatches == []
 
@@ -188,9 +188,9 @@ def _rendered(outcomes: dict[str, str], *, control: str = "active") -> list[Pari
     cells = build_cells()
     for cell in cells:
         if cell.kind == "control":
-            cell.validity = control
+            cell.placement = control
         else:
-            cell.validity = outcomes.get(cell.label, cell.predicted)
+            cell.placement = outcomes.get(cell.label, cell.predicted)
     return cells
 
 
@@ -232,7 +232,7 @@ def test_a_drifted_closing_bracket_outranks_a_clean_result() -> None:
 def test_an_unrendered_prediction_is_incomplete_not_confirmed() -> None:
     """A missing verdict must never read as a met prediction."""
     cells = _rendered({})
-    next(c for c in cells if c.label == "odd_pair_includes_w").validity = None
+    next(c for c in cells if c.label == "odd_pair_includes_w").placement = None
     verdict, detail = classify(cells, "active")
     assert verdict == "INCOMPLETE"
     assert "odd_pair_includes_w" in detail

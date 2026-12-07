@@ -46,7 +46,7 @@ from scripts.sweep_goal_rotation import (
     fit_affine_rules,
 )
 from scripts.sweep_starter_rotation import build_variant
-from traxgen.android import RenderResult
+from traxgen.android import RenderResult, placement_of
 from traxgen.generator import generate_minimal
 from traxgen.hex import ORIGIN, HexVector
 from traxgen.serializer import serialize_course
@@ -238,18 +238,18 @@ def _classified(
     active = dict(active or {})
     cells = build_cells()
     for cell in cells:
-        cell.validity = "inactive"
+        cell.placement = "inactive"
         # The control's state is set solely by `control_active` — never also by
         # `active`, or a test asking for an inactive control would silently get
         # an active one and stop testing what it claims to.
         if cell.is_positive_control:
-            cell.validity = "active" if control_active else "inactive"
+            cell.placement = "active" if control_active else "inactive"
         elif (
             (cell.kind == "control_far" and cell.rot in far_active)
             or (cell.kind == "adjacent" and active.get(cell.direction) == cell.rot)
             or (cell.kind == "adjacent" and (cell.direction, cell.rot) in extra_active)
         ):
-            cell.validity = "active"
+            cell.placement = "active"
     return classify(cells)
 
 
@@ -310,13 +310,13 @@ def test_render_errors_are_not_counted_as_activations() -> None:
     """`render_error` and `inactive` are distinct states; neither means 'connected'."""
     cells = build_cells()
     for cell in cells:
-        cell.validity = "inactive"
+        cell.placement = "inactive"
         if cell.is_positive_control:
-            cell.validity = "active"
+            cell.placement = "active"
     broken = next(
         c for c in cells if c.kind == "adjacent" and c.direction == 0 and c.rot == 0
     )
-    broken.validity = None
+    broken.placement = None
     broken.render_error = "AdbCommandFailedError: boom"
     verdict, _ = classify(cells)
     assert verdict == "PARTIAL_FUNCTION"
@@ -340,34 +340,62 @@ def test_resume_restores_rendered_cells(tmp_path) -> None:
     cells = build_cells()
     path = _prior_run(
         tmp_path,
-        [{"y": -1, "x": 0, "rot": 3, "validity": "active",
+        [{"y": -1, "x": 0, "rot": 3, "placement": "active",
           "code": "KN6F459ZR3", "screenshot": "/tmp/shot.png"}],
     )
     assert _load_resume(path, cells) == 1
     control = next(c for c in cells if c.is_positive_control)
-    assert control.validity == "active"
+    assert control.placement == "active"
     assert control.code == "KN6F459ZR3"
     assert control.screenshot == "/tmp/shot.png"
+
+
+def test_resume_reads_a_sidecar_written_before_the_rename(tmp_path) -> None:
+    """Sidecars from before s57-t12 call the play button's reading `validity`.
+
+    Every campaign sidecar on disk carries that key (#57), so `--resume` on one
+    of them must restore its verdicts, not re-render every cell.
+    """
+    cells = build_cells()
+    path = _prior_run(
+        tmp_path,
+        [{"y": -1, "x": 0, "rot": 3, "validity": "active", "code": "KN6F459ZR3"}],
+    )
+    assert _load_resume(path, cells) == 1
+    assert next(c for c in cells if c.is_positive_control).placement == "active"
+
+
+def test_placement_of_reads_the_new_key_first_then_the_old_one() -> None:
+    """New records win; old records still read; anything else reads as None."""
+    assert placement_of({"placement": "active", "validity": "inactive"}) == "active"
+    assert placement_of({"validity": "inactive"}) == "inactive"
+    assert placement_of({"placement": None, "validity": "active"}) is None
+    assert placement_of({"final_control_validity": "active"}, "final_control_placement") == (
+        "active"
+    )
+    assert placement_of({}) is None
+    assert placement_of({"validity": 3}) is None
+    assert placement_of(None) is None
 
 
 def test_resume_does_not_restore_a_cell_that_never_uploaded(tmp_path) -> None:
     """The HTTP 520 case: no verdict means no restore, so phase 1 retries the upload.
 
     This is the whole point of the resume path. A cell whose upload failed has
-    `validity: null` in the sidecar; if it were restored with its null verdict
+    `placement: null` in the sidecar; if it were restored with its null verdict
     and a null code, the rerun would skip it and the hole would persist across
     every retry.
     """
     cells = build_cells()
     path = _prior_run(
         tmp_path,
-        [{"y": -1, "x": 0, "rot": 0, "validity": None,
+        [{"y": -1, "x": 0, "rot": 0, "placement": None,
           "code": None, "screenshot": None}],
     )
     assert _load_resume(path, cells) == 0
     failed = next(c for c in cells if (c.y, c.x, c.rot) == (-1, 0, 0))
     assert failed.code is None
-    assert failed.validity is None
+    assert failed.placement is None
 
 
 def test_resume_ignores_entries_that_match_no_current_cell(tmp_path) -> None:
@@ -375,10 +403,10 @@ def test_resume_ignores_entries_that_match_no_current_cell(tmp_path) -> None:
     cells = build_cells()
     path = _prior_run(
         tmp_path,
-        [{"y": 9, "x": 9, "rot": 0, "validity": "active", "code": "ZZZZZZZZZZ"}],
+        [{"y": 9, "x": 9, "rot": 0, "placement": "active", "code": "ZZZZZZZZZZ"}],
     )
     assert _load_resume(path, cells) == 0
-    assert all(c.validity is None for c in cells)
+    assert all(c.placement is None for c in cells)
 
 
 def test_resume_restores_inactive_verdicts_too(tmp_path) -> None:
@@ -386,7 +414,7 @@ def test_resume_restores_inactive_verdicts_too(tmp_path) -> None:
     cells = build_cells()
     path = _prior_run(
         tmp_path,
-        [{"y": 0, "x": 1, "rot": r, "validity": "inactive", "code": f"CODE{r}"}
+        [{"y": 0, "x": 1, "rot": r, "placement": "inactive", "code": f"CODE{r}"}
          for r in range(6)],
     )
     assert _load_resume(path, cells) == 6
@@ -445,7 +473,7 @@ def test_the_control_is_not_counted_as_an_observation_of_its_direction() -> None
     """At s=1 the control is an s=0 course; treating it as NW data would invent a finding."""
     cells = build_cells(1)
     for cell in cells:
-        cell.validity = "active" if cell.is_positive_control else "inactive"
+        cell.placement = "active" if cell.is_positive_control else "inactive"
     verdict, detail = classify(cells)
     assert verdict == "PARTIAL_FUNCTION"
     # All six directions must read as dead -- including NW, whose only active
@@ -494,10 +522,10 @@ def test_resume_from_a_sidecar_written_before_starter_rot_existed(tmp_path) -> N
     cells = build_cells(0)
     path = _prior_run(
         tmp_path,
-        [{"y": -1, "x": 0, "rot": 3, "validity": "active", "code": "KN6F459ZR3"}],
+        [{"y": -1, "x": 0, "rot": 3, "placement": "active", "code": "KN6F459ZR3"}],
     )
     assert _load_resume(path, cells) == 1
-    assert next(c for c in cells if c.is_positive_control).validity == "active"
+    assert next(c for c in cells if c.is_positive_control).placement == "active"
 
 
 def test_resume_does_not_carry_a_verdict_across_starter_rotations(tmp_path) -> None:
@@ -511,7 +539,7 @@ def test_resume_does_not_carry_a_verdict_across_starter_rotations(tmp_path) -> N
     cells = build_cells(1)
     path = _prior_run(
         tmp_path,
-        [{"starter_rot": 0, "y": -1, "x": 0, "rot": 3, "validity": "active",
+        [{"starter_rot": 0, "y": -1, "x": 0, "rot": 3, "placement": "active",
           "code": "KN6F459ZR3"}],
     )
     restored = _load_resume(path, cells)
@@ -520,7 +548,7 @@ def test_resume_does_not_carry_a_verdict_across_starter_rotations(tmp_path) -> N
         c for c in cells if c.kind == "adjacent" and (c.y, c.x, c.rot) == (-1, 0, 3)
     )
     assert swept_nw3.starter_rot == 1
-    assert swept_nw3.validity is None
+    assert swept_nw3.placement is None
 
 
 # --- Output-dir naming + sidecar verdict (the queue runner's contract) -----
@@ -564,13 +592,13 @@ def test_main_persists_verdict_and_abort_reason_into_the_sidecar(tmp_path, monke
         screenshot_name=None,
         cleanup=True,
         expect_disclaimer=False,
-        detect_validity=True,
+        detect_placement=True,
     ):
         shot = tmp_path / f"{screenshot_name}.png"
         shot.touch()
         return RenderResult(
             screenshot=shot,
-            validity="active" if uploaded[code] == certified else "inactive",
+            placement="active" if uploaded[code] == certified else "inactive",
         )
 
     monkeypatch.setattr(sweep_mod, "upload_course", fake_upload)
@@ -586,4 +614,4 @@ def test_main_persists_verdict_and_abort_reason_into_the_sidecar(tmp_path, monke
     assert meta["verdict"] == "PARTIAL_FUNCTION"
     assert meta["verdict_detail"].startswith("no rotation connects")
     assert meta["aborted"] is None
-    assert meta["final_control_validity"] == "active"
+    assert meta["final_control_placement"] == "active"

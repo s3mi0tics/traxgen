@@ -398,7 +398,7 @@ def test_the_oracle_is_not_consulted_on_a_refused_frame(tmp_path: Path) -> None:
                 "KN6F459ZR3",
                 ctx=ctx_with(fake),
                 screenshot_dir=tmp_path,
-                detect_validity=True,
+                detect_placement=True,
             )
         assert called == []
 
@@ -407,9 +407,9 @@ def test_the_oracle_is_not_consulted_on_a_refused_frame(tmp_path: Path) -> None:
             "KN6F459ZR3",
             ctx=ctx_with(live),
             screenshot_dir=tmp_path,
-            detect_validity=True,
+            detect_placement=True,
         )
-        assert result.validity == "inactive"
+        assert result.placement == "inactive"
         assert len(called) == 1
     finally:
         android.detect_play_button_state = original  # type: ignore[assignment]

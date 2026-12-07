@@ -36,6 +36,7 @@ from scripts.probe_half_hole import (
     derive_geometry,
 )
 from scripts.probe_plate_seams import seam_cells
+from traxgen.android import placement_of
 from traxgen.generator import generate_minimal
 from traxgen.graph import GOAL_KINDS, STARTER_KINDS, placed_tiles
 from traxgen.hex import HexVector
@@ -163,7 +164,7 @@ def test_every_non_control_arm_has_a_distinct_payload() -> None:
 # -- classify ------------------------------------------------------------------
 
 
-def _arm(role: str, validity: str | None, direction: int | None = None) -> Arm:
+def _arm(role: str, placement: str | None, direction: int | None = None) -> Arm:
     return Arm(
         role=role,
         label=f"{role}_{direction}",
@@ -173,7 +174,7 @@ def _arm(role: str, validity: str | None, direction: int | None = None) -> Arm:
         goal_rot=None,
         predicted="active",
         why="synthetic",
-        validity=validity,
+        placement=placement,
     )
 
 
@@ -369,7 +370,7 @@ def replay(sidecar: Path) -> tuple[str, str]:
     replayed = []
     for entry in record["arms"]:
         arm = by_label[entry["label"]]
-        arm.validity = entry["validity"]
+        arm.placement = placement_of(entry)
         replayed.append(arm)
     return classify(replayed)
 
@@ -419,10 +420,10 @@ def test_the_brackets_and_the_local_control_held(sidecar: Path) -> None:
     working at the end (`decisions.md`, 2026-08-07).
     """
     arms = {entry["label"]: entry for entry in load(sidecar)["arms"]}
-    assert arms["certified_open"]["validity"] == "active"
-    assert arms["certified_close"]["validity"] == "active"
+    assert placement_of(arms["certified_open"]) == "active"
+    assert placement_of(arms["certified_close"]) == "active"
     assert arms["certified_open"]["payload_sha256"] == arms["certified_close"]["payload_sha256"]
-    assert arms["local_control"]["validity"] == "active"
+    assert placement_of(arms["local_control"]) == "active"
 
 
 def test_the_negative_control_came_back_dark_on_the_same_boot() -> None:
@@ -435,7 +436,7 @@ def test_the_negative_control_came_back_dark_on_the_same_boot() -> None:
     """
     arms = {entry["label"]: entry for entry in load(SIDECAR_10ARM)["arms"]}
     negative = arms["negative_control"]
-    assert negative["validity"] == "inactive"
+    assert placement_of(negative) == "inactive"
     assert negative["goal_local"] == arms["lone_E"]["goal_local"], "same cell as lone_E"
     assert negative["goal_rot"] != arms["lone_E"]["goal_rot"], "at the wrong rotation"
 
@@ -455,9 +456,9 @@ def test_the_predicted_null_held_on_both_directions(sidecar: Path) -> None:
                          if e["role"] in {"lone", "completed", "null"}})
     assert len(directions) == 2, directions
     for name in directions:
-        lone = arms[f"lone_{name}"]["validity"]
-        null = arms[f"null_{name}"]["validity"]
-        completed = arms[f"completed_{name}"]["validity"]
+        lone = placement_of(arms[f"lone_{name}"])
+        null = placement_of(arms[f"null_{name}"])
+        completed = placement_of(arms[f"completed_{name}"])
         assert lone == null == completed == "active", name
 
 
@@ -523,7 +524,7 @@ def test_the_shipped_model_predicted_every_arm_the_run_rendered(sidecar: Path) -
     for entry in record["arms"]:
         if entry["direction"] is None:
             assert entry["role"] == "certified_control", entry["label"]
-            assert entry["predicted"] == entry["validity"] == "active", entry["label"]
+            assert entry["predicted"] == placement_of(entry) == "active", entry["label"]
             continue
         today = predict_connection(
             g["starter_rot"],
@@ -537,7 +538,7 @@ def test_the_shipped_model_predicted_every_arm_the_run_rendered(sidecar: Path) -
         assert predicted_today == entry["predicted"], (
             f"{entry['label']}: the model has drifted from what it said before the render"
         )
-        assert predicted_today == entry["validity"], entry["label"]
+        assert predicted_today == placement_of(entry), entry["label"]
         modelled += 1
     assert modelled == len(record["arms"]) - 2, (
         "every arm but the two certified controls went through the model"

@@ -83,7 +83,7 @@ def _fake_play(outcomes: dict[int, str], control_png: bytes = CONTROL_PNG):
                 blank = Image.new("RGB", (2400, 1080), (40, 140, 190))
                 blank.save(folder / "before.png")
                 blank.save(folder / "after_00.png")
-                out[code] = {"attempt": 1, "validity": "active", "frames": 1}
+                out[code] = {"attempt": 1, "placement": "active", "frames": 1}
                 continue
             i += 1
             if outcomes.get(i) == "error":

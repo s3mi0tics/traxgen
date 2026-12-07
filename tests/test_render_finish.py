@@ -322,7 +322,7 @@ def test_the_cli_passes_both_flags_and_prints_the_finish(
     monkeypatch.setattr(script, "resolve_context", lambda: object())
     monkeypatch.setattr(script, "render_course", render)
     # Not CODE: that is the control, whose screenshot render_course now checks (s53-t3).
-    argv = ["ABC1234567", "--detect-validity", "--detect-finish"]
+    argv = ["ABC1234567", "--detect-placement", "--detect-finish"]
     assert script.main(argv, chime_fn=lambda ok, **_: "") == 0
     assert seen["detect_finish"] is True and seen["by_link"] is True
     err = capsys.readouterr().err
@@ -389,7 +389,7 @@ def test_a_finish_run_writes_the_verdict_trail_ends_and_burst_to_its_sidecar(
     path.write_bytes(data)
     monkeypatch.setattr(script, "resolve_context", lambda: object())
     monkeypatch.setattr(script, "render_course", render)
-    argv = ["X6XXWZV7FS", "--detect-validity", "--detect-finish", "--course", str(path)]
+    argv = ["X6XXWZV7FS", "--detect-placement", "--detect-finish", "--course", str(path)]
     assert script.main(argv, chime_fn=lambda ok, **_: "") == 0
 
     record = json.loads((sidecars_in_tmp / "rendered_X6XXWZV7FS.json").read_text())

@@ -117,6 +117,7 @@ from pathlib import Path
 from traxgen.android import (
     AndroidAutomationError,
     assert_emulator_ready,
+    placement_of,
     render_course,
     resolve_context,
 )
@@ -194,7 +195,7 @@ class StarterCell:
     validator: str | None = None  # 'ok' or the validator's error text
     code: str | None = None
     upload_error: str | None = None
-    validity: str | None = None  # 'active' | 'inactive'
+    placement: str | None = None  # 'active' | 'inactive'
     render_error: str | None = None  # distinct from an 'inactive' verdict
     screenshot: str | None = None
 
@@ -348,25 +349,25 @@ def _render_order(cells: list[StarterCell]) -> list[StarterCell]:
 def classify(cells: list[StarterCell]) -> tuple[str, str]:
     """Apply the pre-declared falsification conditions. Returns (verdict, detail)."""
     control = next(c for c in cells if c.kind == "control")
-    if control.validity != "active":
+    if control.placement != "active":
         return (
             "HARNESS_SUSPECT",
             f"the app-certified control ({control.label}) rendered "
-            f"{control.validity!r}, expected 'active'",
+            f"{control.placement!r}, expected 'active'",
         )
 
     sweep = {c.starter_rot: c for c in cells if c.kind == "sweep"}
     replication = sweep[0]
-    if replication.validity != "active":
+    if replication.placement != "active":
         return (
             "REPLICATION_FAILED",
-            f"the s=0 cell ({replication.label}) rendered {replication.validity!r}; "
+            f"the s=0 cell ({replication.label}) rendered {replication.placement!r}; "
             "this geometry was measured active on 2026-08-07, so the disagreement "
             "invalidates the run rather than teaching anything",
         )
 
     backfill = next(c for c in cells if c.kind == "backfill")
-    if backfill.validity == "active":
+    if backfill.placement == "active":
         return (
             "MODEL_WRONG",
             f"{backfill.label} is active: NW connects at rot 0 as well as rot 3, so "
@@ -375,9 +376,9 @@ def classify(cells: list[StarterCell]) -> tuple[str, str]:
         )
 
     probe = next(c for c in cells if c.kind == "probe")
-    probe_active = probe.validity == "active"
-    active = sorted(s for s, c in sweep.items() if c.validity == "active")
-    dead = sorted(s for s, c in sweep.items() if c.validity == "inactive")
+    probe_active = probe.placement == "active"
+    active = sorted(s for s, c in sweep.items() if c.placement == "active")
+    dead = sorted(s for s, c in sweep.items() if c.placement == "inactive")
     survives = f"E rot 1 active at starter rotations {active}, inactive at {dead}"
 
     if len(active) == len(STARTER_ROTATIONS):
@@ -433,8 +434,9 @@ def _load_resume(path: Path, cells: list[StarterCell]) -> int:
     restored = 0
     for cell in cells:
         got = index.get(cell.key)
-        if got and got.get("validity") in ("active", "inactive"):
-            cell.validity = got["validity"]
+        # Sidecars from before s57-t12 carry the reading as `validity`.
+        if got and placement_of(got) in ("active", "inactive"):
+            cell.placement = placement_of(got)
             cell.screenshot = got.get("screenshot")
             cell.code = got.get("code")
             restored += 1
@@ -636,7 +638,7 @@ def main(argv: list[str] | None = None) -> int:
     first_render = True
     aborted: str | None = None
     for cell in _render_order(cells):
-        if cell.validity is not None:  # restored by --resume
+        if cell.placement is not None:  # restored by --resume
             continue
         if cell.code is None:
             continue
@@ -660,7 +662,7 @@ def main(argv: list[str] | None = None) -> int:
                 cleanup=True,
                 # The disclaimer only appears on the first load of an app session.
                 expect_disclaimer=first_render,
-                detect_validity=True,
+                detect_placement=True,
             )
         except AndroidAutomationError as exc:
             cell.render_error = f"{type(exc).__name__}: {exc}"
@@ -668,25 +670,25 @@ def main(argv: list[str] | None = None) -> int:
             _write_sidecar(sidecar, cells, meta)
             continue
         first_render = False
-        cell.validity = result.validity
+        cell.placement = result.placement
         cell.screenshot = str(result.screenshot)
-        print(f"  {cell.label}: play button = {cell.validity}", file=sys.stderr)
+        print(f"  {cell.label}: play button = {cell.placement}", file=sys.stderr)
         _write_sidecar(sidecar, cells, meta)
 
         # Pre-declared hard aborts (observation #9).
-        if cell.kind == "control" and cell.validity != "active":
+        if cell.kind == "control" and cell.placement != "active":
             print(
                 "\nHARNESS ABORT: the app-certified control rendered "
-                f"{cell.validity!r}. The oracle is not measuring what it should; "
+                f"{cell.placement!r}. The oracle is not measuring what it should; "
                 "debug the harness before spending the sweep.",
                 file=sys.stderr,
             )
             aborted = "harness"
             break
-        if cell.kind == "sweep" and cell.starter_rot == 0 and cell.validity != "active":
+        if cell.kind == "sweep" and cell.starter_rot == 0 and cell.placement != "active":
             print(
                 "\nREPLICATION ABORT: the s=0 cell rendered "
-                f"{cell.validity!r}, but this geometry was measured active on "
+                f"{cell.placement!r}, but this geometry was measured active on "
                 "2026-08-07. Either that reading or this one is wrong -- stop and "
                 "settle it before sweeping the other five rotations.",
                 file=sys.stderr,
@@ -707,11 +709,11 @@ def main(argv: list[str] | None = None) -> int:
                 screenshot_name=f"{control.label}_{control.code}_FINAL",
                 cleanup=True,
                 expect_disclaimer=False,
-                detect_validity=True,
+                detect_placement=True,
             )
-            meta["final_control_validity"] = result.validity
+            meta["final_control_placement"] = result.placement
             meta["final_control_screenshot"] = str(result.screenshot)
-            print(f"  closing bracket = {result.validity}", file=sys.stderr)
+            print(f"  closing bracket = {result.placement}", file=sys.stderr)
         except AndroidAutomationError as exc:
             meta["final_control_error"] = f"{type(exc).__name__}: {exc}"
             print(f"  closing bracket FAILED: {exc}", file=sys.stderr)
@@ -725,7 +727,7 @@ def main(argv: list[str] | None = None) -> int:
         f"{'code':<12} {'verdict':<12} note"
     )
     for cell in _render_order(cells):
-        cell_verdict = "RENDER_ERROR" if cell.render_error else (cell.validity or "-")
+        cell_verdict = "RENDER_ERROR" if cell.render_error else (cell.placement or "-")
         note = ""
         if cell.kind == "control":
             note = "app-certified control"
@@ -742,7 +744,7 @@ def main(argv: list[str] | None = None) -> int:
             f"{cell.goal_rot:>3}  {(cell.code or '-'):<12} {cell_verdict:<12} {note}"
         )
 
-    rendered = [c for c in cells if c.validity is not None]
+    rendered = [c for c in cells if c.placement is not None]
     if len(rendered) < len(cells):
         print(
             f"\nINCOMPLETE: {len(rendered)}/{len(cells)} cells rendered. "
@@ -753,7 +755,7 @@ def main(argv: list[str] | None = None) -> int:
         verdict, detail = classify(cells)
 
     # A drifted closing bracket invalidates everything above it, whatever it said.
-    bracket = meta.get("final_control_validity")
+    bracket = meta.get("final_control_placement")
     if meta.get("final_control_error") or (bracket is not None and bracket != "active"):
         verdict = "HARNESS_SUSPECT"
         detail = (
@@ -773,7 +775,7 @@ def main(argv: list[str] | None = None) -> int:
             keep = (
                 cell.render_error is not None
                 or cell.kind == "control"
-                or cell.validity == "active"
+                or cell.placement == "active"
             )
             if keep or not cell.screenshot:
                 continue

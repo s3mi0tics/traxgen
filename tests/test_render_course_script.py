@@ -191,7 +191,7 @@ GOOD = b"the control's bytes"
 
 
 def control_render(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, image: bytes, validity: str | None
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, image: bytes, placement: str | None
 ) -> Callable[..., RenderResult]:
     import hashlib
 
@@ -202,7 +202,7 @@ def control_render(
     shot.write_bytes(image)
 
     def render(code: str, **_: object) -> RenderResult:
-        return RenderResult(shot, validity)
+        return RenderResult(shot, placement)
 
     return render
 
@@ -216,14 +216,14 @@ def run_code(
 
 
 def test_the_good_control_exits_0(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    render = control_render(tmp_path, monkeypatch, image=GOOD, validity="active")
+    render = control_render(tmp_path, monkeypatch, image=GOOD, placement="active")
     assert run_code(monkeypatch, render, "KN6F459ZR3") == 0
 
 
-def test_a_control_with_the_wrong_hash_exits_4_without_detect_validity(
+def test_a_control_with_the_wrong_hash_exits_4_without_detect_placement(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    render = control_render(tmp_path, monkeypatch, image=b"a loading screen", validity=None)
+    render = control_render(tmp_path, monkeypatch, image=b"a loading screen", placement=None)
     assert run_code(monkeypatch, render, "KN6F459ZR3") == 4
     assert "CONTROL FAILED: screenshot md5" in capsys.readouterr().err
 
@@ -231,7 +231,7 @@ def test_a_control_with_the_wrong_hash_exits_4_without_detect_validity(
 def test_a_control_reading_inactive_exits_4(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    render = control_render(tmp_path, monkeypatch, image=GOOD, validity="inactive")
+    render = control_render(tmp_path, monkeypatch, image=GOOD, placement="inactive")
     assert run_code(monkeypatch, render, "KN6F459ZR3") == 4
     assert "play button inactive" in capsys.readouterr().err
 
@@ -239,7 +239,7 @@ def test_a_control_reading_inactive_exits_4(
 def test_a_code_that_is_no_control_is_not_checked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    render = control_render(tmp_path, monkeypatch, image=b"anything", validity="inactive")
+    render = control_render(tmp_path, monkeypatch, image=b"anything", placement="inactive")
     assert run_code(monkeypatch, render, "ABC1234567") == 0
 
 
@@ -247,7 +247,7 @@ def test_a_code_that_is_no_control_is_not_checked(
 def test_a_control_with_no_screenshot_exits_4(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    control_render(tmp_path, monkeypatch, image=GOOD, validity="active")
+    control_render(tmp_path, monkeypatch, image=GOOD, placement="active")
 
     def render(code: str, **_: object) -> RenderResult:
         return RenderResult(tmp_path / "missing.png", "active")
@@ -388,7 +388,7 @@ def test_an_unreadable_course_file_writes_its_sidecar_with_the_hash(
 def test_a_failed_control_writes_its_sidecar(
     sidecars_in_tmp: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    render = control_render(tmp_path, monkeypatch, image=GOOD, validity="inactive")
+    render = control_render(tmp_path, monkeypatch, image=GOOD, placement="inactive")
     assert run_code(monkeypatch, render, "KN6F459ZR3") == 4
     data = sidecar(sidecars_in_tmp, "rendered_KN6F459ZR3")
     assert data["code"] == "KN6F459ZR3" and data["exit_code"] == 4

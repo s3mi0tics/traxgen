@@ -36,7 +36,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from traxgen.android import DEFAULT_SCREENSHOT_DIR
+from traxgen.android import DEFAULT_SCREENSHOT_DIR, placement_of
 from traxgen.domain import Course, RailConstructionData, RailConstructionExitIdentifier
 from traxgen.hex import HexVector
 from traxgen.layout import WorldTile, build_course, owning_plate, world_placements
@@ -202,7 +202,7 @@ def judge(rows: list[dict[str, object]], frames_root: Path) -> list[str]:
             "no trail" if e.end is None else f"{e.distance_px}px h{e.heading}" for e in trail.ends
         )
         out.append(
-            f"{name} {code} [{run.name}]: placement {meta.get('validity')}; declared "
+            f"{name} {code} [{run.name}]: placement {placement_of(meta)}; declared "
             f"{DECLARED[name]}; trail {trail.finished} ({trail.reason}); burst "
             f"{burst.status.value} {burst.peak_sparkles} sparkles; verdict {status.value} "
             f"({source}); ends {ends}; match {match}"

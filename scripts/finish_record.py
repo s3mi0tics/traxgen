@@ -110,13 +110,13 @@ def describe(cell: Cell, payload: bytes) -> dict[str, object]:
 def render_one(ctx: AdbContext, code: str, folder: Path) -> dict[str, object]:
     result = render_course(
         code, ctx=ctx, screenshot_dir=folder, screenshot_name=code,
-        by_link=True, detect_validity=True, detect_finish=True, reset_first=True,
+        by_link=True, detect_placement=True, detect_finish=True, reset_first=True,
         on_menu=lambda a: print(a.line(), file=sys.stderr),
     )
     finish = result.finish
     assert finish is not None
     return {
-        "validity": result.validity,
+        "placement": result.placement,
         "finish": finish.status.value,
         "finish_peak": finish.peak_new_white,
         "finish_sparkles": finish.peak_sparkles,
@@ -159,7 +159,7 @@ def main(argv: list[str]) -> int:
                     error = f"{type(exc).__name__}: {exc}"
                     reason = f"{label} attempt {attempt}: {error}"
                     entry.update(attempt=attempt, error=error, evidence=keep_evidence(ctx, reason))
-            keys = ("code", "validity", "finish", "finish_sparkles", "finish_peak", "error")
+            keys = ("code", "placement", "finish", "finish_sparkles", "finish_peak", "error")
             print(f"{label}: {json.dumps({k: entry.get(k) for k in keys})}", file=sys.stderr)
             out_file.write_text(json.dumps(results, indent=2))
     print(json.dumps(results, indent=2))

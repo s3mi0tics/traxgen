@@ -34,7 +34,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from scripts.probe_rails import PLATES, rail_end, raised
-from traxgen.android import DEFAULT_SCREENSHOT_DIR
+from traxgen.android import DEFAULT_SCREENSHOT_DIR, placement_of
 from traxgen.domain import Course, RailConstructionData
 from traxgen.hex import HexVector
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory, RailLength
@@ -192,7 +192,7 @@ def judge(rows: list[dict[str, object]], frames_root: Path) -> list[str]:
         before = Image.open(run / "before.png")
         last = Image.open(run / f"after_{int(meta['frames']) - 1:02d}.png")
         ends = read(before, last, layout.pads, layout.goals, layout.heights)
-        out.append(f"{row['name']} {code} [{run.name}]: placement {meta.get('validity')}")
+        out.append(f"{row['name']} {code} [{run.name}]: placement {placement_of(meta)}")
         for test in row["tests"]:  # type: ignore[union-attr]
             pad, goal = tuple(test["pad"]), tuple(test["goal"])
             mine = [e for e in ends if e.pad == f"pad {pad[0]},{pad[1]}"]

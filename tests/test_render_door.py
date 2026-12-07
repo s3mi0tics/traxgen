@@ -346,7 +346,7 @@ def test_watch_refuses_a_checkout_that_is_not_traxgen(drop: Path, tmp_path: Path
 # --- what comes back ---------------------------------------------------------
 
 
-def test_a_successful_render_reports_its_screenshot_and_validity(
+def test_a_successful_render_reports_its_screenshot_and_placement(
     drop: Path, checkout: Path
 ) -> None:
     runner = FakeRunner(
@@ -358,10 +358,50 @@ def test_a_successful_render_reports_its_screenshot_and_validity(
     )
 
     assert (result.status, result.exit_code) == ("rendered", 0)
-    assert (result.screenshot, result.validity) == ("/tmp/shot.png", "active")
+    assert (result.screenshot, result.placement) == ("/tmp/shot.png", "active")
     assert json.loads((drop / RESULTS / f"{RID}.json").read_text(encoding="utf-8"))["status"] == (
         "rendered"
     )
+
+
+def test_a_result_goes_out_under_both_names_for_the_reading(
+    drop: Path, checkout: Path
+) -> None:
+    """A container from before s57-t12 reads only `validity` (D090: the two
+    checkouts are updated separately), so the result file carries both."""
+    runner = FakeRunner(stderr="play button: inactive\n")
+    serve_one(drop, _plant(drop, {"code": CODE}), checkout, runner=runner, out=lambda _: None)
+    written = json.loads((drop / RESULTS / f"{RID}.json").read_text(encoding="utf-8"))
+    assert (written["placement"], written["validity"]) == ("inactive", "inactive")
+
+
+def test_a_result_from_a_watcher_before_the_rename_still_reads(drop: Path) -> None:
+    """An older watcher writes the reading as `validity` only."""
+    request = Request(id=RID, code=CODE, created="")
+    (drop / RESULTS / f"{RID}.json").write_text(
+        json.dumps(
+            {"id": RID, "code": CODE, "status": "rendered", "exit_code": 0, "validity": "active"}
+        ),
+        encoding="utf-8",
+    )
+    result = await_result(drop, request, sleep=lambda _: None, clock=lambda: 0.0)
+    assert result.placement == "active"
+
+
+@pytest.mark.parametrize("flag", ["--detect-validity", "--detect-placement"])
+def test_render_course_takes_both_names_of_the_flag(flag: str) -> None:
+    """The watcher passes the old name so a checkout of either age accepts it."""
+    from scripts.render_course import _parse_args
+
+    assert _parse_args([CODE, "--fresh", flag]).detect_placement is True
+
+
+def test_the_watchers_argv_parses_in_render_course() -> None:
+    from scripts.render_course import _parse_args
+
+    argv = render_argv(CODE)
+    assert argv[:5] == ["uv", "run", "python", "-m", "scripts.render_course"]
+    assert _parse_args(argv[5:]).detect_placement is True
 
 
 def test_a_failed_render_carries_the_device_evidence_path_back(drop: Path, checkout: Path) -> None:

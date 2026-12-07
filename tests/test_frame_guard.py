@@ -1,7 +1,7 @@
 """Tests for the play-button oracle's frame guard.
 
 The oracle samples a 12x12 box and calls the frame 'active' when it is bright
-enough. That is a brightness test wearing a validity test's clothes: on
+enough. That is a brightness test wearing a placement test's clothes: on
 2026-08-07 it returned 'active' for a GraviTrax splash screen and manufactured
 a second active rotation in the goal-rotation sweep, which by that sweep's
 pre-declared conditions read as `MODEL_WRONG`.
@@ -130,7 +130,7 @@ def test_refusal_is_an_error_not_a_verdict(tmp_path) -> None:
     """`OracleFrameError` must be catchable as an automation error.
 
     That's what routes it into the sweeps' `render_error` field instead of
-    their `validity` field -- error and failure stay distinct.
+    their `placement` field -- error and failure stay distinct.
     """
     from traxgen.android import AndroidAutomationError
 

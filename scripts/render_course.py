@@ -5,8 +5,8 @@ Usage:
     uv run python -m scripts.render_course X3WEQ6F296
     uv run python -m scripts.render_course MT756NLLMI --name invalid_disconnected_rail
     uv run python -m scripts.render_course HKN3ZZYUI7 --no-cleanup --typed --no-disclaimer
-    uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-validity
-    uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-validity --detect-finish
+    uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement
+    uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish
 
 The course opens from its share link (s43); `--typed` uses the old route that
 types the code into the app's share-code field.
@@ -111,7 +111,7 @@ class RunRecord:
     route: str  # "link" | "typed"
     fresh: bool
     reset_first: bool
-    detect_validity: bool
+    detect_placement: bool
     detect_finish: bool
     started_at: str
     course: dict[str, object] | None = None  # path, sha256, bytes; None without --course
@@ -259,9 +259,16 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--detect-placement",
+        # Deprecated alias, kept because the render door's Mac-side checkout is
+        # updated only by a human (D090) and older watchers pass the old name.
         "--detect-validity",
+        dest="detect_placement",
         action="store_true",
-        help="After capture, classify the play button as active/inactive (placement check).",
+        help=(
+            "After capture, classify the play button as active/inactive: every piece "
+            "placed legally, not a finish (#57). --detect-validity is a deprecated alias."
+        ),
     )
     parser.add_argument(
         "--detect-finish",
@@ -358,7 +365,7 @@ def _run(args: argparse.Namespace) -> int:
         route="typed" if args.typed else "link",
         fresh=args.fresh,
         reset_first=args.reset_first or args.fresh,
-        detect_validity=args.detect_validity,
+        detect_placement=args.detect_placement,
         detect_finish=args.detect_finish,
         started_at=_now(),
     )
@@ -412,7 +419,7 @@ def _render(args: argparse.Namespace, code: str, record: RunRecord) -> int:
             screenshot_name=args.name,
             cleanup=not args.no_cleanup,
             expect_disclaimer=not args.no_disclaimer,
-            detect_validity=args.detect_validity,
+            detect_placement=args.detect_placement,
             detect_finish=args.detect_finish,
             course=course,
             by_link=not args.typed,
@@ -459,15 +466,15 @@ def _render(args: argparse.Namespace, code: str, record: RunRecord) -> int:
     record.screenshot = str(result.screenshot)
     if result.play_frames is not None:
         record.play_frames = [str(p) for p in result.play_frames]
-    record.play_button = result.validity
+    record.play_button = result.placement
     record.finish = _finish_record(result)
 
     print(f"screenshot saved: {result.screenshot}", file=sys.stderr)
     if result.play_frames is not None:
         before, last = result.play_frames
         print(f"play frames saved: {before} {last}", file=sys.stderr)
-    if result.validity is not None:
-        print(f"play button: {result.validity}", file=sys.stderr)
+    if result.placement is not None:
+        print(f"play button: {result.placement}", file=sys.stderr)
     if result.finish is not None:
         f = result.finish
         status, source = decide_finish(result.trail, f)

@@ -82,13 +82,13 @@ def _rendered(
     for cell in cells:
         match cell.kind:
             case "control":
-                cell.validity = control
+                cell.placement = control
             case "sweep":
-                cell.validity = sweep[cell.starter_rot]
+                cell.placement = sweep[cell.starter_rot]
             case "probe":
-                cell.validity = probe
+                cell.placement = probe
             case "backfill":
-                cell.validity = backfill
+                cell.placement = backfill
     return cells
 
 
@@ -401,7 +401,7 @@ def test_resume_key_separates_cells_that_differ_only_in_starter_rotation(tmp_pat
     prior = build_cells()
     for cell in prior:
         if cell.kind == "sweep" and cell.starter_rot == 2:
-            cell.validity = "inactive"
+            cell.placement = "inactive"
             cell.code = "AAAAAAAAAA"
     sidecar = tmp_path / "results.json"
     _write_sidecar(sidecar, prior, {})
@@ -410,8 +410,8 @@ def test_resume_key_separates_cells_that_differ_only_in_starter_rotation(tmp_pat
     restored = _load_resume(sidecar, fresh)
     assert restored == 1
     by_rot = {c.starter_rot: c for c in fresh if c.kind == "sweep"}
-    assert by_rot[2].validity == "inactive"
-    assert all(by_rot[s].validity is None for s in STARTER_ROTATIONS if s != 2)
+    assert by_rot[2].placement == "inactive"
+    assert all(by_rot[s].placement is None for s in STARTER_ROTATIONS if s != 2)
 
 
 def test_resume_ignores_cells_that_never_got_a_verdict(tmp_path) -> None:
@@ -425,7 +425,7 @@ def test_resume_ignores_cells_that_never_got_a_verdict(tmp_path) -> None:
 
     fresh = build_cells()
     assert _load_resume(sidecar, fresh) == 0
-    assert all(c.validity is None for c in fresh)
+    assert all(c.placement is None for c in fresh)
 
 
 def test_sidecar_round_trips_every_field_classify_reads(tmp_path) -> None:
@@ -436,7 +436,7 @@ def test_sidecar_round_trips_every_field_classify_reads(tmp_path) -> None:
     payload = json.loads(sidecar.read_text())
     assert payload["timestamp"] == "2026-08-08T00:00:00+00:00"
     assert len(payload["cells"]) == len(cells)
-    assert {c["validity"] for c in payload["cells"]} == {"active", "inactive"}
+    assert {c["placement"] for c in payload["cells"]} == {"active", "inactive"}
 
 
 def test_backfill_cell_is_the_one_the_goal_sweep_never_measured() -> None:

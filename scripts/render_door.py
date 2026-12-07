@@ -99,6 +99,10 @@ reading it whole is how a hostile container would spend the Mac's memory."""
 MAX_PENDING_PER_PASS = 32
 """One pass serves at most this many, so a flood is slowed rather than obeyed."""
 CODE_ECHO_CHARS = 32
+OLD_PLACEMENT_KEY = "validity"
+"""The play-button reading's name before s57-t12 (#57). A result carries it as
+well as `placement`, because the container and the Mac-side checkout are
+updated separately (D090), and either may be the older one."""
 
 
 class DoorError(Exception):
@@ -127,7 +131,7 @@ class Result:
     status: str  # rendered | failed | rejected
     exit_code: int
     screenshot: str | None = None
-    validity: str | None = None
+    placement: str | None = None  # the play button: placed legally, not a finish (#57)
     evidence: str | None = None
     reason: str | None = None
     stderr_tail: tuple[str, ...] = ()
@@ -143,6 +147,9 @@ class Result:
             raise DoorError("the result file is not an object")
         known = {f.name for f in fields(cls)}
         kwargs: dict[str, object] = {k: v for k, v in raw.items() if k in known}
+        # A watcher from before s57-t12 writes the reading as `validity`.
+        if "placement" not in raw:
+            kwargs["placement"] = raw.get(OLD_PLACEMENT_KEY)
         kwargs["stderr_tail"] = tuple(str(line) for line in kwargs.get("stderr_tail") or ())
         try:
             return cls(**kwargs)  # type: ignore[arg-type]
@@ -281,6 +288,9 @@ def render_argv(code: str) -> list[str]:
     """The command the watcher runs. An argument list, never a shell string."""
     return [
         "uv", "run", "python", "-m", "scripts.render_course",
+        # The old flag name on purpose: the checkout is updated only by a human
+        # (D090), and `render_course` accepts it as a deprecated alias since
+        # s57-t12, so one argv works on a checkout of either age.
         code, "--fresh", "--detect-validity",
     ]  # fmt: skip
 
@@ -347,7 +357,7 @@ def serve_one(
                 status="rendered" if completed.returncode == 0 else "failed",
                 exit_code=completed.returncode,
                 screenshot=(completed.stdout or "").strip() or None,
-                validity=_scrape(stderr, "play button:"),
+                placement=_scrape(stderr, "play button:"),
                 evidence=_scrape(stderr, "device evidence saved:"),
                 stderr_tail=tuple(stderr.splitlines()[-STDERR_TAIL_LINES:]),
                 started=started,
@@ -355,7 +365,9 @@ def serve_one(
             )
             out(f"{result.status} {code} (exit {result.exit_code})")
 
-    _write_atomic(result_path, asdict(result))
+    # The reading goes out under both names: a container from before s57-t12
+    # reads only `validity`, and it is a different checkout from this one.
+    _write_atomic(result_path, {**asdict(result), OLD_PLACEMENT_KEY: result.placement})
     return result
 
 

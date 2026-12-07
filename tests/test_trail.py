@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
+from traxgen import trail as trail_mod
 from traxgen.android import DEFAULT_SCREENSHOT_DIR, FinishReading, FinishStatus, judge_finish
 from traxgen.domain import Course
 from traxgen.hex import HEX_DIRECTIONS, HexVector
@@ -20,17 +21,23 @@ from traxgen.layout import TilePlacement, build_course, owning_plate
 from traxgen.parser import parse_course
 from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import screen_position
+from traxgen.track_graph import TrackStatus, TrackVerdict, check_course
 from traxgen.trail import (
     GAP_PX,
     HANDOFF_PX,
+    IN_GOAL_PX,
     NEAR_PX,
+    FinishLabel,
     TrailEnd,
     TrailLayout,
     TrailReading,
     TrailUnreadableError,
     decide_finish,
     drop_column,
+    earlier_frames,
     judge_trail,
+    label_run,
+    read_run,
     screen_point,
     tile_heights,
     trail_layout,
@@ -583,3 +590,219 @@ def test_s55_t64s_spiral_runs_beside_their_catch_read_finished_by_trail() -> Non
     assert got == {
         "AE9JFGXT6M": True, "PNBK2BRUTI": True, "FJ3Q3YSONC": True, "YS9PXAGVNZ": True,
     }
+
+
+# --- three labels and earlier frames (s57-t21) ------------------------------------
+
+VALID = TrackVerdict(TrackStatus.VALID, "every route ends in a goal")
+INVALID = TrackVerdict(TrackStatus.INVALID, "dead end")
+HIT = FinishReading(FinishStatus.FINISHED, 900, 10, "sparkle burst", 30)
+MISS = FinishReading(FinishStatus.NOT_FINISHED, 9, 10, "no burst", 0)
+NOT_RUN = FinishReading(FinishStatus.UNJUDGED, 0, 10, "stop square never showed", 0)
+UNREAD = TrailReading(None, "1 of 1 trails reach a goal rail against its catching direction")
+
+
+def test_a_trail_seen_in_the_goal_is_verified() -> None:
+    got = label_run(TrailReading(True, "1 of 1 trails end in a goal"), MISS,
+                    placement="active", rules=VALID)
+    assert got.label is FinishLabel.VERIFIED
+    assert got.burst == "burst says not_finished"
+
+
+def test_a_trail_seen_to_miss_is_rejected_whatever_the_rules_and_burst() -> None:
+    got = label_run(TrailReading(False, "1 of 1 trails end outside a goal"), HIT,
+                    placement="active", rules=VALID)
+    assert got.label is FinishLabel.REJECTED and got.reason.startswith("seen to miss")
+
+
+def test_cannot_tell_on_a_valid_course_with_an_active_button_is_unverified_valid() -> None:
+    got = label_run(UNREAD, MISS, placement="active", rules=VALID)
+    assert got.label is FinishLabel.UNVERIFIED_VALID
+
+
+def test_a_burst_saying_finished_does_not_verify_an_unverified_course() -> None:
+    got = label_run(UNREAD, HIT, placement="active", rules=VALID)
+    assert got.label is FinishLabel.UNVERIFIED_VALID
+    assert got.burst == "burst says finished"
+    assert got.line().endswith("; burst says finished)")
+
+
+@pytest.mark.parametrize(
+    ("reading", "burst", "placement", "rules", "why"),
+    [
+        (UNREAD, MISS, "inactive", VALID, "play button inactive"),
+        (TrailReading(True, "ok"), MISS, "inactive", VALID, "play button inactive"),
+        (UNREAD, NOT_RUN, "active", VALID, "run not judged"),
+        (UNREAD, MISS, "active", INVALID, "rules say invalid"),
+        (UNREAD, MISS, "active", None, "no track rules"),
+        (UNREAD, MISS, None, VALID, "play button not read"),
+        (None, HIT, "active", None, "no track rules"),
+    ],
+)
+def test_everything_else_is_rejected(reading, burst, placement, rules, why) -> None:
+    got = label_run(reading, burst, placement=placement, rules=rules)
+    assert got.label is FinishLabel.REJECTED
+    assert why in got.reason
+
+
+def test_earlier_frames_verify_only_a_course_the_rules_call_valid() -> None:
+    seen = TrailReading(True, "earlier frames: ...", frame=3)
+    assert label_run(seen, MISS, placement="active", rules=VALID).label is FinishLabel.VERIFIED
+    assert label_run(seen, MISS, placement="active", rules=INVALID).label is FinishLabel.REJECTED
+
+
+# One pad, one goal; the synthetic trail is drawn in explicit screen pixels near it.
+ONE = TrailLayout((("A", (-3, 2)),), ((-2, 3),))
+GOAL = screen_point((-2, 3))
+
+
+Leg = tuple[tuple[float, float], tuple[float, float], int]
+
+
+def growing(*legs: Leg) -> tuple[bytes, list[bytes]]:
+    """A blank board and the frames after play: each leg (from, to, frames) draws the
+    trail from `from` to `to` over that many frames, one piece per frame, and the last
+    frame holds the whole trail."""
+    board = Image.new("RGB", FRAME, (40, 140, 190))
+    cur = board.copy()
+    shots = []
+    for a, b, n in legs:
+        for k in range(1, n + 1):
+            p = (a[0] + (b[0] - a[0]) * (k - 1) / n, a[1] + (b[1] - a[1]) * (k - 1) / n)
+            q = (a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
+            ImageDraw.Draw(cur).line([p, q], fill=(230, 40, 140), width=5)
+            shots.append(png(cur))
+    shots.append(shots[-1])  # the run ended: nothing new in the last capture
+    return png(board), shots
+
+
+FAR = (GOAL[0] + 200, GOAL[1])
+
+
+def test_a_trail_that_comes_into_the_goal_and_stops_there_is_finished() -> None:
+    before, shots = growing((FAR, GOAL, 5))
+    got = earlier_frames(before, shots, ONE)
+    assert got is not None and got.finished is True and got.frame == 4
+
+
+def test_a_marble_that_reaches_the_goal_and_rolls_back_out_is_not_finished() -> None:
+    """s57-t20's drop_side2_rail: the trail head is in the goal at frame 1, and the
+    trail then grows out of it again."""
+    out = (GOAL[0], GOAL[1] + 2 * IN_GOAL_PX)
+    before, shots = growing((FAR, GOAL, 3), (GOAL, out, 3))
+    assert any(  # the head was in the goal, as s57-t20 counted it
+        math.dist(q, GOAL) <= IN_GOAL_PX for q in trail_mod.growth(before, shots)[2]
+    )
+    assert earlier_frames(before, shots, ONE) is None
+
+
+def test_a_trail_that_never_came_from_outside_the_goal_says_nothing() -> None:
+    """Everything grew inside the circle, as on a height board whose pad sits by its
+    goal: where the marble went cannot be told from where the trail grew."""
+    near = (GOAL[0] + 30, GOAL[1])
+    before, shots = growing((near, GOAL, 4))
+    assert earlier_frames(before, shots, ONE) is None
+
+
+def test_a_trail_that_stops_outside_the_goal_is_no_verdict_not_a_miss() -> None:
+    before, shots = growing((FAR, (GOAL[0] + 100, GOAL[1]), 4))
+    assert earlier_frames(before, shots, ONE) is None
+
+
+def test_earlier_frames_are_not_read_with_two_pads() -> None:
+    before, shots = growing((FAR, GOAL, 5))
+    two = TrailLayout((("A", (-3, 2)), ("B", (2, -4))), ((-2, 3),))
+    assert earlier_frames(before, shots, two) is None
+
+
+def test_read_run_asks_earlier_frames_only_when_the_last_frame_cannot_tell(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked = []
+
+    def earlier(*_a):
+        asked.append(True)
+        return TrailReading(True, "earlier frames: in", frame=0)
+
+    monkeypatch.setattr(trail_mod, "earlier_frames", earlier)
+    before, last = frames(((-6, 4), (-4, 2), 1.0))
+    for last_frame, want in [(False, False), (True, True), (None, True)]:
+        monkeypatch.setattr(trail_mod, "judge_trail",
+                            lambda *_a, f=last_frame: TrailReading(f, "last frame"))
+        asked.clear()
+        got = read_run(before, [last], course(ROUTE))
+        assert got.finished is want
+        assert bool(asked) is (last_frame is None)  # a seen miss is never overruled
+
+
+def test_a_course_with_no_readable_layout_is_no_verdict() -> None:
+    lone = [(TileKind.STARTER, (-1, 1), 0), (TileKind.GOAL_RAIL, (-2, 1), 0)]
+    before, last = frames()
+    got = read_run(before, [last], course(lone, plates=((0, 0),)))
+    assert got.finished is None and "standard square" in got.reason
+
+
+def test_the_hidden_goal_height_boards_under_three_labels() -> None:
+    """The 13 height boards whose goal is drawn under the level: the last frame read 8
+    of the 10 finishes as misses and all 3 misses as finishes (s57-t21), so it cannot
+    tell there. Read whole, no miss is handed out (the rules refuse the 3 flat rails,
+    whose marble bounces back) and no finish is rejected by its last frame."""
+    if not HEIGHT_CASES.exists():
+        pytest.skip("no height boards on this machine")
+    table: dict[tuple[bool, str], int] = {}
+    for case in json.loads(HEIGHT_CASES.read_text()):
+        if case["name"].startswith(("cannon", "catch")):
+            continue  # the cannons have no goal to hide; a CATCH fed from beside is refused
+        folder = _newest(FINISH_FRAMES / case["code"])
+        meta = json.loads((folder / "frames.json").read_text())
+        shots = [(folder / f"after_{i:02d}.png").read_bytes() for i in range(meta["frames"])]
+        before = (folder / "before.png").read_bytes()
+        parsed = parse_course((HEIGHT_CASES.parent / case["file"]).read_bytes())
+        reading = read_run(before, shots, parsed)
+        assert reading.finished is not False, case["name"]
+        got = label_run(reading, judge_finish(before, shots), placement="active",
+                        rules=check_course(parsed))
+        finished = not case["name"].endswith("_rail")
+        table[(finished, got.label.value)] = table.get((finished, got.label.value), 0) + 1
+    assert table.get((False, "verified"), 0) == table.get((False, "unverified valid"), 0) == 0
+    assert table.get((False, "rejected")) == 3
+    assert sum(v for (f, _), v in table.items() if f) == 10
+
+
+def test_earlier_frames_never_overrule_a_goal_rail_reached_against_its_catch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#81: a marble stopped at a turned rail's foot grows its trail inside the goal's
+    circle, so earlier frames would call it finished. Where the last frame saw the trail
+    reach a goal in clear view, its 'cannot tell' stands."""
+    monkeypatch.setattr(trail_mod, "earlier_frames",
+                        lambda *_a: TrailReading(True, "earlier frames: in", frame=0))
+    end = TrailEnd("pad -6,4", (1670, 512), (-4, 2), 8.4, 2000, 5)
+    monkeypatch.setattr(trail_mod, "judge_trail", lambda *_a: TrailReading(
+        None, "1 of 1 trails reach a goal rail against its catching direction", (end,)))
+    before, last = frames(((-6, 4), (-4, 2), 1.0))
+    assert read_run(before, [last], course(ROUTE)).finished is None
+
+
+def test_the_turned_goal_runs_on_disk_stay_unread() -> None:
+    """NEJM79WSO7 and W8IEN7MG92 (s54-t7), the two labelled misses the last frame leaves
+    unread: read whole, they stay unread, and the rules reject both."""
+    if not DATASET.exists():
+        pytest.skip("no s54-t7 dataset on this machine")
+    seen = set()
+    for entry in json.loads(DATASET.read_text()):
+        code = entry["code"]
+        if code not in {"NEJM79WSO7", "W8IEN7MG92"} or not Path(entry["last"]).exists():
+            continue
+        seen.add(code)
+        folder = Path(entry["last"]).parent
+        n = int(Path(entry["last"]).stem.split("_")[1]) + 1
+        shots = [(folder / f"after_{i:02d}.png").read_bytes() for i in range(n)]
+        before = Path(entry["before"]).read_bytes()
+        parsed = parse_course(Path(entry["course_path"]).read_bytes())
+        reading = read_run(before, shots, parsed)
+        assert reading.finished is None and reading.frame is None, code
+        got = label_run(reading, judge_finish(before, shots), placement="active",
+                        rules=check_course(parsed))
+        assert got.label is FinishLabel.REJECTED, code
+    assert seen == {"NEJM79WSO7", "W8IEN7MG92"}

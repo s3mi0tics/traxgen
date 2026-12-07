@@ -17,11 +17,12 @@ from PIL import Image
 import scripts.deliver as deliver
 from scripts.night_coverage import placements, reachable
 from traxgen import android
+from traxgen import trail as trail_mod
 from traxgen.__main__ import palette, parse_pieces
 from traxgen.android import FinishReading, FinishStatus
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 from traxgen.route_search import Route
-from traxgen.track_graph import TrackStatus, check_course
+from traxgen.track_graph import TrackStatus, TrackVerdict, check_course
 from traxgen.trail import TrailReading
 from traxgen.types import TileKind
 
@@ -113,7 +114,7 @@ def test_only_codes_finished_by_trail_are_delivered(
               TrailReading(True, "1 of 1 trails end in a goal"),
               TrailReading(True, "1 of 1 trails end in a goal")]
     calls = iter(t for t in trails if t is not None)
-    monkeypatch.setattr(deliver, "judge_trail", lambda *a: next(calls))
+    monkeypatch.setattr(trail_mod, "judge_trail", lambda *a: next(calls))
     monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_HIT)
     monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u, **kw: six)
     codes = iter(f"CODE{i:06d}" for i in range(6))
@@ -136,7 +137,7 @@ def test_only_codes_finished_by_trail_are_delivered(
 def test_fewer_finished_than_wanted_exits_3(
     six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(deliver, "judge_trail", lambda *a: TrailReading(False, "out"))
+    monkeypatch.setattr(trail_mod, "judge_trail", lambda *a: TrailReading(False, "out"))
     monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_MISS)
     monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u, **kw: six[:2])
     codes = iter(["AAAAAAAAAA", "BBBBBBBBBB"])
@@ -157,7 +158,7 @@ def test_each_candidate_is_judged_with_its_own_bytes(
         seen.append(layout.pads)
         return TrailReading(True, "ok")
 
-    monkeypatch.setattr(deliver, "judge_trail", judge_trail)
+    monkeypatch.setattr(trail_mod, "judge_trail", judge_trail)
     monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_HIT)
     codes = iter(f"C{i:09d}" for i in range(3))
     rows = deliver.run(six[:3], tmp_path, upload=lambda d: next(codes),
@@ -197,7 +198,7 @@ def test_a_course_the_trail_reader_refuses_is_judged_by_burst_and_never_handed_o
     def refuse(course):
         raise TrailUnreadableError("no trail reading measured for CATCH, DROP")
 
-    monkeypatch.setattr(deliver, "trail_layout", refuse)
+    monkeypatch.setattr(trail_mod, "layout_and_hidden", refuse)
     monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_HIT)
     codes = iter(["LEVELCODE1"])
     rows = deliver.run(six[:1], tmp_path, upload=lambda d: next(codes), play_all=_fake_play({}))
@@ -218,7 +219,7 @@ def test_a_judge_that_fails_leaves_every_code_on_disk(
             raise value
         return value
 
-    monkeypatch.setattr(deliver, "judge_trail", judge_trail)
+    monkeypatch.setattr(trail_mod, "judge_trail", judge_trail)
     monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_HIT)
     codes = iter(["AAAAAAAAA1", "AAAAAAAAA2"])
     rows = deliver.run(six[:2], tmp_path, upload=lambda d: next(codes), play_all=_fake_play({}))
@@ -334,7 +335,7 @@ def _deliver(six, tmp_path, monkeypatch, *, miss_trail, control_png=CONTROL_PNG,
     """deliver.main on two candidates whose trails both finish; the planted miss's
     trail is `miss_trail`. Returns (exit code, stdout, deliver.json)."""
     trails = iter([miss_trail] + [TrailReading(True, "1 of 1 trails end in a goal")] * 2)
-    monkeypatch.setattr(deliver, "judge_trail", lambda *a: next(trails))
+    monkeypatch.setattr(trail_mod, "judge_trail", lambda *a: next(trails))
     monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_MISS)
     monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u, **kw: six[:2])
     codes = iter(["AAAAAAAAA1", "AAAAAAAAA2"])
@@ -383,7 +384,7 @@ def test_a_planted_miss_that_never_played_delivers_nothing(
         return records
 
     trails = iter([TrailReading(True, "ok")] * 2)
-    monkeypatch.setattr(deliver, "judge_trail", lambda *a: next(trails))
+    monkeypatch.setattr(trail_mod, "judge_trail", lambda *a: next(trails))
     monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_MISS)
     monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u, **kw: six[:2])
     codes = iter(["AAAAAAAAA1", "AAAAAAAAA2"])
@@ -417,7 +418,7 @@ def test_the_grader_plays_first_in_the_same_boot(
         plans.append([code for code, _ in plan])
         return real(plan)
 
-    monkeypatch.setattr(deliver, "judge_trail", lambda *a: TrailReading(False, "out"))
+    monkeypatch.setattr(trail_mod, "judge_trail", lambda *a: TrailReading(False, "out"))
     monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_MISS)
     codes = iter(["AAAAAAAAA1"])
     deliver.play_and_judge(six[:1], tmp_path, upload=lambda d: next(codes),
@@ -430,7 +431,7 @@ def test_no_controls_skips_the_grader(
 ) -> None:
     """--no-controls: the control would fail, but it is never played."""
     trails = iter([TrailReading(True, "ok")] * 2)
-    monkeypatch.setattr(deliver, "judge_trail", lambda *a: next(trails))
+    monkeypatch.setattr(trail_mod, "judge_trail", lambda *a: next(trails))
     monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_MISS)
     monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u, **kw: six[:2])
     codes = iter(["AAAAAAAAA1", "AAAAAAAAA2"])
@@ -559,3 +560,116 @@ def test_the_factored_filter_accepts_what_the_inline_one_did() -> None:
                 new = deliver.route_filter(using, rail_only=rail_only, climb_only=climb_only)
                 was = old(using, rail_only, climb_only)
                 assert [new(r) for r in routes] == [was(r) for r in routes]
+
+
+# --- three labels: verified and unverified valid are handed out (s57-t21) ----------
+
+VALID = TrackVerdict(TrackStatus.VALID, "every route ends in a goal")
+
+
+def _active(outcomes: dict[int, str]):
+    """`_fake_play`, with every candidate's play button read active."""
+    real = _fake_play(outcomes)
+
+    def play_all(plan):
+        records = real(plan)
+        for record in records.values():
+            if "error" not in record:
+                record["placement"] = "active"
+        return records
+    return play_all
+
+
+def test_unverified_valid_codes_are_handed_out_labelled_after_the_verified(
+    six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # the planted miss, then: 0 unread, 1 seen to miss, 2 finished, 3 unread, 4 load
+    # failed, 5 finished
+    trails = iter([TrailReading(False, "1 of 1 trails end outside a goal"),
+                   TrailReading(None, "goal drawn under the level"),
+                   TrailReading(False, "1 of 1 trails end outside a goal"),
+                   TrailReading(True, "1 of 1 trails end in a goal"),
+                   TrailReading(None, "no trail beside any launch pad"),
+                   TrailReading(True, "1 of 1 trails end in a goal")])
+    monkeypatch.setattr(trail_mod, "judge_trail", lambda *a: next(trails))
+    monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_HIT)
+    monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u, **kw: six)
+    codes = iter(f"CODE{i:06d}" for i in range(6))
+    rc = deliver.main(["--count", "3"], upload=lambda data: next(codes),
+                      play_all=_active({4: "error"}), out_root=tmp_path)
+    assert rc == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "CODE000002", "CODE000005", "CODE000000 unverified valid",
+    ]
+    [run] = list(tmp_path.iterdir())
+    manifest = json.loads((run / "deliver.json").read_text())
+    assert manifest["grader"] == "ok"
+    assert manifest["delivered"] == ["CODE000002", "CODE000005", "CODE000000"]
+    assert manifest["unverified"] == ["CODE000000"]
+    labels = [r["label"] for r in manifest["rows"]]
+    assert labels == ["unverified valid", "rejected", "verified", "unverified valid",
+                      "rejected", "verified"]
+    # a seen miss is never handed out, and the burst stays beside the label
+    assert manifest["rows"][1]["delivered"] is False
+    assert manifest["rows"][0]["label_burst"] == "burst says finished"
+    assert manifest["rows"][0]["verdict"] == "finished"  # the old reading, unchanged
+
+
+def test_a_course_the_rules_refuse_is_rejected_when_the_trail_cannot_tell(
+    six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(trail_mod, "judge_trail", lambda *a: TrailReading(None, "unread"))
+    monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_HIT)
+    monkeypatch.setattr(deliver, "check_course",
+                        lambda c: TrackVerdict(TrackStatus.INVALID, "dead end"))
+    codes = iter(["AAAAAAAAA1"])
+    rows = deliver.run(six[:1], tmp_path, upload=lambda d: next(codes),
+                       play_all=_active({}))
+    assert rows[0]["label"] == "rejected" and rows[0]["delivered"] is False
+    assert "rules say invalid" in rows[0]["label_reason"]
+
+
+def test_a_planted_miss_labelled_unverified_valid_delivers_nothing(
+    six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The grader holds the planted miss to 'rejected': were the rules ever to pass it
+    while its trail is unread, it would be handed out, so the boot is not trusted."""
+    trails = iter([TrailReading(None, "against its catching direction")]
+                  + [TrailReading(True, "1 of 1 trails end in a goal")] * 2)
+    monkeypatch.setattr(trail_mod, "judge_trail", lambda *a: next(trails))
+    monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_MISS)
+    monkeypatch.setattr(deliver, "check_course", lambda c: VALID)
+    monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u, **kw: six[:2])
+    codes = iter(["AAAAAAAAA1", "AAAAAAAAA2"])
+    rc = deliver.main(["--count", "2"], upload=lambda d: next(codes),
+                      play_all=_active({}), out_root=tmp_path)
+    assert rc == deliver.EXIT_GRADER_FAILED
+    [run] = list(tmp_path.iterdir())
+    manifest = json.loads((run / "deliver.json").read_text())
+    assert manifest["grader"].startswith("failed: planted miss NEJM79WSO7 labelled unverified")
+    assert manifest["delivered"] == []
+
+
+def test_the_real_planted_miss_is_rejected_by_the_rules() -> None:
+    """Its GOAL_RAIL is turned one step (#81): the checker finds no way in, so even an
+    unread trail cannot make it unverified valid."""
+    verdict = check_course(deliver.planted_miss().course)
+    assert verdict.status is TrackStatus.INVALID
+    reading = TrailReading(None, "1 of 1 trails reach a goal rail against its catching direction")
+    got = trail_mod.label_run(reading, BURST_HIT, placement="active", rules=verdict)
+    assert got.label.value == "rejected"
+
+
+def test_cover_no_longer_asks_the_trail_reader(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """CATCH r4 (s57-t18): every route holding it hides its goal, so the reader refused
+    them all. Its picks are now handed out unverified valid, so the cover pool takes
+    what the rules take."""
+    def never(_route):
+        raise AssertionError("cover must not filter on the trail reader")
+
+    monkeypatch.setattr(deliver, "trail_readable", never)
+    plan = deliver.cover_candidates(_small(), 1, 2, root=tmp_path)
+    assert plan.candidates

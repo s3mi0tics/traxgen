@@ -22,11 +22,17 @@ placement the search cannot make is never wanted, and the line can be met.
 
 Only courses a deliver run handed out count: the codes in its deliver.json's
 top-level ``delivered`` list (a row marked delivered beyond ``--count``, or in a
-boot whose grader failed, was played and not handed out). Three layouts are read:
+boot whose grader failed, was played and not handed out). Since s57-t21 a handed-out
+course is *verified* (its trail seen to end in the goal) or *unverified valid* (the
+rules pass, the button is active, the reader cannot tell): coverage counts both, and
+the placements only unverified courses hold are listed on their own line. A row
+with no ``label`` was written before s57-t21, when only verified courses were
+handed out, and reads as verified. Three layouts are read:
 rows with ``rails`` (from, direction, drop), rows with the older single
 launch-pad ``rail`` (direction, drop, length), and rows with neither.
 
-Prints a table per piece and the verdict ``coverage: MET`` (exit 0) or
+Prints a table per piece (`+` covered, `~` covered by unverified-valid courses only,
+`-` missing) and the verdict ``coverage: MET`` (exit 0) or
 ``coverage: N of M placements missing`` (exit 1). With ``--palettes K``, a second
 line says whether K palettes other than the whole set each produced a handed-out
 code, and a shortfall also exits 1.
@@ -50,6 +56,10 @@ from traxgen.route_search import LEVEL_DROPS, Route, _candidates, _is_valid, _pl
 from traxgen.types import TileKind
 
 DELIVER_ROOT = Path("screenshots/deliver")
+# deliver.json's row labels (`trail.FinishLabel`'s values, s57-t21); a row without one
+# predates them and was handed out only because its trail was seen to finish.
+VERIFIED = "verified"
+UNVERIFIED = "unverified valid"
 
 # A placement: (kind, axis, value), axis one of "rotation", "rail", "raised".
 Placement = tuple[TileKind, str, int | bool]
@@ -63,6 +73,7 @@ class HandedOut:
     stamp: str
     palette: str | None
     route: Route
+    label: str = VERIFIED
 
 
 def placements(route: Route) -> set[Placement]:
@@ -119,7 +130,13 @@ def handed_out(root: Path, since: str | None = None) -> Iterator[HandedOut]:
         codes = set(manifest.get("delivered", []))
         for row in manifest.get("rows", []):
             if row.get("code") in codes:
-                yield HandedOut(row["code"], stamp, manifest.get("palette"), route_of(row))
+                yield HandedOut(
+                    row["code"],
+                    stamp,
+                    manifest.get("palette"),
+                    route_of(row),
+                    row.get("label", VERIFIED),
+                )
 
 
 def reachable(
@@ -145,12 +162,28 @@ def reachable(
     return witnessed
 
 
-def seen_placements(root: Path, since: str | None = None) -> set[Placement]:
-    """Every placement a handed-out course under `root` has held."""
+def seen_placements(
+    root: Path, since: str | None = None, labels: frozenset[str] | None = None
+) -> set[Placement]:
+    """Every placement a handed-out course under `root` has held; with `labels`, only
+    courses handed out under one of them."""
     seen: set[Placement] = set()
     for course in handed_out(root, since):
-        seen |= placements(course.route)
+        if labels is None or course.label in labels:
+            seen |= placements(course.route)
     return seen
+
+
+def unverified_only(courses: Iterable[HandedOut]) -> set[Placement]:
+    """The placements only unverified-valid courses hold: covered, not seen to finish."""
+    every: set[Placement] = set()
+    verified: set[Placement] = set()
+    for course in courses:
+        held = placements(course.route)
+        every |= held
+        if course.label == VERIFIED:
+            verified |= held
+    return every - verified
 
 
 def missing(
@@ -268,9 +301,13 @@ def _label(axis: str, value: int | bool) -> str:
 
 
 def report(
-    wanted: set[Placement], seen: set[Placement], kinds: Iterable[TileKind]
+    wanted: set[Placement],
+    seen: set[Placement],
+    kinds: Iterable[TileKind],
+    shaky: set[Placement] = frozenset(),  # type: ignore[assignment]
 ) -> tuple[list[str], int]:
-    """The table's lines and how many wanted placements are missing."""
+    """The table's lines and how many wanted placements are missing. A placement only
+    unverified-valid courses hold (`shaky`) is marked `~`: covered, finish not seen."""
     lines = []
     missing = 0
     for kind in kinds:
@@ -281,7 +318,8 @@ def report(
         cells = []
         for axis in ("rotation", "rail", "raised"):
             for _, _, value in sorted(p for p in want if p[1] == axis):
-                mark = "+" if (kind, axis, value) in seen else "-"
+                p = (kind, axis, value)
+                mark = ("~" if p in shaky else "+") if p in seen else "-"
                 missing += mark == "-"
                 cells.append(f"{mark}{_label(axis, value)}")
         have = len(want & seen)
@@ -318,15 +356,18 @@ def main(argv: list[str] | None = None, *, root: Path = DELIVER_ROOT) -> int:
     seen: set[Placement] = set()
     for course in courses:
         seen |= placements(course.route)
+    shaky = unverified_only(courses)
     wanted = reachable(inventory, max_middle=args.max_pieces, max_rails=args.max_rails)
     kinds = sorted(inventory.tiles, key=lambda k: k.value)
 
     runs = len({c.stamp for c in courses})
+    unverified = [c for c in courses if c.label != VERIFIED]
     print(
         f"{len(courses)} handed-out course(s) from {runs} deliver run(s) under {root}"
         + (f" since {args.since}" if args.since else "")
+        + f": {len(courses) - len(unverified)} verified, {len(unverified)} unverified valid"
     )
-    lines, missing = report(wanted, seen, kinds)
+    lines, missing = report(wanted, seen, kinds, shaky)
     print("\n".join(lines))
     extra = sorted(
         (p for p in seen - wanted if p[0] in inventory.tiles),
@@ -337,6 +378,15 @@ def main(argv: list[str] | None = None, *, root: Path = DELIVER_ROOT) -> int:
             "seen beyond the searched depth: "
             + ", ".join(f"{k.name} {_label(a, v)}" for k, a, v in extra)
         )
+
+    want_shaky = sorted(shaky & wanted, key=lambda p: (p[0].value, p[1], p[2]))
+    if want_shaky:
+        print(
+            "covered by unverified-valid courses only (rules pass, finish not seen): "
+            + ", ".join(label(p) for p in want_shaky)
+        )
+    for c in unverified:
+        print(f"  unverified: {c.code} ({c.stamp})")
 
     status = 0
     print(

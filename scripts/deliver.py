@@ -21,11 +21,19 @@ The user story (vision.md) end to end:
 3. play them all in one emulator boot (`probe_finish_frames`' load, watch and
    cleanup, frames kept), two tries per course;
 4. judge each run by where its trail ends, read with its own course file
-   (`trail.judge_trail`), the burst beside it (`trail.decide_finish`);
-5. hand out the codes that finished **by trail**, at most `--count`. A burst guess,
-   an unread trail or a failed load is never handed out. A level course (a drop
-   piece over a CATCH) is read by trail too since s55-t40, and handed out on the
-   same terms; a pick the trail reader would refuse is skipped before upload.
+   (`trail.read_run`: the last frame, and earlier frames when the last cannot tell),
+   and label it (`trail.label_run`, s57-t21): **verified** when its trail is seen to
+   end in the goal; **unverified valid** when the track rules (`check_course`) call it
+   VALID, its play button read active and the reader cannot tell; **rejected** when a
+   trail is seen to end elsewhere, the button is pale, or the run never played. The
+   burst is recorded beside the label and never decides it;
+5. hand out verified and unverified-valid codes, verified first, at most `--count`,
+   each labelled (Colby, s57: "use our valid track rules as a higher priority than
+   can we see the ending. The ending is just for verification."). A seen miss is never
+   handed out. `--cover` picks are no longer skipped because the trail reader would
+   refuse them (CATCH r4, s57-t18): they play, and come out unverified valid unless an
+   earlier frame verifies them. Without `--cover` the picks are today's, the reader's
+   refusals still skipped, so the default hand-out is unchanged.
 
 The grader checks itself in every boot (s55-t73, the gap s55-t44 named): before the
 candidates, the same boot loads the control `KN6F459ZR3`, whose screenshot must hash
@@ -38,7 +46,8 @@ its deliver.json says `grader: skipped`.
 Output: screenshots/deliver/<stamp>/ with each course, its frames, played.json (codes
 and runs, written before judging), deliver.json (with the verdicts and the grader)
 and grader/<code>/ for the control's and the planted miss's frames.
-The last stdout lines are the delivered share codes, one per line. Exit 0 when at
+The last stdout lines are the delivered share codes, one per line, a verified code
+alone and an unverified one followed by `unverified valid`. Exit 0 when at
 least `--count` were delivered, 3 when fewer, 5 when the grader failed its own check
 (nothing delivered).
 
@@ -80,11 +89,14 @@ from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import under_toolbar
 from traxgen.route_search import Route, course_of, sample_routes
 from traxgen.serializer import serialize_course
+from traxgen.track_graph import check_course
 from traxgen.trail import (
-    TrailReading,
+    HANDED_OUT,
+    FinishLabel,
     TrailUnreadableError,
     decide_finish,
-    judge_trail,
+    label_run,
+    read_run,
     trail_layout,
 )
 from traxgen.types import TileKind
@@ -218,7 +230,9 @@ def cover_candidates(
     One walk of the search at `night_coverage`'s depth (`COVER_MAX_MIDDLE` middle
     pieces, `COVER_MAX_RAILS` rail, rails and levels on) finds, per missing placement,
     routes the checker and validator call VALID, that pass deliver's filters and that
-    the trail reader takes. Greedy set cover picks from them: each pick holds at least
+    the track rules call VALID: the trail reader's refusal no longer drops them, since a
+    course it cannot read is handed out unverified valid (s57-t21). Greedy set cover
+    picks from them: each pick holds at least
     one missing placement no earlier pick holds. Slots left over, or all of them when
     nothing missing is reachable, go to `candidates`' spread sampling, with the same
     flags, skipping routes already picked.
@@ -228,7 +242,6 @@ def cover_candidates(
         max_middle=COVER_MAX_MIDDLE, max_rails=COVER_MAX_RAILS,
         accept=route_filter(using, rail_only=rail_only, climb_only=climb_only,
                             min_rails=min_rails),
-        check=trail_readable,
     )
     picks = greedy_cover(pool, n)
     routes = [r for r, _ in picks]
@@ -270,7 +283,8 @@ def grade_planted_miss(
     miss: Candidate, folder: Path, record: dict[str, object]
 ) -> tuple[list[str], dict[str, object]]:
     """What is wrong with this boot's planted miss, and its verdict. It must have played,
-    and the judge must not call it finished (by trail or by burst)."""
+    and the judge must neither call it finished (by trail or by burst) nor label it
+    anything but rejected (s57-t21)."""
     try:
         verdict = judge(miss, folder, record)
     except Exception as exc:
@@ -279,27 +293,32 @@ def grade_planted_miss(
     name = f"planted miss {PLANTED_MISS_CODE}"
     if verdict["verdict"] in ("no run", "error"):
         return [f"{name} not judged: {verdict['source']}"], verdict
+    if verdict.get("label") == FinishLabel.UNVERIFIED_VALID.value:
+        return [f"{name} labelled unverified valid ({verdict.get('label_reason')})"], verdict
     if verdict["verdict"] == FinishStatus.FINISHED.value or verdict["delivered"]:
         return [f"{name} read finished ({verdict['source']})"], verdict
     return [], verdict
 
 
 def judge(candidate: Candidate, folder: Path, record: dict[str, object]) -> dict[str, object]:
-    """The verdict on one played course, read from its saved frames and its own bytes."""
+    """The verdict and label on one played course, read from its saved frames and its
+    own bytes. `verdict` and `source` are the finish as before s57-t21 (the trail, else
+    the burst's guess); `label` decides the hand-out (`trail.label_run`)."""
+    rejected = FinishLabel.REJECTED.value
     if "error" in record:
-        return {"verdict": "no run", "source": str(record["error"]), "delivered": False}
+        return {"verdict": "no run", "source": str(record["error"]), "delivered": False,
+                "label": rejected, "label_reason": "never played"}
     n = int(record["frames"])  # type: ignore[arg-type]
     before = (folder / "before.png").read_bytes()
     shots = [(folder / f"after_{i:02d}.png").read_bytes() for i in range(n)]
     if not shots:
-        return {"verdict": "no run", "source": "no frames after play", "delivered": False}
-    try:
-        trail = judge_trail(before, shots[-1], trail_layout(candidate.course))
-    except TrailUnreadableError as exc:
-        # The burst answers, labelled a guess; never handed out (#42).
-        trail = TrailReading(None, f"trail not read: {exc}")
+        return {"verdict": "no run", "source": "no frames after play", "delivered": False,
+                "label": rejected, "label_reason": "no frames after play"}
+    trail = read_run(before, shots, candidate.course)
     burst = judge_finish(before, shots)
     status, source = decide_finish(trail, burst)
+    labelled = label_run(trail, burst, placement=placement_of(record),
+                         rules=check_course(candidate.course))
     return {
         "verdict": status.value,
         "source": source,
@@ -309,7 +328,10 @@ def judge(candidate: Candidate, folder: Path, record: dict[str, object]) -> dict
                                         "heading": e.heading, "goal": e.goal}
             for e in trail.ends
         ],
-        "delivered": status is FinishStatus.FINISHED and trail.finished is True,
+        "label": labelled.label.value,
+        "label_reason": labelled.reason,
+        "label_burst": labelled.burst,
+        "delivered": labelled.label in HANDED_OUT,
     }
 
 
@@ -404,6 +426,13 @@ def play_and_judge(
     return rows, grader
 
 
+def hand_out(rows: Sequence[dict[str, object]], count: int) -> list[dict[str, object]]:
+    """The rows to hand out: every delivered row, verified ones first, at most `count`."""
+    rank = {label.value: i for i, label in enumerate(HANDED_OUT)}
+    picked = [r for r in rows if r["delivered"]]
+    return sorted(picked, key=lambda r: rank.get(str(r.get("label")), 0))[:count]
+
+
 def play_in_one_boot(plan: list[tuple[str, Path]]) -> dict[str, dict[str, object]]:
     """Every code in one emulator session, two tries each (#21), frames kept."""
     from scripts.emulator import session
@@ -452,7 +481,7 @@ def print_dry_run(cands: Sequence[Candidate], plan: CoverPlan | None) -> None:
         print("reachable, past --candidates: "
               + ", ".join(sorted(label(p) for p in reachable - covered)))
     if plan.pool.refused:
-        print("no route deliver would play (filters or trail reader refuse every one tried): "
+        print("no route deliver would play (filters or rules refuse every one tried): "
               + ", ".join(sorted(label(p) for p in plan.pool.refused)))
 
 
@@ -535,12 +564,16 @@ def main(
                                   play_all=play_all or play_in_one_boot,
                                   controls=not args.no_controls)
     failed = str(grader["grader"]).startswith("failed")
-    delivered = [] if failed else [r for r in rows if r["delivered"]][: args.count]
+    delivered = [] if failed else hand_out(rows, args.count)
     (out / "deliver.json").write_text(json.dumps(
         {"palette": inventory.name, "count": args.count, **grader, "rows": rows,
-         "delivered": [r["code"] for r in delivered]}, indent=2) + "\n")
+         "delivered": [r["code"] for r in delivered],
+         "unverified": [r["code"] for r in delivered
+                        if r.get("label") == FinishLabel.UNVERIFIED_VALID.value]},
+        indent=2) + "\n")
     for r in rows:
-        print(f"{r['name']} {r['code']}: {r['verdict']} ({r['source']}); burst {r.get('burst')}",
+        print(f"{r['name']} {r['code']}: {r.get('label')} ({r.get('label_reason')}); "
+              f"verdict {r['verdict']} ({r['source']}); burst {r.get('burst')}",
               file=sys.stderr)
     print(f"manifest: {out / 'deliver.json'}", file=sys.stderr)
     print(f"grader: {grader['grader']}", file=sys.stderr)
@@ -550,7 +583,8 @@ def main(
     print(f"delivered {len(delivered)} of {args.count} wanted ({len(rows)} played)",
           file=sys.stderr)
     for r in delivered:
-        print(r["code"])
+        unverified = r.get("label") == FinishLabel.UNVERIFIED_VALID.value
+        print(f"{r['code']} {FinishLabel.UNVERIFIED_VALID.value}" if unverified else r["code"])
     return 0 if len(delivered) >= args.count else EXIT_SHORT
 
 

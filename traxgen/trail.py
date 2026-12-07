@@ -47,15 +47,25 @@ trail circles its bowl there, s55-t60) hands its marble on rather than being
 judged (s55-t40). That holds only where the
 goal is drawn clear of the raised part of the route; elsewhere a trail on top of
 the level and one on the ground land on the same pixels, and the course is refused.
+
+Since s57-t21 the reading feeds a label rather than the hand-out itself (Colby, s57:
+the track rules outrank seeing the ending). `read_run` reads the last frame and, where
+it cannot tell, the earlier frames; `label_run` calls a run *verified* when its trail
+is seen to end in the goal, *unverified valid* when the reader cannot tell but the
+graph checker calls the course VALID and the play button is active, and *rejected*
+otherwise. A seen miss is always rejected; the burst is recorded beside the label and
+never decides it.
 """
 
 from __future__ import annotations
 
 import io
 import math
+import re
 from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 
 from PIL import Image, ImageChops, ImageFilter
 
@@ -66,6 +76,7 @@ from traxgen.heights import tile_heights
 from traxgen.hex import HEX_DIRECTIONS, HexVector
 from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import TOOLBAR_RECTS, screen_position
+from traxgen.track_graph import TrackStatus, TrackVerdict
 from traxgen.types import TileKind
 
 DIFF_MIN = 60  # summed |RGB| change, before -> last, that counts as trail
@@ -166,6 +177,9 @@ class TrailReading:
     finished: bool | None  # None: no verdict, the reason says why
     reason: str
     ends: tuple[TrailEnd, ...] = ()
+    # The after_NN frame that decided, when an earlier frame did (`earlier_frames`);
+    # None when the last frame did, or nothing did.
+    frame: int | None = None
 
 
 def trail_mask(before: Image.Image, last: Image.Image) -> Image.Image:
@@ -367,13 +381,30 @@ def _segment_px(p: tuple[float, float], a: tuple[float, float], b: tuple[float, 
 def trail_layout(course: Course) -> TrailLayout:
     """The course's launch pads and goals as standard-square cells, or TrailUnreadableError.
 
-    A drop piece (DROP, SPIRAL, the funnel) is read only over a CATCH in its own cell,
-    the layout the search builds (s55-t32, t37): the trail stops at the drop piece and
+    `layout_and_hidden`, with a goal drawn under the raised part of the route refused
+    too: the last frame cannot say at which height a trail there ends.
+    """
+    layout, hidden = layout_and_hidden(course)
+    if hidden:
+        raise TrailUnreadableError(
+            f"goal {hidden[0]} is drawn under the raised part of the route"
+        )
+    return layout
+
+
+def layout_and_hidden(course: Course) -> tuple[TrailLayout, tuple[Cell, ...]]:
+    """The course's layout, and the goals drawn under the raised part of the route.
+
+    Raises TrailUnreadableError where no layout can be read at all. A drop piece
+    (DROP, SPIRAL, the funnel) is read only over a CATCH in its own cell, the
+    layout the search builds (s55-t32, t37): the trail stops at the drop piece and
     starts again where the marble leaves the CATCH. Anything else that holds one is
-    refused, a CATCH fed from beside included (s55-t26: its trail curls, misread). So
-    is a goal drawn within one cell step of a raised pad, a drop piece, or the line
-    between them: a trail on top of the level ends there too, and the screen cannot
-    say at which height (s55-t26's bounced rails ended 23-29 px from their basin).
+    refused, a CATCH fed from beside included (s55-t26: its trail curls, misread). A
+    goal drawn within one cell step of a raised pad, a drop piece, or the line
+    between them is *hidden*: a trail on top of the level ends there too, and the
+    screen cannot say at which height (s55-t26's bounced rails ended 23-29 px from
+    their basin). `trail_layout` refuses those; `read_run` reads them only for a
+    trail seen to end elsewhere, and in earlier frames (s57-t21).
     """
     plates = course_plate_positions(course)
     if plates != tuple(sorted(STANDARD_SQUARE)):
@@ -418,11 +449,8 @@ def trail_layout(course: Course) -> TrailLayout:
                 _segment_px(screen_point(g, high.get(g, 0)), a, b) < STRETCH_PX for a, b in lines
             )
         ]
-        if hidden:
-            raise TrailUnreadableError(
-                f"goal {hidden[0]} is drawn under the raised part of the route"
-            )
-    return TrailLayout(pads, goals, catches, heights, relays, drops)
+        return TrailLayout(pads, goals, catches, heights, relays, drops), tuple(hidden)
+    return TrailLayout(pads, goals, catches, heights, relays, drops), ()
 
 
 def judge_trail(before_png: bytes, last_png: bytes, layout: TrailLayout) -> TrailReading:
@@ -480,6 +508,123 @@ def judge_trail(before_png: bytes, last_png: bytes, layout: TrailLayout) -> Trai
     return TrailReading(True, f"{len(seen)} of {len(seen)} trails end in a goal", tuple(ends))
 
 
+# --- Earlier frames: where the trail stopped growing (s57-t21) ----------------------
+
+# Of the trail drawn in the last frame that grew, this share must lie inside the goal.
+EARLIER_IN_GOAL_SHARE = 0.9
+
+
+def _grown(
+    prev: Image.Image, cur: Image.Image, last: Image.Image, mask: Image.Image
+) -> Image.Image:
+    """255 where the trail grew in `cur`: trail in the last frame (`mask`, 0/1), changed
+    since `prev`, and already as it looks in the last frame."""
+
+    def changed(a: Image.Image, b: Image.Image) -> Image.Image:
+        r, g, bb = ImageChops.difference(a, b).split()
+        return ImageChops.add(ImageChops.add(r, g), bb).point(lambda v: 255 if v > DIFF_MIN else 0)
+
+    return ImageChops.multiply(
+        ImageChops.multiply(changed(prev, cur), mask.point(lambda v: 255 * v)),
+        ImageChops.invert(changed(cur, last)),
+    )
+
+
+def growth(before_png: bytes, frames: Sequence[bytes]) -> list[list[Pixel]]:
+    """Per after_NN frame, the trail pixels drawn in it (`_grown`); the last frame's
+    entry is what grew between the last two captures."""
+    before = Image.open(io.BytesIO(before_png)).convert("RGB")
+    shots = [Image.open(io.BytesIO(b)).convert("RGB") for b in frames]
+    last = shots[-1]
+    mask = trail_mask(before, last)
+    w = before.width
+    out: list[list[Pixel]] = []
+    for i, cur in enumerate(shots):
+        prev = before if i == 0 else shots[i - 1]
+        data = _grown(prev, cur, last, mask).tobytes()
+        out.append([(m.start() % w, m.start() // w) for m in re.finditer(rb"[^\x00]", data)])
+    return out
+
+
+def earlier_frames(
+    before_png: bytes, frames: Sequence[bytes], layout: TrailLayout
+) -> TrailReading | None:
+    """Finished, read from the frames before the last, or None when they cannot say.
+
+    Asked only when the last frame cannot tell (`read_run`). The marble is where the
+    trail is still growing, so the trail's last growth is where the marble stopped:
+    finished when at least EARLIER_IN_GOAL_SHARE of the pixels the trail grew in its
+    last growing frame lie within IN_GOAL_PX of the goal, and an earlier frame grew it
+    outside that circle, so the trail is seen to come into the goal. A marble that
+    reaches the goal and rolls back out grows the trail outside the goal after
+    (s57-t20's drop_side2_rail), so it is not read finished here. One that rolls back
+    along its own trail grows nothing new; that case is the track rules' to refuse
+    (`label_run` counts this reading only on a course the checker calls VALID).
+
+    One launch pad and one goal only: with several marbles the last growth is one
+    marble's. Never a miss: a trail that stops outside the goal here is still no
+    verdict, since this reader is used only where the last frame was unclear.
+    """
+    if len(layout.pads) != 1 or len(layout.goals) != 1 or len(frames) < 2:
+        return None
+    goal = layout.goals[0]
+    point = screen_point(goal, dict(layout.heights).get(goal, 0))
+    grew = growth(before_png, frames)
+    growing = [i for i, px in enumerate(grew) if px]
+    if not growing:
+        return None
+    final = growing[-1]
+    inside = sum(1 for q in grew[final] if math.dist(q, point) <= IN_GOAL_PX)
+    share = inside / len(grew[final])
+    came_in = any(
+        math.dist(q, point) > IN_GOAL_PX for i in growing[:-1] for q in grew[i]
+    )
+    if share < EARLIER_IN_GOAL_SHARE or not came_in:
+        return None
+    return TrailReading(
+        True,
+        f"earlier frames: the trail came into goal {goal} and stopped growing there"
+        f" at frame {final} ({inside} of {len(grew[final])} new pixels in the goal)",
+        frame=final,
+    )
+
+
+def read_run(before_png: bytes, frames: Sequence[bytes], course: Course) -> TrailReading:
+    """One played run's trail reading: the last frame, and earlier frames where it
+    cannot tell (s57-t21).
+
+    A course with no readable layout (`layout_and_hidden` raises) is no verdict. A goal
+    drawn under the raised part of the route makes the last frame unable to tell in
+    either direction: on the 13 height boards whose goal is hidden, 8 of 10 finishes
+    end outside the goal on screen and all 3 misses end inside it (s57-t21). There,
+    and wherever the last frame is unread, `earlier_frames` may say finished. A trail
+    the last frame sees ending outside every goal on a course whose goal is in clear
+    view stays a miss: earlier frames never overrule it. Nor are they asked where the
+    last frame saw a trail reach a goal in clear view and still could not tell, as at
+    a goal rail reached against the way it catches (#81): the marble stops at its foot,
+    inside the goal's circle, so its trail grows there too, and earlier frames read
+    the two s54-t7 runs that do this (NEJM79WSO7, W8IEN7MG92) as finished (s57-t21).
+    """
+    try:
+        layout, hidden = layout_and_hidden(course)
+    except TrailUnreadableError as exc:
+        return TrailReading(None, f"trail not read: {exc}")
+    reading = judge_trail(before_png, frames[-1], layout)
+    if hidden:
+        reading = TrailReading(
+            None,
+            f"goal {hidden[0]} is drawn under the raised part of the route, so the last"
+            f" frame cannot tell (it read: {reading.reason})",
+            reading.ends,
+        )
+    at_goal = any(e.in_goal for e in reading.ends) and not hidden
+    if reading.finished is None and not at_goal:
+        seen = earlier_frames(before_png, frames, layout)
+        if seen is not None:
+            return TrailReading(True, seen.reason, reading.ends, seen.frame)
+    return reading
+
+
 def decide_finish(trail: TrailReading | None, burst: FinishReading) -> tuple[FinishStatus, str]:
     """The finish verdict and where it came from: the trail when it has one, else the burst.
 
@@ -504,3 +649,73 @@ def decide_finish(trail: TrailReading | None, burst: FinishReading) -> tuple[Fin
             " cannot say whose it was"
         )
     return burst.status, f"by burst, a guess ({why})"
+
+
+# --- Three labels: verified, unverified valid, rejected (s57-t21) -----------------
+
+
+class FinishLabel(StrEnum):
+    """What a played course is, for handing it out (Colby, s57).
+
+    The track rules outrank seeing the ending; the ending is for verification.
+    """
+
+    VERIFIED = "verified"  # its trail is seen to end in the goal
+    UNVERIFIED_VALID = "unverified valid"  # rules pass, button active, the reader cannot tell
+    REJECTED = "rejected"  # its trail is seen to end elsewhere, or anything else fails
+
+
+# The labels a course may be handed out under, best first.
+HANDED_OUT = (FinishLabel.VERIFIED, FinishLabel.UNVERIFIED_VALID)
+
+
+@dataclass(frozen=True)
+class RunLabel:
+    label: FinishLabel
+    reason: str
+    # What the burst said, kept beside the label and never deciding it: a burst that
+    # says finished does not make an unverified course verified.
+    burst: str
+
+    def line(self) -> str:
+        return f"{self.label.value} ({self.reason}; {self.burst})"
+
+
+def label_run(
+    trail: TrailReading | None,
+    burst: FinishReading,
+    *,
+    placement: str | None,
+    rules: TrackVerdict | None,
+) -> RunLabel:
+    """One played run's label, from its trail reading, play button and track rules.
+
+    Verified: the trail is seen to end in a goal in the last frame, or in an earlier
+    one (`read_run`) on a course the rules call VALID: earlier frames only upgrade an
+    unverified-valid course, never one the rules refuse. Rejected: the run was not
+    judged (the burst says UNJUDGED: it never played or had not ended), the play
+    button read anything but active, or a trail is seen to end outside every goal.
+    Otherwise the reader cannot tell, and the course is unverified valid only when the
+    graph checker calls it VALID (`rules`); without a VALID verdict, or with no button
+    reading, it is rejected. The burst never decides.
+    """
+    said = f"burst says {burst.status.value}"
+    if burst.status is FinishStatus.UNJUDGED:
+        return RunLabel(FinishLabel.REJECTED, f"run not judged: {burst.reason}", said)
+    if placement is not None and placement != "active":
+        return RunLabel(FinishLabel.REJECTED, f"play button {placement}", said)
+    if trail is not None and trail.finished is False:
+        return RunLabel(FinishLabel.REJECTED, f"seen to miss: {trail.reason}", said)
+    valid = rules is not None and rules.status is TrackStatus.VALID
+    if trail is not None and trail.finished is True and (trail.frame is None or valid):
+        return RunLabel(FinishLabel.VERIFIED, trail.reason, said)
+    why = trail.reason if trail is not None else "no course file given"
+    if rules is None:
+        return RunLabel(FinishLabel.REJECTED, f"no track rules checked; {why}", said)
+    if rules.status is not TrackStatus.VALID:
+        return RunLabel(
+            FinishLabel.REJECTED, f"rules say {rules.status.value} ({rules.reason}); {why}", said
+        )
+    if placement is None:
+        return RunLabel(FinishLabel.REJECTED, f"play button not read; {why}", said)
+    return RunLabel(FinishLabel.UNVERIFIED_VALID, f"cannot tell: {why}", said)

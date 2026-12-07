@@ -83,9 +83,9 @@ def _solid_png(width: int, height: int, colour: tuple[int, int, int]) -> bytes:
 
 def test_the_shipped_set_loads_and_names_its_screens() -> None:
     screens = default_refused_screens()
-    assert [s.name for s in screens] == ["build_tutorial"]
-    assert (screens[0].width, screens[0].height) == (150, 67)
-    assert len(screens[0].channels) == 150 * 67 * 3
+    assert [s.name for s in screens] == ["build_tutorial", "load_track", "track_not_found"]
+    assert all((s.width, s.height) == (150, 67) for s in screens)
+    assert all(len(s.channels) == 150 * 67 * 3 for s in screens)
 
 
 def test_the_shipped_set_is_decoded_once() -> None:
@@ -444,12 +444,13 @@ def test_a_clean_render_is_unaffected_by_the_guard(tmp_path: Path) -> None:
 #
 # On 2026-10-09 (s41-t3) `render_course` returned success on a "Load track"
 # dialog and on a "Track not found" dialog. The signatures are those two frames
-# at 150x67 (`fixtures/frames/refused/`). Every frame tested against them below
+# at 150x67, in the shipped set. Every frame tested against them below
 # is a different capture: another session, another code, or the share link's
 # own confirm dialog.
 
-DIALOG_SIGNATURES = load_refused_screens(FRAMES / "refused")
-REFUSED_WITH_DIALOGS = (*default_refused_screens(), *DIALOG_SIGNATURES)
+REFUSED_WITH_DIALOGS = default_refused_screens()
+DIALOG_SIGNATURES = tuple(s for s in REFUSED_WITH_DIALOGS if s.name != "build_tutorial")
+SHIPPED = Path(__file__).parent.parent / "traxgen" / "data" / "refused_screens"
 
 # Other captures of a dialog over the main menu.
 DIALOG_FRAMES = {
@@ -499,7 +500,7 @@ def test_the_link_confirm_dialog_matches_too() -> None:
 def test_the_two_signatures_sit_close_together() -> None:
     """4.826 apart: the name a refusal carries is a hint, not a diagnosis."""
     load_track, not_found = DIALOG_SIGNATURES
-    other = (FRAMES / "refused" / "track_not_found.png").read_bytes()
+    other = (SHIPPED / "track_not_found.png").read_bytes()
     assert screen_distance(other, load_track) == pytest.approx(4.826, abs=0.001)
     assert screen_distance(other, not_found) == 0.0
 

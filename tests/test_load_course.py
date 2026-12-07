@@ -42,12 +42,11 @@ from traxgen.android import (
     WrongForegroundAppError,
     default_refused_screens,
     load_course,
-    load_refused_screens,
 )
 
 FRAMES = Path(__file__).parent / "fixtures" / "frames"
-# The build tutorial plus the two dialog signatures from s41-t3 (s57-t6).
-REFUSED_WITH_DIALOGS = (*default_refused_screens(), *load_refused_screens(FRAMES / "refused"))
+# The shipped set: the build tutorial and the two dialog signatures from s41-t3 (s57-t6).
+REFUSED_WITH_DIALOGS = default_refused_screens()
 # A real capture of the build tutorial (2026-08-25), not the shipped reference itself.
 TUTORIAL_FRAME = (FRAMES / "arm1_E_on_completer.png").read_bytes()
 IS_LINK = lambda c: "android.intent.action.VIEW" in c  # noqa: E731
@@ -217,6 +216,15 @@ def test_the_probe_refuses_the_launcher_after_the_capture(tmp_path: Path) -> Non
     with pytest.raises(WrongForegroundAppError):
         probe_finish_frames.load_by_link(ctx_with(fake), "ABC1234567", tmp_path)
     assert fake.screencaps_served == 2
+
+
+def test_the_probe_refuses_a_dialog_left_up_after_the_load(tmp_path: Path) -> None:
+    """The probe's link load uses the shipped set too (s57-t6)."""
+    dialog = (FRAMES / "track_not_found_dialog.png").read_bytes()
+    fake = FakeAdb(screencap_pngs=(MAIN_MENU_PNG, dialog))
+    with pytest.raises(RefusedScreenError) as caught:
+        probe_finish_frames.load_by_link(ctx_with(fake), "ABC1234567", tmp_path)
+    assert caught.value.screen == "track_not_found"
 
 
 def test_the_probe_reads_a_frame_that_is_none_of_them(tmp_path: Path) -> None:

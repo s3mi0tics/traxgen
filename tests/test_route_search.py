@@ -82,8 +82,9 @@ S52_KINDS = with_tiles({
 
 
 @pytest.fixture(scope="module")
-def routes() -> list[Route]:
-    return list(search(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=2))
+def routes(depth_2_routes: tuple[Route, ...]) -> tuple[Route, ...]:
+    """conftest.py builds it once per test process (s57-t16)."""
+    return depth_2_routes
 
 
 def test_the_search_finds_the_s52_routes_in_the_s52_order() -> None:
@@ -107,11 +108,14 @@ def test_a_route_is_a_pad_then_middle_pieces_then_a_goal(routes: list[Route]) ->
 
 
 def test_a_route_never_reuses_a_cell_and_every_cell_is_on_screen(routes: list[Route]) -> None:
+    used: set[HexVector] = set()
     for route in routes:
         assert all(k in MIDDLE_TRACKS for k, _, _ in route.middle)
         cells = [c for _, c, _ in route.tiles]
         assert len(cells) == len(set(cells))
-        assert all(is_buildable(PLATES, c) and not under_toolbar(c) for c in cells)
+        used.update(cells)
+    # Every cell any route uses, each asked once (s57-t16: asked per route, 16 s).
+    assert all(is_buildable(PLATES, c) and not under_toolbar(c) for c in used)
 
 
 def test_a_cross_is_ridden_straight_and_offered_once_per_way(routes: list[Route]) -> None:
@@ -230,10 +234,8 @@ def test_no_goal_in_the_inventory_means_no_route() -> None:
 
 
 @pytest.fixture(scope="module")
-def rail_routes() -> list[Route]:
-    found = search(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=1,
-                   rails=True)
-    return [r for r in found if r.rail is not None]
+def rail_routes(depth_1_rail_routes: tuple[Route, ...]) -> list[Route]:
+    return [r for r in depth_1_rail_routes if r.rail is not None]
 
 
 def test_without_rails_no_route_has_a_rail(routes: list[Route]) -> None:
@@ -267,9 +269,10 @@ def test_every_rail_route_is_valid_and_within_the_set(rail_routes: list[Route]) 
         assert heights[(pad.y, pad.x)] == route.rail[3]
 
 
-def test_a_rail_route_sorts_after_a_flat_one_of_the_same_length(rail_routes: list[Route]) -> None:
-    flat = next(r for r in search(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE,
-                                  max_middle=1) if len(r.middle) == 1)
+def test_a_rail_route_sorts_after_a_flat_one_of_the_same_length(
+    rail_routes: list[Route], depth_1_routes: tuple[Route, ...]
+) -> None:
+    flat = next(r for r in depth_1_routes if len(r.middle) == 1)
     railed = next(r for r in rail_routes if len(r.middle) == 1)
     assert order_key(flat) < order_key(railed)
 
@@ -379,10 +382,8 @@ def test_without_levels_no_route_has_a_level(routes: list[Route]) -> None:
 
 
 @pytest.fixture(scope="module")
-def climbing() -> list[Route]:
-    found = search(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=1,
-                   rails=True)
-    return [r for r in found if any(d < 0 for _, _, d in r.rails)]
+def climbing(depth_1_rail_routes: tuple[Route, ...]) -> list[Route]:
+    return [r for r in depth_1_rail_routes if any(d < 0 for _, _, d in r.rails)]
 
 
 def test_climbing_routes_exist_and_are_valid(climbing: list[Route]) -> None:
@@ -470,12 +471,14 @@ def test_a_rail_onto_the_level_names_the_level_and_avoids_its_pillars(
 
 @pytest.fixture(scope="module")
 def two_rail_sample() -> tuple[list[Route], float]:
-    start = time.monotonic()
+    # CPU time, not wall time: a bound that only holds on an idle Mac is a flake, and
+    # under parallel workers or another agent's load the wall clock is mostly waiting (s57-t16).
+    start = time.process_time()
     picks = sample_routes(
         PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=2, n=8,
         rails=True, max_rails=2, min_rails=1,
     )
-    return picks, time.monotonic() - start
+    return picks, time.process_time() - start
 
 
 def test_sample_routes_picks_n_strictly_valid_routes(
@@ -544,7 +547,9 @@ def test_sample_routes_spreads_over_middle_kinds(
     assert len({k for r in picks for k, _, _ in r.middle}) >= 4
 
 
-def test_sample_routes_first_pick_is_the_first_starts_order_key_first() -> None:
+def test_sample_routes_first_pick_is_the_first_starts_order_key_first(
+    depth_1_routes: tuple[Route, ...],
+) -> None:
     """With nothing picked yet, the first pick is the first start's first VALID route by
     `order_key` among its deepest -- the kind spread changes only later picks."""
     [first] = sample_routes(
@@ -552,8 +557,7 @@ def test_sample_routes_first_pick_is_the_first_starts_order_key_first() -> None:
     )
     pad = first.tiles[0][1]
     own = sorted(
-        (r for r in search(PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=1)
-         if r.tiles[0][1] == pad and len(r.middle) == 1),
+        (r for r in depth_1_routes if r.tiles[0][1] == pad and len(r.middle) == 1),
         key=order_key,
     )
     assert first == own[0]

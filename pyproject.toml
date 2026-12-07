@@ -31,6 +31,7 @@ dev = [
     "hypothesis>=6.0",
     "mypy>=1.8",
     "ruff>=0.4",
+    "pytest-xdist>=3.8.0",
 ]
 
 [build-system]
@@ -68,6 +69,13 @@ addopts = [
     "--strict-config",
     "-m",
     "not network",
+    # Parallel by default (pytest-xdist, s57-t16): one worker process per CPU core, and
+    # each test file runs whole on one worker, so a file's module- and session-scoped
+    # fixtures are built once rather than once per worker. `-n 0` runs serially.
+    "-n",
+    "auto",
+    "--dist",
+    "loadfile",
 ]
 markers = [
     "integration: integration tests, may be slow",

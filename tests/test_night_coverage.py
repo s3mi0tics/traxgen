@@ -1,0 +1,178 @@
+# Path: traxgen/tests/test_night_coverage.py
+"""The coverage finish line over synthetic deliver.json files (s57-t3).
+
+`main` is run against folders these tests write, with `reachable` swapped for a
+fixed wanted set, so each test reads one property without the search's cost. The
+one test that runs the real search uses a three-kind palette.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+import scripts.night_coverage as nc
+from traxgen.__main__ import SETS, palette
+from traxgen.plates import STANDARD_SQUARE
+from traxgen.route_search import search
+from traxgen.types import TileKind
+
+S, C, G = TileKind.STARTER, TileKind.CURVE, TileKind.GOAL_RAIL
+
+# A flat course: launch pad, one curve, a goal rail. Its placements are WANTED below.
+FLAT = [["STARTER", [-6, 4], 0], ["CURVE", [-6, 5], 0], ["GOAL_RAIL", [-5, 5], 4]]
+WANTED = {
+    (S, "rotation", 0),
+    (S, "rail", False),
+    (S, "raised", False),
+    (C, "rotation", 0),
+    (C, "rail", False),
+    (C, "raised", False),
+    (G, "rotation", 4),
+    (G, "rail", False),
+    (G, "raised", False),
+}
+
+
+def write_run(root: Path, stamp: str, rows: list[dict], delivered: list[str], **top) -> None:
+    """One deliver run's folder with its deliver.json."""
+    folder = root / stamp
+    folder.mkdir(parents=True)
+    manifest = {
+        "palette": SETS["vertical-starter"].name,
+        "count": 1,
+        **top,
+        "rows": rows,
+        "delivered": delivered,
+    }
+    (folder / "deliver.json").write_text(json.dumps(manifest))
+
+
+def row(code: str, tiles: list, **extra) -> dict:
+    return {"name": "c1", "code": code, "tiles": tiles, "delivered": True, **extra}
+
+
+@pytest.fixture
+def fixed_wanted(monkeypatch):
+    monkeypatch.setattr(nc, "reachable", lambda *a, **k: set(WANTED))
+
+
+def test_met(tmp_path, fixed_wanted, capsys):
+    write_run(tmp_path, "20261201-000000", [row("AAAAAAAAAA", FLAT)], ["AAAAAAAAAA"])
+    assert nc.main([], root=tmp_path) == 0
+    assert "coverage: MET" in capsys.readouterr().out
+
+
+def test_missing_counts_each_placement(tmp_path, fixed_wanted, capsys):
+    # The goal turned: GOAL_RAIL r4 was never handed out.
+    tiles = [FLAT[0], FLAT[1], ["GOAL_RAIL", [-5, 5], 1]]
+    write_run(tmp_path, "20261201-000000", [row("AAAAAAAAAA", tiles)], ["AAAAAAAAAA"])
+    assert nc.main([], root=tmp_path) == 1
+    out = capsys.readouterr().out
+    assert "coverage: 1 of 9 placements missing" in out
+    assert "-r4" in out
+
+
+def test_empty_folder_misses_everything(tmp_path, fixed_wanted, capsys):
+    assert nc.main([], root=tmp_path) == 1
+    out = capsys.readouterr().out
+    assert "0 handed-out course(s)" in out
+    assert "coverage: 9 of 9 placements missing" in out
+
+
+def test_played_but_not_handed_out_is_ignored(tmp_path, fixed_wanted, capsys):
+    # The row says delivered (it finished), but the run handed out only its count's
+    # worth, and this code was not among them.
+    write_run(tmp_path, "20261201-000000", [row("AAAAAAAAAA", FLAT)], [])
+    assert nc.main([], root=tmp_path) == 1
+    assert "coverage: 9 of 9 placements missing" in capsys.readouterr().out
+
+
+def test_a_failed_grader_hands_out_nothing(tmp_path, fixed_wanted, capsys):
+    write_run(
+        tmp_path,
+        "20261201-000000",
+        [row("AAAAAAAAAA", FLAT)],
+        ["AAAAAAAAAA"],
+        grader="failed: control hash",
+    )
+    assert nc.main([], root=tmp_path) == 1
+
+
+def test_since_skips_older_runs(tmp_path, fixed_wanted, capsys):
+    write_run(tmp_path, "20261130-000000", [row("AAAAAAAAAA", FLAT)], ["AAAAAAAAAA"])
+    assert nc.main(["--since", "20261201-000000"], root=tmp_path) == 1
+    assert nc.main(["--since", "20261130-000000"], root=tmp_path) == 0
+
+
+def test_all_three_row_layouts_read_the_same_heights(tmp_path):
+    rails = [["STARTER", [-2, -2], 0], ["CURVE", [-2, 1], 0], ["GOAL_BASIN", [-2, 2], 1]]
+    write_run(
+        tmp_path,
+        "20261201-000000",
+        [
+            row(
+                "NEWNEWNEW1",
+                rails,
+                rails=[{"from": 0, "direction": 0, "drop": 4}],
+                heights=[4, 0, 0],
+            ),
+            row("OLDOLDOLD1", rails, rail={"direction": 0, "drop": 4, "length": 3}),
+            row("FLATFLAT01", FLAT),
+        ],
+        ["NEWNEWNEW1", "OLDOLDOLD1", "FLATFLAT01"],
+    )
+    courses = {c.code: c for c in nc.handed_out(tmp_path)}
+    assert courses["NEWNEWNEW1"].route == courses["OLDOLDOLD1"].route
+    new = nc.placements(courses["NEWNEWNEW1"].route)
+    assert (S, "raised", True) in new and (S, "rail", True) in new
+    assert (C, "rail", True) in new and (C, "raised", False) in new
+    assert (G, "rail", False) in nc.placements(courses["FLATFLAT01"].route)
+
+
+def test_a_level_route_raises_its_first_two_tiles():
+    level = [
+        ["STARTER", [-3, 3], 0],
+        ["DROP", [-3, 4], 1],
+        ["CATCH", [-3, 4], 3],
+        ["GOAL_RAIL", [-2, 4], 0],
+    ]
+    got = nc.placements(nc.route_of(row("LEVELLEVEL", level)))
+    assert (TileKind.DROP, "raised", True) in got
+    assert (TileKind.CATCH, "raised", False) in got
+
+
+def test_heights_that_disagree_with_the_rails_are_refused():
+    bad = row("BADBADBAD1", FLAT, rails=[{"from": 0, "direction": 0, "drop": 4}], heights=[0, 0, 0])
+    with pytest.raises(ValueError, match="heights"):
+        nc.route_of(bad)
+
+
+def test_palettes_line(tmp_path, fixed_wanted, capsys):
+    write_run(
+        tmp_path,
+        "20261201-000000",
+        [row("AAAAAAAAAA", FLAT)],
+        ["AAAAAAAAAA"],
+        palette="palette STARTER=1,CURVE=1,GOAL_RAIL=1 on X",
+    )
+    assert nc.main(["--palettes", "1"], root=tmp_path) == 0
+    assert "palettes: MET" in capsys.readouterr().out
+    assert nc.main(["--palettes", "2"], root=tmp_path) == 1
+    assert "palettes: 1 of 2" in capsys.readouterr().out
+
+
+def test_reachable_is_what_the_checked_search_places():
+    """The wanted set equals the placements of every VALID route the search finds, so
+    a placement is wanted exactly when some VALID route can hold it."""
+    inventory = palette(SETS["vertical-starter"], {S: 1, C: 1, G: 1})
+    got = nc.reachable(inventory, max_middle=1, max_rails=1)
+    full: set = set()
+    for route in search(
+        inventory, plate_offsets=STANDARD_SQUARE, max_middle=1, rails=True, max_rails=1, levels=True
+    ):
+        full |= nc.placements(route)
+    assert got == full
+    assert (C, "rail", True) in got  # a rail out of the pad lands on the curve

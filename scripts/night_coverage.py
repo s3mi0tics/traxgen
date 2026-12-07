@@ -1,0 +1,249 @@
+# Path: traxgen/scripts/night_coverage.py
+"""Has a limits night covered the palette? The coverage finish line of D132 (s57-t3).
+
+    uv run python -m scripts.night_coverage                       # every deliver run on disk
+    uv run python -m scripts.night_coverage --since 20261201-050000
+    uv run python -m scripts.night_coverage --palettes 10         # also want 10 random palettes
+
+A *placement* is one fact about one piece kind in a handed-out course:
+
+- ``rotation r``: the piece stood at hex rotation r;
+- ``rail end`` / ``no rail``: a rail left or landed on it, or none did;
+- ``raised`` / ``ground``: it stood above the ground (stackers or a level), or on it.
+
+The three axes are counted apart, not as a cross product: the unattended-loop proposal's
+decision 4 asks for every rotation, with and without rails and height.
+
+What counts as *wanted* comes from `route_search`, never a hand list: every
+placement some VALID route can hold, searched with rails and levels on the
+standard square, up to `--max-pieces` middle pieces and `--max-rails` rails. Each
+placement needs one route the checker and validator call VALID as its witness, so a
+placement the search cannot make is never wanted, and the line can be met.
+
+Only courses a deliver run handed out count: the codes in its deliver.json's
+top-level ``delivered`` list (a row marked delivered beyond ``--count``, or in a
+boot whose grader failed, was played and not handed out). Three layouts are read:
+rows with ``rails`` (from, direction, drop), rows with the older single
+launch-pad ``rail`` (direction, drop, length), and rows with neither.
+
+Prints a table per piece and the verdict ``coverage: MET`` (exit 0) or
+``coverage: N of M placements missing`` (exit 1). With ``--palettes K``, a second
+line says whether K palettes other than the whole set each produced a handed-out
+code, and a shortfall also exits 1.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from traxgen.__main__ import SETS
+from traxgen.hex import HexVector
+from traxgen.inventory import Inventory
+from traxgen.plates import STANDARD_SQUARE
+from traxgen.route_search import LEVEL_DROPS, Route, _candidates, _is_valid, _plates
+from traxgen.types import TileKind
+
+DELIVER_ROOT = Path("screenshots/deliver")
+
+# A placement: (kind, axis, value), axis one of "rotation", "rail", "raised".
+Placement = tuple[TileKind, str, int | bool]
+
+
+@dataclass(frozen=True)
+class HandedOut:
+    """One handed-out course: its code, the run it came from, its palette and its route."""
+
+    code: str
+    stamp: str
+    palette: str | None
+    route: Route
+
+
+def placements(route: Route) -> set[Placement]:
+    """Every placement `route` holds."""
+    # Hot: `reachable` calls this on every candidate, so a flat route skips the
+    # height sums, which are all zero without rails or a level.
+    if not route.rails and route.level is None:
+        out: set[Placement] = set()
+        for kind, _cell, rotation in route.tiles:
+            out.add((kind, "rotation", rotation))
+            out.add((kind, "rail", False))
+            out.add((kind, "raised", False))
+        return out
+    ends = {i for index, _, _ in route.rails for i in (index, index + 1)}
+    out = set()
+    for i, ((kind, _cell, rotation), height) in enumerate(
+        zip(route.tiles, route.heights, strict=True)
+    ):
+        out.add((kind, "rotation", rotation))
+        out.add((kind, "rail", i in ends))
+        out.add((kind, "raised", height > 0))
+    return out
+
+
+def route_of(row: dict) -> Route:
+    """A deliver.json row's route, from whichever layout wrote it."""
+    tiles = tuple(
+        (TileKind[kind], HexVector(y=y, x=x), rotation) for kind, (y, x), rotation in row["tiles"]
+    )
+    if "rails" in row:
+        rails = tuple((r["from"], r["direction"], r["drop"]) for r in row["rails"])
+    elif row.get("rail"):  # s55's first rail runs: one rail, out of the launch pad
+        rails = ((0, row["rail"]["direction"], row["rail"]["drop"]),)
+    else:
+        rails = ()
+    # A level route's first two tiles stand on the level; only that the level exists
+    # matters for heights, not where its centre is.
+    level = HexVector(y=0, x=0) if any(k in LEVEL_DROPS for k, _, _ in tiles) else None
+    route = Route(tiles, rails, level)
+    if "heights" in row and list(route.heights) != list(row["heights"]):
+        raise ValueError(f"{row.get('code')}: heights {row['heights']} != {list(route.heights)}")
+    return route
+
+
+def handed_out(root: Path, since: str | None = None) -> Iterator[HandedOut]:
+    """The handed-out courses under `root`, oldest run first; runs before `since` skipped."""
+    for path in sorted(root.glob("*/deliver.json")):
+        stamp = path.parent.name
+        if since is not None and stamp < since:
+            continue
+        manifest = json.loads(path.read_text())
+        if str(manifest.get("grader", "")).startswith("failed"):
+            continue
+        codes = set(manifest.get("delivered", []))
+        for row in manifest.get("rows", []):
+            if row.get("code") in codes:
+                yield HandedOut(row["code"], stamp, manifest.get("palette"), route_of(row))
+
+
+def reachable(
+    inventory: Inventory,
+    *,
+    max_middle: int,
+    max_rails: int,
+    plate_offsets: Sequence[tuple[int, int]] = STANDARD_SQUARE,
+) -> set[Placement]:
+    """Every placement some VALID route within `inventory` holds.
+
+    Walks the search's unchecked candidates (rails and levels on) and checks a route
+    only when it would add a placement not yet witnessed, so the checker runs a few
+    hundred times, not once per route.
+    """
+    witnessed: set[Placement] = set()
+    for route in _candidates(
+        inventory, _plates(plate_offsets), max_middle, True, max_rails, 0, True
+    ):
+        new = placements(route) - witnessed
+        if new and _is_valid(route, inventory, plate_offsets):
+            witnessed |= new
+    return witnessed
+
+
+def _label(axis: str, value: int | bool) -> str:
+    match axis:
+        case "rotation":
+            return f"r{value}"
+        case "rail":
+            return "rail end" if value else "no rail"
+        case _:
+            return "raised" if value else "ground"
+
+
+def report(
+    wanted: set[Placement], seen: set[Placement], kinds: Iterable[TileKind]
+) -> tuple[list[str], int]:
+    """The table's lines and how many wanted placements are missing."""
+    lines = []
+    missing = 0
+    for kind in kinds:
+        want = {p for p in wanted if p[0] is kind}
+        if not want:
+            lines.append(f"{kind.name:<22} the search places none")
+            continue
+        cells = []
+        for axis in ("rotation", "rail", "raised"):
+            for _, _, value in sorted(p for p in want if p[1] == axis):
+                mark = "+" if (kind, axis, value) in seen else "-"
+                missing += mark == "-"
+                cells.append(f"{mark}{_label(axis, value)}")
+        have = len(want & seen)
+        lines.append(f"{kind.name:<22} {have:>2}/{len(want):<2} " + " ".join(cells))
+    return lines, missing
+
+
+def main(argv: list[str] | None = None, *, root: Path = DELIVER_ROOT) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--since", default=None, help="only runs stamped at or after STAMP")
+    parser.add_argument("--palette", default="vertical-starter", choices=sorted(SETS))
+    parser.add_argument(
+        "--max-pieces",
+        type=int,
+        default=2,
+        help="middle pieces the search may place (wanted placements)",
+    )
+    parser.add_argument(
+        "--max-rails",
+        type=int,
+        default=1,
+        help="rails per route searched (2 finds no more placements, 6x slower)",
+    )
+    parser.add_argument(
+        "--palettes",
+        type=int,
+        default=0,
+        help="also want this many palettes other than the set, each with a code",
+    )
+    args = parser.parse_args(argv)
+    inventory = SETS[args.palette]
+
+    courses = list(handed_out(root, args.since))
+    seen: set[Placement] = set()
+    for course in courses:
+        seen |= placements(course.route)
+    wanted = reachable(inventory, max_middle=args.max_pieces, max_rails=args.max_rails)
+    kinds = sorted(inventory.tiles, key=lambda k: k.value)
+
+    runs = len({c.stamp for c in courses})
+    print(
+        f"{len(courses)} handed-out course(s) from {runs} deliver run(s) under {root}"
+        + (f" since {args.since}" if args.since else "")
+    )
+    lines, missing = report(wanted, seen, kinds)
+    print("\n".join(lines))
+    extra = sorted(
+        (p for p in seen - wanted if p[0] in inventory.tiles),
+        key=lambda p: (p[0].value, p[1], p[2]),
+    )
+    if extra:
+        print(
+            "seen beyond the searched depth: "
+            + ", ".join(f"{k.name} {_label(a, v)}" for k, a, v in extra)
+        )
+
+    status = 0
+    print(
+        "coverage: MET"
+        if missing == 0
+        else f"coverage: {missing} of {len(wanted)} placements missing"
+    )
+    if missing:
+        status = 1
+    others = sorted({c.palette for c in courses if c.palette and c.palette != inventory.name})
+    print(f"palettes: {len(others)} other than the set with a handed-out code")
+    for name in others:
+        print(f"  {name}")
+    if args.palettes:
+        met = len(others) >= args.palettes
+        print("palettes: MET" if met else f"palettes: {len(others)} of {args.palettes}")
+        if not met:
+            status = 1
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

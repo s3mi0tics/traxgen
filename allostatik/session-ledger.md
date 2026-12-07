@@ -414,3 +414,4 @@ OPENED s57 2026-12-07
 TASK-OPEN s57-t1 base=11f9bad scope=traxgen/ring_board.py,traxgen/trail.py,scripts/score_trail_maps.py,tests/test_score_trail_maps.py,tests/test_ring_board.py,tests/test_trail.py,scripts/measure_goal_points.py,tests/test_measure_goal_points.py,scripts/probe_board_screen.py,tests/test_probe_board_screen.py
 TASK-OPEN s57-t2 base=5801214 scope=
 TASK-OPEN s57-t3 base=d4bdc40 scope=scripts/night_coverage.py,tests/test_night_coverage.py
+TASK-OPEN s57-t4 base=423df2e scope=traxgen/types.py,traxgen/parser.py,traxgen/domain.py,traxgen/_dump_format.py,tests/test_parser.py,tests/test_skytrax.py,tests/fixtures/skytrax/

@@ -3,6 +3,13 @@
     uv run python -m scripts.deliver                                   # 3 codes from Colby's set
     uv run python -m scripts.deliver --count 5 --candidates 8 --max-pieces 4
     uv run python -m scripts.deliver --pieces STARTER=1,GOAL_RAIL=1,CURVE=6,CROSS=2
+    uv run python -m scripts.deliver --cover --count 10 --candidates 20 --dry-run
+
+`--cover` (s57-t18) aims the picks at the placements no handed-out course holds yet
+(`night_coverage`'s missing set): greedy set cover over routes the checker, the
+validator and the trail reader all take, then today's spread sampling for any slots
+left. `--dry-run` prints the picks, and with `--cover` what each covers, and stops
+before any upload.
 
 The user story (vision.md) end to end:
 
@@ -49,6 +56,14 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from scripts.night_coverage import (
+    CoverPool,
+    Placement,
+    cover_pool,
+    greedy_cover,
+    label,
+    seen_placements,
+)
 from traxgen.__main__ import SETS, palette, parse_pieces
 from traxgen.android import (
     DEFAULT_SCREENSHOT_DIR,
@@ -76,6 +91,12 @@ from traxgen.types import TileKind
 from traxgen.validator import validate_strict
 
 OUT = Path(DEFAULT_SCREENSHOT_DIR) / "deliver"
+
+# `--cover` walks the search this deep: `night_coverage`'s defaults, so its picks aim
+# at the same wanted set the coverage table counts. Depth 2 with one rail is 440k
+# routes, ~100 s to walk; depth 3 is 4.65M, ~320 s before any check (s57-t18).
+COVER_MAX_MIDDLE = 2
+COVER_MAX_RAILS = 1
 
 # Exit codes: 0 enough delivered, 2 usage, 3 fewer than --count, 5 the grader failed
 # its own check in this boot, so nothing was handed out (s55-t73).
@@ -146,18 +167,83 @@ def candidates(
         inventory, plate_offsets=STANDARD_SQUARE, max_middle=max_middle, n=n,
         rails=rails, max_rails=max_rails, min_rails=max(min_rails, 1 if rail_only else 0),
         levels=levels,
-        accept=lambda r: readable(r)
-        and (not using or bool({k for k, _, _ in r.tiles} & using))
-        and (not rail_only or bool(r.rails))
-        and (not climb_only or any(drop < 0 for _, _, drop in r.rails)),
+        accept=route_filter(using, rail_only=rail_only, climb_only=climb_only),
         check=trail_readable,
     )
+    return as_candidates(inventory, routes)
+
+
+def route_filter(
+    using: frozenset[TileKind] = frozenset(), *, rail_only: bool = False,
+    climb_only: bool = False, min_rails: int = 0,
+) -> Callable[[Route], bool]:
+    """deliver's cheap filters on a route: clear of the toolbar, holding one of `using`,
+    down a rail, up a cannon's climb, with at least `min_rails` rails."""
+    return lambda r: (
+        readable(r)
+        and (not using or bool({k for k, _, _ in r.tiles} & using))
+        and (not rail_only or bool(r.rails))
+        and (not climb_only or any(drop < 0 for _, _, drop in r.rails))
+        and len(r.rails) >= min_rails
+    )
+
+
+def as_candidates(inventory: Inventory, routes: Sequence[Route]) -> list[Candidate]:
+    """The routes as strictly valid courses named c1, c2, ..., each with its bytes."""
     out = []
     for i, route in enumerate(routes, 1):
         course = course_of(route, plate_offsets=STANDARD_SQUARE, title=f"traxgen-deliver-{i}")
         validate_strict(course, inventory)
         out.append(Candidate(f"c{i}", route, course, serialize_course(course)))
     return out
+
+
+@dataclass(frozen=True)
+class CoverPlan:
+    """`--cover`'s picks and what they aim at (s57-t18)."""
+
+    candidates: list[Candidate]
+    # Per candidate, the missing placements it newly covers (empty for a fill-in).
+    covers: list[frozenset[Placement]]
+    pool: CoverPool
+
+
+def cover_candidates(
+    inventory: Inventory, n: int, max_middle: int, using: frozenset[TileKind] = frozenset(),
+    *, rails: bool = False, rail_only: bool = False, max_rails: int = 1, min_rails: int = 0,
+    levels: bool = False, climb_only: bool = False, root: Path = OUT,
+) -> CoverPlan:
+    """`n` candidates aimed at the placements no handed-out course under `root` holds.
+
+    One walk of the search at `night_coverage`'s depth (`COVER_MAX_MIDDLE` middle
+    pieces, `COVER_MAX_RAILS` rail, rails and levels on) finds, per missing placement,
+    routes the checker and validator call VALID, that pass deliver's filters and that
+    the trail reader takes. Greedy set cover picks from them: each pick holds at least
+    one missing placement no earlier pick holds. Slots left over, or all of them when
+    nothing missing is reachable, go to `candidates`' spread sampling, with the same
+    flags, skipping routes already picked.
+    """
+    pool = cover_pool(
+        inventory, seen_placements(root),
+        max_middle=COVER_MAX_MIDDLE, max_rails=COVER_MAX_RAILS,
+        accept=route_filter(using, rail_only=rail_only, climb_only=climb_only,
+                            min_rails=min_rails),
+        check=trail_readable,
+    )
+    picks = greedy_cover(pool, n)
+    routes = [r for r, _ in picks]
+    covers = [gain for _, gain in picks]
+    if len(routes) < n:
+        spread = candidates(inventory, n, max_middle, using, rails=rails, rail_only=rail_only,
+                            max_rails=max_rails, min_rails=min_rails, levels=levels,
+                            climb_only=climb_only)
+        for c in spread:
+            if len(routes) >= n:
+                break
+            if c.route not in routes:
+                routes.append(c.route)
+                covers.append(frozenset())
+    return CoverPlan(as_candidates(inventory, routes), covers, pool)
 
 
 def planted_miss() -> Candidate:
@@ -343,6 +429,33 @@ def play_in_one_boot(plan: list[tuple[str, Path]]) -> dict[str, dict[str, object
     return records
 
 
+def print_dry_run(cands: Sequence[Candidate], plan: CoverPlan | None) -> None:
+    """The picks, one per line, and with `--cover` what each covers and what none can."""
+    if plan is not None:
+        pool = plan.pool
+        print(f"missing: {len(pool.missing)} placement(s) no handed-out course holds")
+    for i, c in enumerate(cands):
+        tiles = " ".join(f"{k.name}@({p.y},{p.x})r{r}" for k, p, r in c.route.tiles)
+        rails = f" rails={list(c.route.rails)}" if c.route.rails else ""
+        aim = ""
+        if plan is not None:
+            gain = plan.covers[i]
+            aim = (" covers: " + ", ".join(sorted(label(p) for p in gain))) if gain else (
+                " covers: nothing missing (spread fill)")
+        print(f"{c.name} {c.sha256[:12]} {tiles}{rails}{aim}")
+    if plan is None:
+        return
+    covered = set().union(*plan.covers) if plan.covers else set()
+    reachable = set(plan.pool.routes)
+    print(f"covered by these picks: {len(covered)} of {len(plan.pool.missing)}")
+    if reachable - covered:
+        print("reachable, past --candidates: "
+              + ", ".join(sorted(label(p) for p in reachable - covered)))
+    if plan.pool.refused:
+        print("no route deliver would play (filters or trail reader refuse every one tried): "
+              + ", ".join(sorted(label(p) for p in plan.pool.refused)))
+
+
 def main(
     argv: list[str] | None = None,
     *,
@@ -374,6 +487,12 @@ def main(
                              "the grader is then unchecked)")
     parser.add_argument("--with", dest="using", default=None,
                         help="only routes holding at least one of these kinds, KIND,...")
+    parser.add_argument("--cover", action="store_true",
+                        help="aim the picks at placements no handed-out course holds yet "
+                             "(night_coverage), then fill with the usual spread sampling")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="print the picks (and with --cover what each covers); "
+                             "no upload, no emulator")
     args = parser.parse_args(argv)
     inventory = SETS[args.set]
     if args.pieces is not None:
@@ -389,11 +508,19 @@ def main(
         except KeyError as exc:
             parser.error(f"--with: no piece called {exc}")
 
-    cands = candidates(inventory, n, args.max_pieces, using,
-                       rails=args.rails or args.with_rail or args.min_rails > 0 or args.with_climb,
-                       rail_only=args.with_rail, max_rails=args.max_rails,
-                       min_rails=args.min_rails, levels=args.levels,
-                       climb_only=args.with_climb)
+    flags: dict = {"rails": args.rails or args.with_rail or args.min_rails > 0 or args.with_climb,
+                   "rail_only": args.with_rail, "max_rails": args.max_rails,
+                   "min_rails": args.min_rails, "levels": args.levels,
+                   "climb_only": args.with_climb}
+    plan = None
+    if args.cover:
+        plan = cover_candidates(inventory, n, args.max_pieces, using, root=out_root, **flags)
+        cands = plan.candidates
+    else:
+        cands = candidates(inventory, n, args.max_pieces, using, **flags)
+    if args.dry_run:
+        print_dry_run(cands, plan)
+        return 0
     if not cands:
         print("no VALID route in this palette", file=sys.stderr)
         return EXIT_SHORT

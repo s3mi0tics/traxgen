@@ -37,7 +37,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Iterable, Iterator, Sequence
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -142,6 +143,118 @@ def reachable(
         if new and _is_valid(route, inventory, plate_offsets):
             witnessed |= new
     return witnessed
+
+
+def seen_placements(root: Path, since: str | None = None) -> set[Placement]:
+    """Every placement a handed-out course under `root` has held."""
+    seen: set[Placement] = set()
+    for course in handed_out(root, since):
+        seen |= placements(course.route)
+    return seen
+
+
+def missing(
+    root: Path,
+    inventory: Inventory,
+    *,
+    since: str | None = None,
+    max_middle: int = 2,
+    max_rails: int = 1,
+) -> set[Placement]:
+    """The wanted placements no handed-out course has held: the table's `-` marks, as data."""
+    wanted = reachable(inventory, max_middle=max_middle, max_rails=max_rails)
+    return wanted - seen_placements(root, since)
+
+
+@dataclass(frozen=True)
+class CoverPool:
+    """What one walk found for the placements not yet seen (s57-t18).
+
+    `missing` is the wanted set less what was seen (equal to `missing()`'s answer for
+    the same depth). `routes` holds, per missing placement, up to `per` routes that the
+    checker and validator call VALID and that `accept` and `check` pass, in walk order.
+    `refused` holds the missing placements with VALID witnesses but none that passed
+    `accept` and `check` within `tries` attempts.
+    """
+
+    missing: frozenset[Placement]
+    routes: Mapping[Placement, tuple[Route, ...]]
+    refused: frozenset[Placement]
+
+
+def cover_pool(
+    inventory: Inventory,
+    seen: set[Placement],
+    *,
+    max_middle: int = 2,
+    max_rails: int = 1,
+    accept: Callable[[Route], bool] = lambda _r: True,
+    check: Callable[[Route], bool] = lambda _r: True,
+    per: int = 3,
+    tries: int = 200,
+    plate_offsets: Sequence[tuple[int, int]] = STANDARD_SQUARE,
+) -> CoverPool:
+    """One walk of the search (rails and levels on) for routes holding unseen placements.
+
+    A route is checked only while some unseen placement it holds has fewer than `per`
+    good routes and fewer than `tries` failed ones, so the checker runs a bounded
+    number of times. `accept` is tried before the checker, `check` after it.
+    """
+    valid_for: set[Placement] = set()
+    good: dict[Placement, list[Route]] = {}
+    failed: Counter[Placement] = Counter()
+    for route in _candidates(
+        inventory, _plates(plate_offsets), max_middle, True, max_rails, 0, True
+    ):
+        new = placements(route) - seen
+        open_ = {p for p in new if len(good.get(p, ())) < per and failed[p] < tries}
+        if open_ and not accept(route):  # cheap, so not counted as a try
+            open_ = set()
+        if not open_ and new <= valid_for:
+            continue
+        if not _is_valid(route, inventory, plate_offsets):
+            failed.update(open_)
+            continue
+        valid_for |= new
+        if not open_:
+            continue
+        if check(route):
+            for p in open_:
+                good.setdefault(p, []).append(route)
+        else:
+            failed.update(open_)
+    return CoverPool(
+        missing=frozenset(valid_for),
+        routes={p: tuple(rs) for p, rs in good.items()},
+        refused=frozenset(valid_for - good.keys()),
+    )
+
+
+def greedy_cover(pool: CoverPool, n: int) -> list[tuple[Route, frozenset[Placement]]]:
+    """Up to `n` routes from `pool`, each holding at least one placement no earlier pick
+    holds: greedy set cover, the route holding the most still-uncovered placements
+    first, walk order breaking ties. Each pick comes with the placements it newly covers."""
+    order: dict[Route, int] = {}
+    for rs in pool.routes.values():
+        for r in rs:
+            order.setdefault(r, len(order))
+    left = set(pool.routes)
+    picks: list[tuple[Route, frozenset[Placement]]] = []
+    while left and len(picks) < n:
+        best = max(order, key=lambda r: (len(placements(r) & left), -order[r]))
+        gain = frozenset(placements(best) & left)
+        if not gain:
+            break
+        picks.append((best, gain))
+        left -= gain
+        del order[best]
+    return picks
+
+
+def label(placement: Placement) -> str:
+    """`KIND rN`, `KIND rail end`, `KIND raised`, ...: one placement as the table writes it."""
+    kind, axis, value = placement
+    return f"{kind.name} {_label(axis, value)}"
 
 
 def _label(axis: str, value: int | bool) -> str:

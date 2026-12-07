@@ -176,3 +176,72 @@ def test_reachable_is_what_the_checked_search_places():
         full |= nc.placements(route)
     assert got == full
     assert (C, "rail", True) in got  # a rail out of the pad lands on the curve
+
+
+# --- the missing set as data, and a cover over it (s57-t18) -------------------------
+
+SMALL = palette(SETS["vertical-starter"], {S: 1, C: 1, G: 1})
+
+
+@pytest.fixture(scope="module")
+def small_pool() -> nc.CoverPool:
+    return nc.cover_pool(SMALL, set(), max_middle=1, max_rails=1)
+
+
+def test_missing_is_the_tables_minus_marks_as_data(tmp_path, fixed_wanted):
+    tiles = [FLAT[0], FLAT[1], ["GOAL_RAIL", [-5, 5], 1]]
+    write_run(tmp_path, "20261201-000000", [row("AAAAAAAAAA", tiles)], ["AAAAAAAAAA"])
+    assert nc.missing(tmp_path, SMALL) == {(G, "rotation", 4)}
+    assert nc.label((G, "rotation", 4)) == "GOAL_RAIL r4"
+
+
+def test_with_nothing_seen_the_pool_misses_what_reachable_wants(small_pool):
+    assert small_pool.missing == nc.reachable(SMALL, max_middle=1, max_rails=1)
+    assert set(small_pool.routes) == small_pool.missing
+    assert not small_pool.refused
+
+
+def test_every_pooled_route_is_valid_and_holds_its_placement(small_pool):
+    for placement, routes in small_pool.routes.items():
+        assert 1 <= len(routes) <= 3
+        for route in routes:
+            assert placement in nc.placements(route)
+            assert nc._is_valid(route, SMALL, STANDARD_SQUARE)
+
+
+def test_seen_placements_are_not_missing(small_pool):
+    seen = {(C, "rail", True), (G, "rotation", 4)}
+    pool = nc.cover_pool(SMALL, seen, max_middle=1, max_rails=1)
+    assert pool.missing == small_pool.missing - seen
+
+
+def test_a_placement_whose_every_route_is_refused_is_named(small_pool):
+    pool = nc.cover_pool(SMALL, set(), max_middle=1, max_rails=1, check=lambda _r: False)
+    assert not pool.routes
+    assert pool.refused == small_pool.missing
+
+
+def test_accept_failures_do_not_use_up_the_tries():
+    """`accept` is cheap and not counted: with one try allowed, a filter that turns
+    down most routes still leaves each railed placement its accepted witness."""
+    pool = nc.cover_pool(
+        SMALL, set(), max_middle=1, max_rails=1, accept=lambda r: bool(r.rails), tries=1
+    )
+    assert (C, "rail", True) in pool.routes
+    assert all(r.rails for rs in pool.routes.values() for r in rs)
+
+
+def test_greedy_cover_picks_only_new_placements(small_pool):
+    picks = nc.greedy_cover(small_pool, 100)
+    gains = [gain for _, gain in picks]
+    assert all(gains)
+    assert sum(len(g) for g in gains) == len(set().union(*gains))  # disjoint
+    assert set().union(*gains) == set(small_pool.routes)
+    for route, gain in picks:
+        assert gain <= nc.placements(route)
+    assert len(gains[0]) == max(len(g) for g in gains)  # the biggest first
+
+
+def test_greedy_cover_stops_at_n_and_on_an_empty_pool(small_pool):
+    assert len(nc.greedy_cover(small_pool, 1)) == 1
+    assert nc.greedy_cover(nc.CoverPool(frozenset(), {}, frozenset()), 5) == []

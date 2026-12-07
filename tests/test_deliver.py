@@ -15,9 +15,11 @@ import pytest
 from PIL import Image
 
 import scripts.deliver as deliver
+from scripts.night_coverage import placements, reachable
 from traxgen import android
+from traxgen.__main__ import palette, parse_pieces
 from traxgen.android import FinishReading, FinishStatus
-from traxgen.inventory import PRO_VERTICAL_STARTER_SET
+from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 from traxgen.route_search import Route
 from traxgen.track_graph import TrackStatus, check_course
 from traxgen.trail import TrailReading
@@ -444,3 +446,116 @@ def test_no_controls_skips_the_grader(
     assert not set(played) & set(GRADER_CODES)
     [run] = list(tmp_path.iterdir())
     assert json.loads((run / "deliver.json").read_text())["grader"] == "skipped"
+
+
+# --- --cover aims the picks at placements no handed-out course holds (s57-t18) ------
+
+COVER_PIECES = "STARTER=1,GOAL_RAIL=1,CURVE=2"
+
+
+def _small() -> Inventory:
+    return palette(PRO_VERTICAL_STARTER_SET, parse_pieces(COVER_PIECES))
+
+
+def _no_device(*_a, **_k):
+    raise AssertionError("a dry run must not upload or play")
+
+
+@pytest.fixture(autouse=True)
+def _shallow_cover(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The cover walk at depth 1 here: the property is the same, the walk far shorter."""
+    monkeypatch.setattr(deliver, "COVER_MAX_MIDDLE", 1)
+
+
+@pytest.fixture(scope="module")
+def cover_plan(tmp_path_factory: pytest.TempPathFactory) -> deliver.CoverPlan:
+    # An empty deliver folder: nothing handed out, so every reachable placement is missing.
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(deliver, "COVER_MAX_MIDDLE", 1)
+        return deliver.cover_candidates(_small(), 6, 2, root=tmp_path_factory.mktemp("deliver"))
+
+
+def test_each_cover_pick_holds_a_placement_no_earlier_pick_holds(
+    cover_plan: deliver.CoverPlan,
+) -> None:
+    aimed = [(c, g) for c, g in zip(cover_plan.candidates, cover_plan.covers, strict=True) if g]
+    assert aimed, "the empty folder leaves something missing"
+    covered: set = set()
+    for c, gain in aimed:
+        assert gain <= placements(c.route) & cover_plan.pool.missing
+        assert not gain & covered
+        covered |= gain
+    # The aimed picks come first; spread fill-ins, if any, after them.
+    first_fill = next((i for i, g in enumerate(cover_plan.covers) if not g), None)
+    if first_fill is not None:
+        assert not any(cover_plan.covers[first_fill:])
+
+
+def test_cover_picks_pass_delivers_checks(cover_plan: deliver.CoverPlan) -> None:
+    for c in cover_plan.candidates:
+        assert check_course(c.course).status is TrackStatus.VALID
+        assert deliver.trail_readable(c.route)
+        assert deliver.readable(c.route)
+    assert len({c.route for c in cover_plan.candidates}) == len(cover_plan.candidates)
+
+
+def test_cover_falls_back_to_spread_sampling_when_nothing_is_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    inventory = _small()
+    everything = reachable(inventory, max_middle=deliver.COVER_MAX_MIDDLE,
+                           max_rails=deliver.COVER_MAX_RAILS)
+    monkeypatch.setattr(deliver, "seen_placements", lambda root: set(everything))
+    plan = deliver.cover_candidates(inventory, 4, 1, root=tmp_path)
+    assert not plan.pool.missing
+    assert not any(plan.covers)
+    spread = deliver.candidates(inventory, 4, 1)
+    assert [c.sha256 for c in plan.candidates] == [c.sha256 for c in spread]
+
+
+def test_dry_run_without_cover_prints_todays_picks_and_touches_no_device(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    rc = deliver.main(["--dry-run", "--pieces", COVER_PIECES, "--count", "2",
+                       "--max-pieces", "2"],
+                      upload=_no_device, play_all=_no_device, out_root=tmp_path)
+    assert rc == 0
+    assert not list(tmp_path.iterdir())
+    lines = capsys.readouterr().out.splitlines()
+    today = deliver.candidates(_small(), 4, 2)
+    assert [line.split()[1] for line in lines] == [c.sha256[:12] for c in today]
+    assert not any("covers" in line for line in lines)
+
+
+def test_dry_run_with_cover_names_what_each_pick_covers(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    rc = deliver.main(["--dry-run", "--cover", "--pieces", COVER_PIECES, "--count", "3",
+                       "--max-pieces", "1"],
+                      upload=_no_device, play_all=_no_device, out_root=tmp_path)
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert out.startswith("missing: ")
+    assert " covers: " in out
+    assert "covered by these picks: " in out
+
+
+def test_the_factored_filter_accepts_what_the_inline_one_did() -> None:
+    """Default unchanged: `candidates`' filter moved into `route_filter`; over every
+    route of a small walk, with each flag, it answers as the old lambda did."""
+    from traxgen.route_search import _candidates, _plates
+
+    def old(using, rail_only, climb_only):
+        return lambda r: deliver.readable(r) \
+            and (not using or bool({k for k, _, _ in r.tiles} & using)) \
+            and (not rail_only or bool(r.rails)) \
+            and (not climb_only or any(drop < 0 for _, _, drop in r.rails))
+
+    routes = list(_candidates(PRO_VERTICAL_STARTER_SET, _plates(deliver.STANDARD_SQUARE),
+                              1, True, 1, 0, True))
+    for using in (frozenset(), frozenset({TileKind.CANNON})):
+        for rail_only in (False, True):
+            for climb_only in (False, True):
+                new = deliver.route_filter(using, rail_only=rail_only, climb_only=climb_only)
+                was = old(using, rail_only, climb_only)
+                assert [new(r) for r in routes] == [was(r) for r in routes]

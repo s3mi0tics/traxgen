@@ -450,3 +450,4 @@ TASK-OPEN s57-t19 base=4f49332 scope=scripts/run_sweep_queue.py,scripts/probe_pl
 TASK-CLOSED s57-t19 DONE
 TASK-OPEN s57-t20 base=c22818a scope=scripts/occlusion_census.py,tests/test_occlusion_census.py
 TASK-CLOSED s57-t20 DONE
+TASK-CLOSED s57-t20 DONE

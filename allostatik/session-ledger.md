@@ -427,3 +427,4 @@ TASK-CLOSED s57-t8 DONE
 TASK-CLOSED s57-t2 DONE
 TASK-OPEN s57-t10 base=05c3c5d scope=scripts/read_ring_board.py,tests/test_read_ring_board.py,docs/refs/layer-kinds-and-world-coords.md,scripts/probe_plate_arrangement.py,scripts/height_pieces.py,tests/test_height_pieces.py
 TASK-CLOSED s57-t6 STOPPED
+TASK-OPEN s57-t11 base=67b7c36 scope=traxgen/data/refused_screens/,tests/fixtures/frames/,tests/test_refused_screens.py,tests/test_load_course.py

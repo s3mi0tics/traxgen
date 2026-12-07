@@ -48,6 +48,15 @@ from traxgen.android import (
 )
 
 CODE = "KN6F459ZR3"
+
+
+@pytest.fixture
+def sidecars_in_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The CLI writes a sidecar per run (s57-t5): keep it out of the repo, fake the version."""
+    out = tmp_path / "shots"
+    monkeypatch.setattr(script, "DEFAULT_SCREENSHOT_DIR", out)
+    monkeypatch.setattr(script, "read_app_version", lambda ctx: "2.8")
+    return out
 IS_LINK = lambda c: "android.intent.action.VIEW" in c  # noqa: E731
 IS_TYPING = lambda c: "input text" in c  # noqa: E731
 PLAY_TAP = "input tap {} {}".format(*PLAY_BUTTON_SAMPLE_CENTER)
@@ -301,7 +310,7 @@ def test_no_trail_is_read_from_a_run_that_had_not_ended(tmp_path: Path) -> None:
 
 
 def test_the_cli_passes_both_flags_and_prints_the_finish(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], sidecars_in_tmp: Path
 ) -> None:
     seen: dict[str, object] = {}
 
@@ -326,7 +335,10 @@ def test_the_cli_passes_both_flags_and_prints_the_finish(
 
 
 def test_the_cli_prints_the_trails_verdict_over_a_disagreeing_burst(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    sidecars_in_tmp: Path,
 ) -> None:
     """X6XXWZV7FS in s53-t6: the burst said not finished, the trail ended in the goal."""
     from traxgen.serializer import serialize_course
@@ -354,8 +366,90 @@ def test_the_cli_prints_the_trails_verdict_over_a_disagreeing_burst(
     assert "  burst (disagrees): not_finished (5 sparkles, 4765 glow px," in err
 
 
+def test_a_finish_run_writes_the_verdict_trail_ends_and_burst_to_its_sidecar(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, sidecars_in_tmp: Path
+) -> None:
+    """The same X6XXWZV7FS run as above, read back from its sidecar (s57-t5)."""
+    import hashlib
+    import json
+
+    from traxgen.serializer import serialize_course
+    from traxgen.trail import TrailEnd, TrailReading
+
+    end = TrailEnd("pad -6,4", (1623, 573), (-4, 2), 26.5, 2719, 3)
+    before, last = tmp_path / "b.png", tmp_path / "l.png"
+
+    def render(code: str, **kwargs: object) -> RenderResult:
+        burst = FinishReading(FinishStatus.NOT_FINISHED, 67, 10, "no burst", 5, 4765)
+        trail = TrailReading(True, "1 of 1 trails end in a goal", (end,))
+        return RenderResult(Path("s.png"), "active", burst, trail, (before, last))
+
+    path = tmp_path / "route.course"
+    data = serialize_course(course(ROUTE))
+    path.write_bytes(data)
+    monkeypatch.setattr(script, "resolve_context", lambda: object())
+    monkeypatch.setattr(script, "render_course", render)
+    argv = ["X6XXWZV7FS", "--detect-validity", "--detect-finish", "--course", str(path)]
+    assert script.main(argv, chime_fn=lambda ok, **_: "") == 0
+
+    record = json.loads((sidecars_in_tmp / "rendered_X6XXWZV7FS.json").read_text())
+    assert record["code"] == "X6XXWZV7FS" and record["exit_code"] == 0
+    assert record["failure"] is None
+    assert record["course"] == {
+        "path": str(path.resolve()),
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "bytes": len(data),
+    }
+    assert record["app_version"] == "2.8"
+    assert record["play_button"] == "active"
+    assert record["play_frames"] == [str(before), str(last)]
+    finish = record["finish"]
+    assert finish["status"] == "finished"
+    assert finish["source"] == "by trail: 1 of 1 trails end in a goal"
+    assert finish["burst_disagrees"] is True
+    assert finish["burst"] == {
+        "status": "not_finished",
+        "reason": "no burst",
+        "frames": 10,
+        "peak_sparkles": 5,
+        "peak_glow": 4765,
+        "peak_new_white": 67,
+    }
+    assert finish["trail"]["finished"] is True
+    assert finish["trail"]["ends"] == [
+        {
+            "pad": "pad -6,4",
+            "end": [1623, 573],
+            "goal": [-4, 2],
+            "distance_px": 26.5,
+            "in_goal": True,
+            "pixels": 2719,
+            "heading": 3,
+        }
+    ]
+
+
+def test_an_unjudged_run_with_no_trail_writes_null_trail(
+    monkeypatch: pytest.MonkeyPatch, sidecars_in_tmp: Path
+) -> None:
+    """No course file and a run that never played: the burst's word, and no trail."""
+    import json
+
+    def render(code: str, **kwargs: object) -> RenderResult:
+        reading = FinishReading(FinishStatus.UNJUDGED, 0, 5, "the stop square never showed")
+        return RenderResult(Path("s.png"), "active", reading)
+
+    monkeypatch.setattr(script, "resolve_context", lambda: object())
+    monkeypatch.setattr(script, "render_course", render)
+    assert script.main(["ABC1234567", "--detect-finish"], chime_fn=lambda ok, **_: "") == 0
+    finish = json.loads((sidecars_in_tmp / "rendered_ABC1234567.json").read_text())["finish"]
+    assert finish["status"] == "unjudged"
+    assert finish["source"] == "run not judged: the stop square never showed"
+    assert finish["trail"] is None and finish["burst_disagrees"] is False
+
+
 def test_the_cli_stops_before_boot_on_a_course_file_it_cannot_read(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, sidecars_in_tmp: Path
 ) -> None:
     bad = tmp_path / "bad.course"
     bad.write_bytes(b"not a course")

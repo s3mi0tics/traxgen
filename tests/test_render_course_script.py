@@ -9,6 +9,7 @@ The render itself is faked: this pins the wiring, not the wait.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 
@@ -27,6 +28,16 @@ ARRIVAL = MenuArrival(
 
 def quiet(ok: bool, **_: object) -> str:
     return "quiet"
+
+
+@pytest.fixture(autouse=True)
+def sidecars_in_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Every run writes a sidecar (s57-t5): keep them out of the repo's screenshots/,
+    and answer the app-version read without a device."""
+    out = tmp_path / "shots"
+    monkeypatch.setattr(script, "DEFAULT_SCREENSHOT_DIR", out)
+    monkeypatch.setattr(script, "read_app_version", lambda ctx: "2.8")
+    return out
 
 
 def fake_render(*, arrive: bool, error: Exception | None = None) -> Callable[..., RenderResult]:
@@ -243,3 +254,196 @@ def test_a_control_with_no_screenshot_exits_4(
 
     assert run_code(monkeypatch, render, "KN6F459ZR3") == 4
     assert "CONTROL FAILED: no screenshot at" in capsys.readouterr().err
+
+
+# --- the sidecar: one per run, on every exit path (s57-t5, plan item 16) ------
+#
+# Each test below drives one exit path with the same fakes as above and reads
+# back the JSON file the run left. The fakes stand in for the device; what is
+# pinned is that the script writes down what it was told, success or not.
+
+NAME = "rendered_ABC1234567"
+
+
+def sidecar(out: Path, name: str = NAME) -> dict[str, object]:
+    return json.loads((out / f"{name}.json").read_text())
+
+
+def assert_stamped(data: dict[str, object], exit_code: int | None) -> None:
+    """Fields every sidecar carries, whatever happened."""
+    assert data["code"] == "ABC1234567"
+    assert data["exit_code"] == exit_code
+    assert data["sidecar_version"] == script.SIDECAR_VERSION
+    assert data["started_at"] and data["finished_at"]
+    assert str(data["started_at"]) <= str(data["finished_at"])
+    assert data["not_exposed"] == list(script.NOT_EXPOSED)
+
+
+def test_a_pass_writes_its_sidecar(
+    sidecars_in_tmp: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(monkeypatch, fake_render(arrive=True)) == 0
+    data = sidecar(sidecars_in_tmp)
+    assert_stamped(data, 0)
+    assert data["failure"] is None
+    assert data["route"] == "link" and data["reset_first"] is True and data["fresh"] is False
+    assert data["app_version"] == "2.8" and data["app_version_error"] is None
+    assert data["screenshot"] == "s.png"
+    assert data["play_button"] is None and data["finish"] is None and data["course"] is None
+    assert data["failed_attempts"] == []
+    [arrival] = data["menu_arrivals"]
+    assert arrival["elapsed"] == 47.2 and arrival["polls"] == 24
+    assert arrival["unreadable"] == list(ARRIVAL.unreadable)
+    assert f"sidecar saved: {sidecars_in_tmp / NAME}.json" in capsys.readouterr().err
+
+
+def test_a_render_failure_writes_its_sidecar_with_both_attempts(
+    sidecars_in_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    error = wrong_app()
+    error.add_note("main-menu wait: timed out after 90.0s (45 polls)")
+    render, _ = scripted_render([wrong_app(), error])
+    status, _, _ = run_fresh(monkeypatch, render)
+    assert status == 3
+    data = sidecar(sidecars_in_tmp)
+    assert_stamped(data, 3)
+    assert data["fresh"] is True
+    assert str(data["failure"]).startswith("render failed: WrongForegroundAppError")
+    attempts = data["failed_attempts"]
+    assert [a["attempt"] for a in attempts] == [1, 2]
+    assert attempts[1]["type"] == "WrongForegroundAppError"
+    assert attempts[1]["notes"] == ["main-menu wait: timed out after 90.0s (45 polls)"]
+    assert data["screenshot"] is None
+
+
+def test_a_refused_screen_writes_its_frame_and_distance_to_the_sidecar(
+    sidecars_in_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from traxgen.android import RefusedScreenError
+
+    error = RefusedScreenError(
+        screen="build_tutorial", distance=1.841, threshold=10.0, path=Path("/x/r.png")
+    )
+    monkeypatch.setattr(script, "resolve_context", lambda: object())
+    monkeypatch.setattr(script, "render_course", scripted_render([error])[0])
+    assert script.main(["ABC1234567"], chime_fn=quiet) == 3
+    data = sidecar(sidecars_in_tmp)
+    assert_stamped(data, 3)
+    assert str(data["failure"]).startswith("render failed: RefusedScreenError")
+    [attempt] = data["failed_attempts"]
+    assert attempt["attempt"] == 1 and attempt["type"] == "RefusedScreenError"
+    assert (attempt["path"], attempt["screen"]) == ("/x/r.png", "build_tutorial")
+    assert (attempt["distance"], attempt["threshold"]) == (1.841, 10.0)
+
+
+def test_a_retried_pass_keeps_the_failed_attempt(
+    sidecars_in_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    render, _ = scripted_render([wrong_app(), None])
+    status, _, _ = run_fresh(monkeypatch, render)
+    data = sidecar(sidecars_in_tmp)
+    assert (status, data["exit_code"], data["failure"]) == (0, 0, None)
+    assert [a["attempt"] for a in data["failed_attempts"]] == [1]
+
+
+def test_an_emulator_lifecycle_failure_writes_its_sidecar(
+    sidecars_in_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import contextlib
+
+    import scripts.emulator as emulator
+
+    @contextlib.contextmanager
+    def session(**_: object):  # type: ignore[no-untyped-def]
+        raise emulator.EmulatorLifecycleError("boot timed out")
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(emulator, "session", session)
+    assert script.main(["ABC1234567", "--fresh"], chime_fn=quiet) == 1
+    data = sidecar(sidecars_in_tmp)
+    assert_stamped(data, 1)
+    assert data["failure"] == "emulator lifecycle failed: boot timed out"
+    # The device never came up, so the version was never asked for.
+    assert data["app_version"] is None and data["app_version_error"] is None
+
+
+def test_an_unreadable_course_file_writes_its_sidecar_with_the_hash(
+    sidecars_in_tmp: Path, tmp_path: Path
+) -> None:
+    import hashlib
+
+    bad = tmp_path / "bad.course"
+    bad.write_bytes(b"not a course")
+    assert script.main(["ABC1234567", "--course", str(bad)], chime_fn=quiet) == 1
+    data = sidecar(sidecars_in_tmp)
+    assert_stamped(data, 1)
+    assert data["course"] == {
+        "path": str(bad.resolve()),
+        "sha256": hashlib.sha256(b"not a course").hexdigest(),
+        "bytes": 12,
+    }
+    assert str(data["failure"]).startswith("cannot read --course:")
+
+
+def test_a_failed_control_writes_its_sidecar(
+    sidecars_in_tmp: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    render = control_render(tmp_path, monkeypatch, image=GOOD, validity="inactive")
+    assert run_code(monkeypatch, render, "KN6F459ZR3") == 4
+    data = sidecar(sidecars_in_tmp, "rendered_KN6F459ZR3")
+    assert data["code"] == "KN6F459ZR3" and data["exit_code"] == 4
+    assert data["play_button"] == "inactive"
+    assert data["control_problems"] == [
+        "play button inactive on a control that is placed legally"
+    ]
+    assert data["failure"] == "control failed: " + data["control_problems"][0]
+
+
+def test_a_bug_still_leaves_its_sidecar(
+    sidecars_in_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    render, _ = scripted_render([KeyError("bug")])
+    with pytest.raises(KeyError):
+        run_fresh(monkeypatch, render)
+    data = sidecar(sidecars_in_tmp)
+    assert_stamped(data, None)
+    assert data["failure"] == "uncaught KeyError: 'bug'"
+
+
+def test_a_malformed_code_writes_no_sidecar(sidecars_in_tmp: Path) -> None:
+    assert script.main(["../oops"], chime_fn=quiet) == 1
+    assert not sidecars_in_tmp.exists()
+
+
+def test_a_failed_version_read_is_recorded_not_raised(
+    sidecars_in_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_device(ctx: object) -> str:
+        raise OSError("adb: no devices")
+
+    monkeypatch.setattr(script, "read_app_version", no_device)
+    assert run(monkeypatch, fake_render(arrive=False)) == 0
+    data = sidecar(sidecars_in_tmp)
+    assert data["app_version"] is None
+    assert data["app_version_error"] == "OSError: adb: no devices"
+
+
+def test_the_sidecar_path_does_not_depend_on_the_working_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A relative --screenshot-dir is resolved once, where the run starts."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "elsewhere").mkdir()
+    monkeypatch.setattr(script, "resolve_context", lambda: object())
+
+    def render(code: str, **_: object) -> RenderResult:
+        # A render that moves the working directory must not move the sidecar.
+        monkeypatch.chdir(tmp_path / "elsewhere")
+        return RenderResult(Path("s.png"), None)
+
+    monkeypatch.setattr(script, "render_course", render)
+    argv = ["ABC1234567", "--screenshot-dir", "out", "--name", "mine"]
+    assert script.main(argv, chime_fn=quiet) == 0
+    assert (tmp_path / "out" / "mine.json").exists()
+    assert not (tmp_path / "elsewhere" / "out").exists()
+    assert f"sidecar saved: {tmp_path / 'out' / 'mine.json'}" in capsys.readouterr().err

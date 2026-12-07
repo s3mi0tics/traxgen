@@ -435,3 +435,4 @@ TASK-OPEN s57-t12 base=f19a917 scope=traxgen/android.py,traxgen/graph.py,scripts
 TASK-OPEN s57-t13 base=8249eb0 scope=scripts/piece_timing.py,tests/test_piece_timing.py
 TASK-CLOSED s57-t10 DONE
 TASK-CLOSED s57-t1 STOPPED
+TASK-OPEN s57-t14 base=8505394 scope=traxgen/trail.py,tests/test_trail.py,scripts/score_trail_maps.py,tests/test_score_trail_maps.py

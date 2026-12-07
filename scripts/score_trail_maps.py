@@ -14,10 +14,22 @@ judged by burst) end 33.3-33.8 px from a goal rail, against a turned-rail miss a
 33.7, so no single radius separates them: a goal rail's drawn centre moves with
 its rotation (s55-t62). The suite's level and spiral tests catch it.
 
+s57-t1: those runs are in this script's sources now, and it shows the four flips
+itself. A goal point per (kind, rotation) does not separate them either
+(`scripts/measure_goal_points.py`): the two spiral finishes end on the far side of
+their goal from every other finish at that rotation, where a transparent level
+hides the rest of the trail.
+
 Sources, each with the label the suite already holds it to:
   - s54-t7's labelled set (`screenshots/trail_cases/s54t7_dataset.json`);
-  - every `screenshots/deliver/*/deliver.json` row with a run on disk, labelled by
-    its manifest's verdict (a weaker label: the trail's own, from the old map).
+  - the suite's level and spiral runs (`tests/test_trail.py`: s55-t26/t28's height
+    boards, and s55-t32, t37, t53 and t64's deliver runs), with the suite's labels.
+    s56-t1's swap passed this script and failed the suite on these runs (#93);
+  - every other `screenshots/deliver/*/deliver.json` row with a run on disk judged
+    by trail, labelled by its manifest's verdict (a weaker label: the trail's own,
+    from the old map). Where the suite labels a run too, the suite's label wins:
+    s55-t53's WRHWR4OWJN and 5G54M37F4X read not finished by trail before s55-t60
+    and finished by burst, and the suite holds them finished (s57-t1).
 """
 
 from __future__ import annotations
@@ -56,6 +68,21 @@ PIECE_CENTRE = ReaderMap(((-81.38, 18.64, 1265.44), (-39.17, -60.14, 532.84)), 2
 
 DATASET = Path("screenshots/trail_cases/s54t7_dataset.json")
 DELIVER = Path("screenshots/deliver")
+# The suite's level and spiral sets (tests/test_trail.py), named here again because
+# a script does not import from tests/.
+HEIGHT_CASES = Path("screenshots/height_pieces/cases.json")
+FINISH_FRAMES = Path("screenshots/finish_frames")
+LEVEL_DELIVER_1 = DELIVER / "20261201-025512"  # s55-t32, which wrote no manifest
+LEVEL_DELIVER_1_CODES = {
+    "c1": "FTYBCZW3HO",
+    "c2": "NLMMMXSPWR",
+    "c3": "FEQPDCR5RO",
+    "c4": "DTSNF9C6FW",
+}
+# s55-t37, t53 and t64: the suite holds every row finished.
+LEVEL_DELIVERS = tuple(
+    DELIVER / n for n in ("20261201-035839", "20261201-055747", "20261201-062425")
+)
 
 
 @dataclass(frozen=True)
@@ -83,7 +110,61 @@ def _last_frame(folder: Path) -> Path | None:
     return folder / f"after_{n - 1:02d}.png" if n else None
 
 
+def _newest(folder: Path) -> Path:
+    runs = [p for p in folder.glob("run_*") if p.is_dir()]
+    return max(runs, key=lambda p: int(p.name[4:])) if runs else folder
+
+
+def suite_runs() -> Iterator[Run]:
+    """The suite's level and spiral runs on disk, with the suite's labels."""
+    if HEIGHT_CASES.exists():
+        for case in json.loads(HEIGHT_CASES.read_text()):
+            if case["name"].startswith("cannon"):
+                continue
+            folder = _newest(FINISH_FRAMES / case["code"])
+            last = _last_frame(folder)
+            if last is not None and last.exists():
+                yield Run(
+                    case["name"],
+                    "height_pieces",
+                    HEIGHT_CASES.parent / case["file"],
+                    folder / "before.png",
+                    last,
+                    not case["name"].endswith("_rail"),
+                )
+    for name, code in LEVEL_DELIVER_1_CODES.items():
+        folder = LEVEL_DELIVER_1 / code
+        last = _last_frame(folder)
+        if last is not None and last.exists():
+            yield Run(
+                code,
+                LEVEL_DELIVER_1.name,
+                LEVEL_DELIVER_1 / f"{name}.course",
+                folder / "before.png",
+                last,
+                True,
+            )
+    for d in LEVEL_DELIVERS:
+        if not (d / "deliver.json").exists():
+            continue
+        for row in json.loads((d / "deliver.json").read_text())["rows"]:
+            folder = d / row["code"]
+            last = _last_frame(folder)
+            if last is not None and last.exists():
+                yield Run(row["code"], d.name, d / row["file"], folder / "before.png", last, True)
+
+
 def labelled_runs() -> Iterator[Run]:
+    """Every labelled run on disk, once each; the suite's label wins over a manifest's."""
+    seen: set[tuple[Path, Path]] = set()
+    for run in [*suite_runs(), *_dataset_and_deliver()]:
+        key = (run.before.resolve(), run.last.resolve())
+        if key not in seen:
+            seen.add(key)
+            yield run
+
+
+def _dataset_and_deliver() -> Iterator[Run]:
     if DATASET.exists():
         for e in json.loads(DATASET.read_text()):
             if Path(e["last"]).exists():
@@ -130,8 +211,8 @@ def score(runs: Sequence[Run], m: ReaderMap) -> list[Score]:
     trail = use_map(m)
     out = []
     for run in runs:
-        layout = trail.trail_layout(parse_course(run.course.read_bytes()))
         try:
+            layout = trail.trail_layout(parse_course(run.course.read_bytes()))
             reading = trail.judge_trail(run.before.read_bytes(), run.last.read_bytes(), layout)
         except trail.TrailUnreadableError:
             out.append(Score(run, None, ()))

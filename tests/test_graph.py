@@ -29,6 +29,7 @@ from hypothesis import strategies as st
 from scripts.probe_plate_boundary import build_arm_course, build_arms, derive_geometry
 from scripts.sweep_starter_rotation import build_variant
 from traxgen import graph
+from traxgen.android import placement_of
 from traxgen.domain import (
     Course,
     RailConstructionData,
@@ -1024,7 +1025,7 @@ def test_the_2x2_rows_are_the_run_the_sidecar_recorded() -> None:
         course = build_arm_course(arms[record["label"]], geometry, sidecar["layer_height"])
         digest = hashlib.sha256(serialize_course(course)).hexdigest()
         assert digest == record["payload_sha256"], record["label"]
-        assert start_goal_status(course) is verdict[record["validity"]], record["label"]
+        assert start_goal_status(course) is verdict[placement_of(record)], record["label"]
 
 
 def test_the_2x2_rows_claim_nothing_at_rotations_they_never_rendered() -> None:

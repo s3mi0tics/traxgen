@@ -309,7 +309,7 @@ class ProbeCell:
     validator: str | None = None
     code: str | None = None
     upload_error: str | None = None
-    validity: str | None = None  # 'active' | 'inactive'
+    placement: str | None = None  # 'active' | 'inactive'
     render_error: str | None = None
     screenshot: str | None = None
 
@@ -457,7 +457,7 @@ def _render_order(cells: list[ProbeCell]) -> list[ProbeCell]:
     return sorted(cells, key=lambda c: (order.get(c.role, 3), c.direction or 0))
 
 
-def classify(cells: list[ProbeCell], final_control_validity: str | None) -> tuple[str, str]:
+def classify(cells: list[ProbeCell], final_control_placement: str | None) -> tuple[str, str]:
     """Pre-declared verdict for the whole probe: (verdict, explanation).
 
     Conditions are ordered by what they implicate: the harness first, then the
@@ -467,28 +467,28 @@ def classify(cells: list[ProbeCell], final_control_validity: str | None) -> tupl
     certified = next((c for c in cells if c.role == "certified_control"), None)
     local_controls = [c for c in cells if c.role == "local_control"]
 
-    if certified is None or certified.validity is None:
+    if certified is None or certified.placement is None:
         return "INCOMPLETE", "the certified control never rendered; nothing here is measured."
-    if certified.validity != "active":
+    if certified.placement != "active":
         return (
             "HARNESS_SUSPECT",
-            f"the app-certified control rendered {certified.validity!r}. The oracle is "
+            f"the app-certified control rendered {certified.placement!r}. The oracle is "
             "not measuring what it should; no other cell in this run means anything.",
         )
-    if final_control_validity is not None and final_control_validity != "active":
+    if final_control_placement is not None and final_control_placement != "active":
         return (
             "HARNESS_SUSPECT",
-            f"the closing-bracket control rendered {final_control_validity!r}. The "
+            f"the closing-bracket control rendered {final_control_placement!r}. The "
             "harness drifted during the run, so the cells between the brackets are "
             "not trustworthy regardless of what they said.",
         )
 
-    if not local_controls or any(c.validity is None for c in local_controls):
+    if not local_controls or any(c.placement is None for c in local_controls):
         return (
             "INCOMPLETE",
             "a local control never rendered; the rivals cannot be told apart.",
         )
-    dark_controls = [c for c in local_controls if c.validity != "active"]
+    dark_controls = [c for c in local_controls if c.placement != "active"]
     if dark_controls:
         names = ", ".join(c.label for c in dark_controls)
         return (
@@ -500,7 +500,7 @@ def classify(cells: list[ProbeCell], final_control_validity: str | None) -> tupl
         )
 
     probe_cells = [c for c in cells if c.kind == "probe"]
-    unrendered = [c for c in probe_cells if c.validity is None]
+    unrendered = [c for c in probe_cells if c.placement is None]
     if unrendered:
         names = ", ".join(c.label for c in unrendered)
         return "INCOMPLETE", f"cells not rendered: {names}"
@@ -508,12 +508,12 @@ def classify(cells: list[ProbeCell], final_control_validity: str | None) -> tupl
     # Every rival is scored the same way: how many cells did it call wrong?
     # Nothing here privileges the model this probe was built to support.
     misses = {
-        name: [c for c in probe_cells if c.predictions.get(name) != c.validity]
+        name: [c for c in probe_cells if c.predictions.get(name) != c.placement]
         for name in MODELS
     }
     survivors = sorted(name for name, wrong in misses.items() if not wrong)
     refuted = {
-        name: [f"{c.label}({c.predictions[name]}->{c.validity})" for c in wrong]
+        name: [f"{c.label}({c.predictions[name]}->{c.placement})" for c in wrong]
         for name, wrong in misses.items()
         if wrong
     }
@@ -832,7 +832,7 @@ def main(argv: list[str] | None = None) -> int:
                 screenshot_name=f"{cell.label}_{cell.code}",
                 cleanup=True,
                 expect_disclaimer=first_render,
-                detect_validity=True,
+                detect_placement=True,
             )
         except AndroidAutomationError as exc:
             cell.render_error = f"{type(exc).__name__}: {exc}"
@@ -840,23 +840,23 @@ def main(argv: list[str] | None = None) -> int:
             _write_sidecar(sidecar, cells, meta)
             continue
         first_render = False
-        cell.validity = result.validity
+        cell.placement = result.placement
         cell.screenshot = str(result.screenshot)
-        print(f"  {cell.label}: play button = {cell.validity}", file=sys.stderr)
+        print(f"  {cell.label}: play button = {cell.placement}", file=sys.stderr)
         _write_sidecar(sidecar, cells, meta)
 
-        if cell.role == "certified_control" and cell.validity != "active":
+        if cell.role == "certified_control" and cell.placement != "active":
             print(
                 "\nHARNESS ABORT: the app-certified control rendered "
-                f"{cell.validity!r}. Debug the harness before spending the probe.",
+                f"{cell.placement!r}. Debug the harness before spending the probe.",
                 file=sys.stderr,
             )
             aborted = "harness"
             break
-        if cell.role == "local_control" and cell.validity != "active":
+        if cell.role == "local_control" and cell.placement != "active":
             print(
                 f"\nSETUP ABORT: the local control {cell.label} rendered "
-                f"{cell.validity!r}. Both models predict it active, so the STARTER "
+                f"{cell.placement!r}. Both models predict it active, so the STARTER "
                 "probably cannot sit at this cell. Rendering the discriminators now "
                 "would produce an all-inactive run that looks like a confirmation "
                 "and is not one.",
@@ -866,7 +866,7 @@ def main(argv: list[str] | None = None) -> int:
             break
 
     control = next(c for c in cells if c.role == "certified_control")
-    final_validity: str | None = None
+    final_placement: str | None = None
     if aborted is None and control.code:
         print("  re-rendering the certified control (closing bracket)...", file=sys.stderr)
         try:
@@ -877,17 +877,17 @@ def main(argv: list[str] | None = None) -> int:
                 screenshot_name=f"{control.label}_{control.code}_FINAL",
                 cleanup=True,
                 expect_disclaimer=False,
-                detect_validity=True,
+                detect_placement=True,
             )
-            final_validity = result.validity
-            meta["final_control_validity"] = final_validity
+            final_placement = result.placement
+            meta["final_control_placement"] = final_placement
             meta["final_control_screenshot"] = str(result.screenshot)
-            print(f"  closing bracket = {final_validity}", file=sys.stderr)
+            print(f"  closing bracket = {final_placement}", file=sys.stderr)
         except AndroidAutomationError as exc:
             meta["final_control_error"] = f"{type(exc).__name__}: {exc}"
             print(f"  closing bracket FAILED: {exc}", file=sys.stderr)
 
-    verdict, explanation = classify(cells, final_validity)
+    verdict, explanation = classify(cells, final_placement)
     meta["aborted"] = aborted
     meta["verdict"] = verdict
     meta["verdict_explanation"] = explanation
@@ -904,7 +904,7 @@ def main(argv: list[str] | None = None) -> int:
         preds = " ".join(f"{cell.predictions.get(n, '-'):<9}" for n in MODELS)
         print(
             f"  {cell.label:<42} {name:<3} {cell.goal_on_plate!s:<6} {preds} "
-            f"{cell.validity or cell.render_error or cell.upload_error or '-':<9}"
+            f"{cell.placement or cell.render_error or cell.upload_error or '-':<9}"
         )
     print(f"\nVERDICT: {verdict}")
     print(f"  {explanation}")

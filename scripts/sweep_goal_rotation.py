@@ -1,4 +1,4 @@
-"""M6.b: sweep GOAL_RAIL position x rotation and read the app's validity oracle.
+"""M6.b: sweep GOAL_RAIL position x rotation and read the app's placement oracle.
 
 Generalizes the one app-certified geometry (STARTER@(0,0) rot 0 +
 GOAL_RAIL@(-1,0) rot 3, `rail_count = 0`, share code FLW4TMLP5V) into a
@@ -113,6 +113,7 @@ from scripts.sweep_starter_rotation import build_variant
 from traxgen.android import (
     AndroidAutomationError,
     assert_emulator_ready,
+    placement_of,
     render_course,
     resolve_context,
 )
@@ -158,7 +159,7 @@ class SweepCell:
     validator: str | None = None  # 'ok' or the validator's error text
     code: str | None = None
     upload_error: str | None = None
-    validity: str | None = None  # 'active' | 'inactive'
+    placement: str | None = None  # 'active' | 'inactive'
     render_error: str | None = None  # distinct from an 'inactive' verdict
     screenshot: str | None = None
 
@@ -289,13 +290,13 @@ def fit_affine_rules(observed: dict[int, int]) -> list[tuple[int, int]]:
 def classify(cells: list[SweepCell]) -> tuple[str, str]:
     """Apply the pre-declared falsification conditions. Returns (verdict, detail)."""
     control = next(c for c in cells if c.is_positive_control)
-    if control.validity != "active":
+    if control.placement != "active":
         return (
             "HARNESS_SUSPECT",
-            f"positive control ({control.label}) rendered {control.validity!r}, expected 'active'",
+            f"positive control ({control.label}) rendered {control.placement!r}, expected 'active'",
         )
 
-    far_active = [c for c in cells if c.kind == "control_far" and c.validity == "active"]
+    far_active = [c for c in cells if c.kind == "control_far" and c.placement == "active"]
     if far_active:
         return (
             "MODEL_WRONG",
@@ -305,7 +306,7 @@ def classify(cells: list[SweepCell]) -> tuple[str, str]:
 
     by_direction: dict[int, list[int]] = {d: [] for d in range(6)}
     for cell in cells:
-        if cell.kind == "adjacent" and cell.validity == "active":
+        if cell.kind == "adjacent" and cell.placement == "active":
             assert cell.direction is not None
             by_direction[cell.direction].append(cell.rot)
 
@@ -369,8 +370,9 @@ def _load_resume(path: Path, cells: list[SweepCell]) -> int:
     restored = 0
     for cell in cells:
         got = index.get(cell.key)
-        if got and got.get("validity") in ("active", "inactive"):
-            cell.validity = got["validity"]
+        # Sidecars from before s57-t12 carry the reading as `validity`.
+        if got and placement_of(got) in ("active", "inactive"):
+            cell.placement = placement_of(got)
             cell.screenshot = got.get("screenshot")
             cell.code = got.get("code")
             restored += 1
@@ -584,7 +586,7 @@ def main(argv: list[str] | None = None) -> int:
     first_render = True
     aborted: str | None = None
     for cell in _render_order(cells):
-        if cell.validity is not None:  # restored by --resume
+        if cell.placement is not None:  # restored by --resume
             continue
         if cell.code is None:
             continue
@@ -608,7 +610,7 @@ def main(argv: list[str] | None = None) -> int:
                 cleanup=True,
                 # The disclaimer only appears on the first load of an app session.
                 expect_disclaimer=first_render,
-                detect_validity=True,
+                detect_placement=True,
             )
         except AndroidAutomationError as exc:
             cell.render_error = f"{type(exc).__name__}: {exc}"
@@ -616,22 +618,22 @@ def main(argv: list[str] | None = None) -> int:
             _write_sidecar(sidecar, cells, meta)
             continue
         first_render = False
-        cell.validity = result.validity
+        cell.placement = result.placement
         cell.screenshot = str(result.screenshot)
-        print(f"  {cell.label}: play button = {cell.validity}", file=sys.stderr)
+        print(f"  {cell.label}: play button = {cell.placement}", file=sys.stderr)
         _write_sidecar(sidecar, cells, meta)
 
         # Pre-declared hard aborts (observation #9).
-        if cell.is_positive_control and cell.validity != "active":
+        if cell.is_positive_control and cell.placement != "active":
             print(
                 "\nHARNESS ABORT: the app-certified control cell rendered "
-                f"{cell.validity!r}. The oracle is not measuring what it should; "
+                f"{cell.placement!r}. The oracle is not measuring what it should; "
                 "debug the harness before spending the sweep.",
                 file=sys.stderr,
             )
             aborted = "harness"
             break
-        if cell.kind == "control_far" and cell.validity == "active":
+        if cell.kind == "control_far" and cell.placement == "active":
             print(
                 f"\nMODEL ABORT: distance-2 control {cell.label} rendered active. "
                 "Adjacency is not the connection mechanism -- stop and rethink the "
@@ -656,11 +658,11 @@ def main(argv: list[str] | None = None) -> int:
                 screenshot_name=f"{control.label}_{control.code}_FINAL",
                 cleanup=True,
                 expect_disclaimer=False,
-                detect_validity=True,
+                detect_placement=True,
             )
-            meta["final_control_validity"] = result.validity
+            meta["final_control_placement"] = result.placement
             meta["final_control_screenshot"] = str(result.screenshot)
-            print(f"  closing bracket = {result.validity}", file=sys.stderr)
+            print(f"  closing bracket = {result.placement}", file=sys.stderr)
         except AndroidAutomationError as exc:
             meta["final_control_error"] = f"{type(exc).__name__}: {exc}"
             print(f"  closing bracket FAILED: {exc}", file=sys.stderr)
@@ -675,7 +677,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     for cell in _render_order(cells):
         direction = DIRECTION_NAMES[cell.direction] if cell.direction is not None else "far"
-        cell_verdict = "RENDER_ERROR" if cell.render_error else (cell.validity or "-")
+        cell_verdict = "RENDER_ERROR" if cell.render_error else (cell.placement or "-")
         note = ""
         if cell.is_positive_control:
             note = "positive control"
@@ -688,7 +690,7 @@ def main(argv: list[str] | None = None) -> int:
             f"{cell.rot:>3}  {(cell.code or '-'):<12} {cell_verdict:<12} {note}"
         )
 
-    rendered = [c for c in cells if c.validity is not None]
+    rendered = [c for c in cells if c.placement is not None]
     if len(rendered) < len(cells):
         print(
             f"\nINCOMPLETE: {len(rendered)}/{len(cells)} cells rendered. "
@@ -699,7 +701,7 @@ def main(argv: list[str] | None = None) -> int:
         verdict, detail = classify(cells)
 
     # A drifted closing bracket invalidates everything above it, whatever it said.
-    bracket = meta.get("final_control_validity")
+    bracket = meta.get("final_control_placement")
     if meta.get("final_control_error") or (bracket is not None and bracket != "active"):
         verdict = "HARNESS_SUSPECT"
         detail = (
@@ -728,7 +730,7 @@ def main(argv: list[str] | None = None) -> int:
             keep = (
                 cell.render_error is not None
                 or cell.is_positive_control
-                or cell.validity == "active"
+                or cell.placement == "active"
             )
             if keep or not cell.screenshot:
                 continue

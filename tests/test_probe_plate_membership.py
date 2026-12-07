@@ -311,7 +311,7 @@ EDGE_RUN_2026_08_21: dict[int, str] = {
 def _replay_edge_run() -> list[ProbeCell]:
     cells = build_cells(EDGE_STARTER_POS, 0)
     for cell in cells:
-        cell.validity = (
+        cell.placement = (
             "active" if cell.direction is None else EDGE_RUN_2026_08_21[cell.direction]
         )
     return cells
@@ -324,7 +324,7 @@ def test_the_2026_08_21_edge_measurement_refutes_port_only_and_table():
     cells, and `table` on E, which shipped code at the time called live at
     rotation 0 regardless of where the starter sat (fixed in s22).
     """
-    verdict, explanation = classify(_replay_edge_run(), final_control_validity="active")
+    verdict, explanation = classify(_replay_edge_run(), final_control_placement="active")
     assert verdict == "MODEL_SURVIVES:plate"
     assert "port_only" in explanation
     assert "table" in explanation
@@ -334,7 +334,7 @@ def test_the_edge_measurement_is_what_makes_graph_py_wrong():
     """E rendered inactive where graph.py's position-blind table says CONNECTED."""
     cells = _by_direction(_replay_edge_run())
     assert cells[DIR_E].predictions["table"] == "active"
-    assert cells[DIR_E].validity == "inactive"
+    assert cells[DIR_E].placement == "inactive"
 
 
 # The 2026-08-21 interior run at starter (-3,2), rotation 0. SW rendered active
@@ -353,7 +353,7 @@ INTERIOR_RUN_2026_08_21: dict[int, str] = {
 def _replay_interior_run() -> list[ProbeCell]:
     cells = build_cells(INTERIOR_STARTER_POS, 0)
     for cell in cells:
-        cell.validity = (
+        cell.placement = (
             "active" if cell.direction is None else INTERIOR_RUN_2026_08_21[cell.direction]
         )
     return cells
@@ -368,7 +368,7 @@ def test_the_interior_run_refutes_the_position_blind_table():
     cells = _by_direction(_replay_interior_run())
     assert cells[DIR_SW].predictions["table"] == "inactive"
     assert cells[DIR_SW].predictions["plate"] == "active"
-    assert cells[DIR_SW].validity == "active"
+    assert cells[DIR_SW].placement == "active"
 
 
 def test_interior_survivors_are_reported_as_equivalent_not_as_a_failed_run():
@@ -380,7 +380,7 @@ def test_interior_survivors_are_reported_as_equivalent_not_as_a_failed_run():
     UNDISCRIMINATING -- asserting more than `build_cells` ever guaranteed
     (observation #19).
     """
-    verdict, why = classify(_replay_interior_run(), final_control_validity="active")
+    verdict, why = classify(_replay_interior_run(), final_control_placement="active")
     assert verdict == "MODEL_SURVIVES:plate+port_only"
     assert "equivalent at this starter position" in why
     assert "table" in why
@@ -404,14 +404,14 @@ def test_surviving_rivals_are_always_ones_no_cell_could_separate(starter, rot):
     separable = {pair for c in cells if c.kind == "probe" for pair in c.separates()}
     for outcome in ("plate", "port_only", "table"):
         for cell in cells:
-            cell.validity = (
+            cell.placement = (
                 "active" if cell.direction is None else cell.predictions[outcome]
             )
         survivors = sorted(
             name
             for name in MODELS
             if all(
-                c.predictions[name] == c.validity for c in cells if c.kind == "probe"
+                c.predictions[name] == c.placement for c in cells if c.kind == "probe"
             )
         )
         pairs = {
@@ -433,7 +433,7 @@ def test_the_two_runs_together_leave_exactly_one_model_standing():
     for cells in (_replay_edge_run(), _replay_interior_run()):
         for name in list(survivors):
             if any(
-                c.predictions[name] != c.validity for c in cells if c.kind == "probe"
+                c.predictions[name] != c.placement for c in cells if c.kind == "probe"
             ):
                 survivors.discard(name)
     assert survivors == {"plate"}
@@ -443,10 +443,10 @@ def test_the_two_runs_together_leave_exactly_one_model_standing():
 
 
 def _rendered(role_verdicts: dict[str, str]) -> list[ProbeCell]:
-    """Stamp every cell with a validity chosen by its role."""
+    """Stamp every cell with a placement chosen by its role."""
     cells = build_cells(EDGE_STARTER_POS, 0)
     for cell in cells:
-        cell.validity = role_verdicts.get(cell.role)
+        cell.placement = role_verdicts.get(cell.role)
     return cells
 
 
@@ -459,7 +459,7 @@ def test_classify_refuses_to_read_anything_when_the_certified_control_is_dark():
             "shared_negative": "inactive",
         }
     )
-    verdict, why = classify(cells, final_control_validity="active")
+    verdict, why = classify(cells, final_control_placement="active")
     assert verdict == "HARNESS_SUSPECT"
     assert "control" in why
 
@@ -474,7 +474,7 @@ def test_classify_refuses_when_the_closing_bracket_is_dark():
             "shared_negative": "inactive",
         }
     )
-    verdict, _ = classify(cells, final_control_validity="inactive")
+    verdict, _ = classify(cells, final_control_placement="inactive")
     assert verdict == "HARNESS_SUSPECT"
 
 
@@ -489,7 +489,7 @@ def test_an_all_inactive_run_is_setup_suspect_not_a_confirmation():
             "shared_negative": "inactive",
         }
     )
-    verdict, why = classify(cells, final_control_validity="active")
+    verdict, why = classify(cells, final_control_placement="active")
     assert verdict == "SETUP_SUSPECT"
     assert "NOT evidence" in why
 
@@ -503,7 +503,7 @@ def test_classify_reports_all_refuted_when_no_rival_explains_the_run():
             "shared_negative": "active",
         }
     )
-    verdict, why = classify(cells, final_control_validity="active")
+    verdict, why = classify(cells, final_control_placement="active")
     assert verdict == "ALL_REFUTED"
     assert "plate" in why
 
@@ -516,7 +516,7 @@ def test_classify_reports_incomplete_when_a_cell_never_rendered():
             "shared_negative": "inactive",
         }
     )
-    verdict, _ = classify(cells, final_control_validity="active")
+    verdict, _ = classify(cells, final_control_placement="active")
     assert verdict == "INCOMPLETE"
 
 
@@ -529,12 +529,12 @@ def test_classify_scores_every_rival_by_the_same_rule():
     """
     cells = build_cells(EDGE_STARTER_POS, 0)
     for cell in cells:
-        cell.validity = (
+        cell.placement = (
             "active"
             if cell.direction is None
             else cell.predictions["port_only"]
         )
-    verdict, _ = classify(cells, final_control_validity="active")
+    verdict, _ = classify(cells, final_control_placement="active")
     assert verdict == "MODEL_SURVIVES:port_only"
 
 

@@ -190,14 +190,14 @@ def main(codes: list[str], runs: int = 1) -> int:
                 print(f"{code}: rendering, attempt {attempt}", file=sys.stderr)
                 try:
                     if BY_LINK:
-                        validity = load_by_link(ctx, code, folder)
+                        placement = load_by_link(ctx, code, folder)
                     else:
-                        validity = render_course(
+                        placement = render_course(
                             code, ctx=ctx, screenshot_dir=folder, screenshot_name="rendered",
-                            cleanup=False, detect_validity=True, reset_first=True, by_link=False,
+                            cleanup=False, detect_placement=True, reset_first=True, by_link=False,
                             on_menu=lambda a: print(a.line(), file=sys.stderr),
-                        ).validity
-                    record = {"attempt": attempt, "by_link": BY_LINK, "validity": validity,
+                        ).placement
+                    record = {"attempt": attempt, "by_link": BY_LINK, "placement": placement,
                               **watch(ctx, folder)}
                     clean_up(ctx)
                     break

@@ -258,17 +258,17 @@ def test_plate_positions_puts_the_completer_at_the_derived_delta() -> None:
 # --- The verdict map ---------------------------------------------------------
 
 
-def _run(**validity: str) -> list[Arm]:
-    """A finished run with each arm's validity set by role/target key."""
+def _run(**placement: str) -> list[Arm]:
+    """A finished run with each arm's placement set by role/target key."""
     arms = build_arms(GEOMETRY)
     for arm in arms:
         if arm.role == "certified_control":
-            arm.validity = validity.get("certified", "active")
+            arm.placement = placement.get("certified", "active")
         elif arm.role == "local_control":
-            arm.validity = validity.get("local", "active")
+            arm.placement = placement.get("local", "active")
         else:
             key = f"{'one' if arm.role == 'arm1_owning_plate' else 'two'}_{arm.target_name}"
-            arm.validity = validity.get(key, validity.get(
+            arm.placement = placement.get(key, placement.get(
                 "one" if arm.role == "arm1_owning_plate" else "two", "inactive"
             ))
     return arms
@@ -341,7 +341,7 @@ def test_a_missing_verdict_is_incomplete_rather_than_a_finding() -> None:
     arms = _run()
     for arm in arms:
         if arm.role == "arm1_owning_plate":
-            arm.validity = None
+            arm.placement = None
             break
     verdict, _ = classify(arms)
     assert verdict == "INCOMPLETE"
@@ -353,7 +353,7 @@ def test_a_control_that_never_rendered_is_not_treated_as_active(role: str) -> No
     arms = _run()
     for arm in arms:
         if arm.role == role:
-            arm.validity = None
+            arm.placement = None
     verdict, _ = classify(arms)
     assert verdict in {"HARNESS_SUSPECT", "SETUP_SUSPECT"}
 
@@ -413,7 +413,7 @@ def test_a_refused_screen_is_retried_once_and_can_recover(tmp_path) -> None:
     assert arm.render_attempts == 2
     assert arm.refused_screens == ["build_tutorial@2.262"]
     assert arm.render_error is None, "a recovered arm must not carry the first failure"
-    assert arm.validity is not None
+    assert arm.placement is not None
 
 
 def test_two_refusals_in_a_row_stop_and_stay_recorded(tmp_path) -> None:
@@ -425,7 +425,7 @@ def test_two_refusals_in_a_row_stop_and_stay_recorded(tmp_path) -> None:
 
     assert arm.render_attempts == RENDER_ATTEMPTS
     assert len(arm.refused_screens) == RENDER_ATTEMPTS
-    assert arm.validity is None
+    assert arm.placement is None
     assert "RefusedScreenError" in (arm.render_error or "")
 
 

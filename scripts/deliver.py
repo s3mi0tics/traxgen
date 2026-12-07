@@ -56,6 +56,7 @@ from traxgen.android import (
     RenderResult,
     check_control,
     judge_finish,
+    placement_of,
 )
 from traxgen.domain import Course
 from traxgen.hex import HexVector
@@ -175,8 +176,7 @@ def grade_control(folder: Path, record: dict[str, object]) -> list[str]:
     """What is wrong with this boot's control load; empty when it rendered as always."""
     if "error" in record:
         return [f"control {CONTROL_CODE} never loaded: {record['error']}"]
-    validity = record.get("validity")
-    result = RenderResult(folder / "rendered.png", validity if isinstance(validity, str) else None)
+    result = RenderResult(folder / "rendered.png", placement_of(record))
     return [f"control {CONTROL_CODE}: {p}" for p in check_control(CONTROL_CODE, result)]
 
 
@@ -292,7 +292,7 @@ def play_and_judge(
         grader = {
             "grader": "failed: " + "; ".join(problems) if problems else "ok",
             "control": {"code": control_code, "folder": str(control_dir.relative_to(out)),
-                        "validity": control_record.get("validity"),
+                        "placement": control_record.get("placement"),
                         "error": control_record.get("error")},
             "planted_miss": {"code": miss_code, "file": "planted_miss.course",
                              "sha256": miss.sha256,
@@ -330,8 +330,8 @@ def play_in_one_boot(plan: list[tuple[str, Path]]) -> dict[str, dict[str, object
             for attempt in (1, 2):
                 print(f"{code}: playing, attempt {attempt}", file=sys.stderr)
                 try:
-                    validity = load_by_link(ctx, code, folder)
-                    record = {"attempt": attempt, "validity": validity, **watch(ctx, folder)}
+                    placement = load_by_link(ctx, code, folder)
+                    record = {"attempt": attempt, "placement": placement, **watch(ctx, folder)}
                     clean_up(ctx)
                     break
                 except Exception as exc:  # one bad load must not cost the others

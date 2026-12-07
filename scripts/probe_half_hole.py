@@ -236,7 +236,7 @@ class Arm:
     code: str | None = None
     upload_error: str | None = None
     upload_attempts: int | None = None
-    validity: str | None = None
+    placement: str | None = None
     render_error: str | None = None
     screenshot: str | None = None
     render_attempts: int = 0
@@ -376,23 +376,23 @@ def classify(arms: list[Arm]) -> tuple[str, str]:
     family (a dead local control), then the null (adding a non-completer changed
     the result), and only inside all three is the support question read.
     """
-    def validity(role: str, direction: int | None = None) -> str | None:
+    def placement(role: str, direction: int | None = None) -> str | None:
         for a in arms:
             if a.role == role and (direction is None or a.direction == direction):
-                return a.validity
+                return a.placement
         return None
 
     controls = [a for a in arms if a.role == "certified_control"]
-    if any(a.validity != "active" for a in controls):
+    if any(a.placement != "active" for a in controls):
         return "HARNESS_SUSPECT", "a certified control did not render active"
-    if validity("negative_control") != "inactive":
+    if placement("negative_control") != "inactive":
         return (
             "ORACLE_SUSPECT",
             "the negative control did not render inactive, so the oracle has not been "
             "shown to discriminate on this boot and an all-active run carries no "
             "information -- the s27 false-active failure mode",
         )
-    if validity("local_control") != "active":
+    if placement("local_control") != "active":
         return (
             "SETUP_SUSPECT",
             "the solid local control did not render active, so a dark test arm cannot "
@@ -403,7 +403,7 @@ def classify(arms: list[Arm]) -> tuple[str, str]:
     for a in arms:
         if a.role in ("lone", "completed", "null"):
             name = DIRECTION_NAMES[a.direction]
-            per_direction.setdefault(name, {})[a.role] = a.validity
+            per_direction.setdefault(name, {})[a.role] = a.placement
 
     readings: dict[str, str] = {}
     for name, arms_by_role in per_direction.items():
@@ -411,7 +411,7 @@ def classify(arms: list[Arm]) -> tuple[str, str]:
         completed = arms_by_role.get("completed")
         null = arms_by_role.get("null")
         if None in (lone, completed) or (null is None and "null" in arms_by_role):
-            return "INCOMPLETE", f"{name}: an arm has no validity ({arms_by_role})"
+            return "INCOMPLETE", f"{name}: an arm has no placement ({arms_by_role})"
         if null is not None and lone != null:
             return (
                 "CONFOUNDED",
@@ -553,7 +553,7 @@ def main(argv: list[str] | None = None) -> int:
             if arm.code is None:
                 continue
             render_arm(ctx, arm, args.output_dir)
-            print(f"  {arm.label:<18} -> {arm.validity or arm.render_error}", file=sys.stderr)
+            print(f"  {arm.label:<18} -> {arm.placement or arm.render_error}", file=sys.stderr)
 
     verdict, reason = classify(arms)
     sidecar = args.output_dir / "results.json"

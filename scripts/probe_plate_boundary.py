@@ -232,7 +232,7 @@ class Arm:
     code: str | None = None
     upload_error: str | None = None
     upload_attempts: int | None = None
-    validity: str | None = None
+    placement: str | None = None
     render_error: str | None = None
     screenshot: str | None = None
     render_attempts: int = 0
@@ -272,7 +272,7 @@ def render_arm(ctx: AdbContext, arm: Arm, output_dir: Path) -> None:
                 # NOT f"{arm.label}.png" -- `render_course` appends the
                 # extension itself, and the old form produced `.png.png` files.
                 screenshot_name=f"{arm.label}_try{attempt}",
-                detect_validity=True,
+                detect_placement=True,
                 reset_first=True,
             )
         except RefusedScreenError as exc:
@@ -290,7 +290,7 @@ def render_arm(ctx: AdbContext, arm: Arm, output_dir: Path) -> None:
             arm.render_error = f"{type(exc).__name__}: {exc}"
             return
         arm.render_error = None
-        arm.validity = result.validity
+        arm.placement = result.placement
         arm.screenshot = str(result.screenshot) if result.screenshot else None
         return
 
@@ -462,7 +462,7 @@ def classify(arms: list[Arm]) -> tuple[str, str]:
         by_role.setdefault(arm.role, []).append(arm)
 
     controls = by_role.get("certified_control", [])
-    if not controls or any(c.validity != "active" for c in controls):
+    if not controls or any(c.placement != "active" for c in controls):
         return (
             "HARNESS_SUSPECT",
             "a certified control did not render active, so nothing else in this run "
@@ -470,7 +470,7 @@ def classify(arms: list[Arm]) -> tuple[str, str]:
         )
 
     local = (by_role.get("local_control") or [None])[0]
-    if local is None or local.validity != "active":
+    if local is None or local.placement != "active":
         return (
             "SETUP_SUSPECT",
             "the control at the position under test did not render active, so the "
@@ -486,9 +486,9 @@ def classify(arms: list[Arm]) -> tuple[str, str]:
         return ("INCOMPLETE", "a target is missing one of its two arms")
     for name in sorted(ones):
         one, two = ones[name], twos[name]
-        if one.validity is None or two.validity is None:
+        if one.placement is None or two.placement is None:
             return ("INCOMPLETE", f"target {name} produced no verdict for an arm")
-        lit_one, lit_two = one.validity == "active", two.validity == "active"
+        lit_one, lit_two = one.placement == "active", two.placement == "active"
         if lit_one and not lit_two:
             per_target[name] = "ADDRESSING_MATTERS"
         elif lit_one and lit_two:
@@ -648,7 +648,7 @@ def main(argv: list[str] | None = None) -> int:
             if arm.code is None:
                 continue
             render_arm(ctx, arm, args.output_dir)
-            print(f"  {arm.label:<28} -> {arm.validity or arm.render_error}", file=sys.stderr)
+            print(f"  {arm.label:<28} -> {arm.placement or arm.render_error}", file=sys.stderr)
 
     verdict, reason = classify(arms)
     sidecar = args.output_dir / "results.json"

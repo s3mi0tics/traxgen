@@ -152,7 +152,7 @@ class ParityCell:
     validator: str | None = None
     code: str | None = None
     upload_error: str | None = None
-    validity: str | None = None
+    placement: str | None = None
     render_error: str | None = None
     screenshot: str | None = None
 
@@ -170,7 +170,7 @@ class ParityCell:
     @property
     def met(self) -> bool | None:
         """Did the render match the prediction? None until it has rendered."""
-        return None if self.validity is None else self.validity == self.predicted
+        return None if self.placement is None else self.placement == self.predicted
 
 
 def build_cells() -> list[ParityCell]:
@@ -267,15 +267,15 @@ def _render_order(cells: list[ParityCell]) -> list[ParityCell]:
 def classify(cells: list[ParityCell], bracket: str | None) -> tuple[str, str]:
     """Compare each outcome to its prediction. Returns (verdict, detail)."""
     control = next(c for c in cells if c.kind == "control")
-    if control.validity != "active" or (bracket is not None and bracket != "active"):
+    if control.placement != "active" or (bracket is not None and bracket != "active"):
         return (
             "HARNESS_SUSPECT",
-            f"control rendered {control.validity!r} at the start and {bracket!r} at "
+            f"control rendered {control.placement!r} at the start and {bracket!r} at "
             "the end; every verdict between them is suspect",
         )
 
     predictions = [c for c in cells if c.kind == "prediction"]
-    unrendered = [c for c in predictions if c.validity is None]
+    unrendered = [c for c in predictions if c.placement is None]
     if unrendered:
         return (
             "INCOMPLETE",
@@ -296,7 +296,7 @@ def classify(cells: list[ParityCell], bracket: str | None) -> tuple[str, str]:
         "MODEL_REFUTED",
         f"{len(missed)}/{len(predictions)} predictions missed -- "
         + "; ".join(
-            f"{c.label} (predicted {c.predicted}, got {c.validity}): {c.if_wrong}"
+            f"{c.label} (predicted {c.predicted}, got {c.placement}): {c.if_wrong}"
             for c in missed
         ),
     )
@@ -429,7 +429,7 @@ def main(argv: list[str] | None = None) -> int:
                 screenshot_name=f"{cell.name}_{cell.code}",
                 cleanup=True,
                 expect_disclaimer=first_render,
-                detect_validity=True,
+                detect_placement=True,
             )
         except AndroidAutomationError as exc:
             cell.render_error = f"{type(exc).__name__}: {exc}"
@@ -437,16 +437,16 @@ def main(argv: list[str] | None = None) -> int:
             _write_sidecar(sidecar, cells, meta)
             continue
         first_render = False
-        cell.validity = result.validity
+        cell.placement = result.placement
         cell.screenshot = str(result.screenshot)
         flag = "" if cell.kind == "control" else ("  MET" if cell.met else "  MISSED")
-        print(f"  {cell.name}: play button = {cell.validity}{flag}", file=sys.stderr)
+        print(f"  {cell.name}: play button = {cell.placement}{flag}", file=sys.stderr)
         _write_sidecar(sidecar, cells, meta)
 
-        if cell.kind == "control" and cell.validity != "active":
+        if cell.kind == "control" and cell.placement != "active":
             print(
                 "\nHARNESS ABORT: the app-certified control rendered "
-                f"{cell.validity!r}. Debug the harness before spending the run.",
+                f"{cell.placement!r}. Debug the harness before spending the run.",
                 file=sys.stderr,
             )
             _write_sidecar(sidecar, cells, meta)
@@ -465,10 +465,10 @@ def main(argv: list[str] | None = None) -> int:
                 screenshot_name=f"{control.name}_{control.code}_FINAL",
                 cleanup=True,
                 expect_disclaimer=False,
-                detect_validity=True,
+                detect_placement=True,
             )
-            bracket = result.validity
-            meta["final_control_validity"] = bracket
+            bracket = result.placement
+            meta["final_control_placement"] = bracket
             print(f"  closing bracket = {bracket}", file=sys.stderr)
         except AndroidAutomationError as exc:
             meta["final_control_error"] = f"{type(exc).__name__}: {exc}"
@@ -481,7 +481,7 @@ def main(argv: list[str] | None = None) -> int:
     for cell in _render_order(cells):
         if cell.kind == "control":
             continue
-        got = "RENDER_ERROR" if cell.render_error else (cell.validity or "-")
+        got = "RENDER_ERROR" if cell.render_error else (cell.placement or "-")
         outcome = "-" if cell.met is None else ("MET" if cell.met else "MISSED")
         print(
             f"{cell.name:<26} {cell.tests:<48} {cell.predicted:<10} {got:<10} {outcome}"

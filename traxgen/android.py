@@ -1421,12 +1421,36 @@ class RenderResult(NamedTuple):
     """Result of a render_course call: screenshot, placement reading, finish reading."""
 
     screenshot: Path
-    validity: str | None  # placement: 'active' | 'inactive' | None (when not detected)
+    # The play button's reading: 'active' | 'inactive' | None (when not detected).
+    # It says every piece is placed legally, not that the marble finishes (#57);
+    # a valid course passes this and `finish` (D092). Called `validity` until s57-t12.
+    placement: str | None
     finish: FinishReading | None = None  # the burst; None when not detected
     trail: TrailReading | None = None  # None when not detected or no course given
     # The frame before play and the last frame after it, saved beside the
     # screenshot so a verdict can be re-read (s55-t5); None when play never ran.
     play_frames: tuple[Path, Path] | None = None
+
+
+PLACEMENT_KEY = "placement"
+# Old name for the same reading. Sidecars and manifests written before s57-t12
+# carry it, so readers accept it; nothing writes it any more (#57).
+OLD_PLACEMENT_KEY = "validity"
+
+
+def placement_of(record: object, key: str = PLACEMENT_KEY) -> str | None:
+    """The play-button reading in a record read from disk, under its new or old key.
+
+    `key` names the new key; the old one is the same name with `placement`
+    spelled `validity` (`final_control_placement` -> `final_control_validity`).
+    Records written before s57-t12 carry only the old key. Anything that is not
+    a string reads as None, as a missing reading does.
+    """
+    if not isinstance(record, dict):
+        return None
+    old = key.replace(PLACEMENT_KEY, OLD_PLACEMENT_KEY)
+    value = record[key] if key in record else record.get(old)
+    return value if isinstance(value, str) else None
 
 
 # Known control renders: share code -> md5 of the screenshot a good render
@@ -1456,7 +1480,7 @@ def check_control(code: str, result: RenderResult) -> list[str]:
         problems.append(f"no screenshot at {result.screenshot}")
     elif (found := hashlib.md5(result.screenshot.read_bytes()).hexdigest()) != expected:
         problems.append(f"screenshot md5 {found}, expected {expected}")
-    if result.validity == "inactive":
+    if result.placement == "inactive":
         problems.append("play button inactive on a control that is placed legally")
     return problems
 
@@ -1544,7 +1568,7 @@ def render_course(
     screenshot_name: str | None = None,
     cleanup: bool = True,
     expect_disclaimer: bool = True,
-    detect_validity: bool = False,
+    detect_placement: bool = False,
     reset_first: bool = False,
     menu_timeout: float = MENU_WAIT_TIMEOUT,
     on_menu: Callable[[MenuArrival], None] | None = None,
@@ -1645,7 +1669,7 @@ def render_course(
     except RefusedScreenError as exc:
         refusal = exc
 
-    validity = detect_play_button_state(out_path) if detect_validity and not refusal else None
+    placement = detect_play_button_state(out_path) if detect_placement and not refusal else None
 
     # Play only on a frame that passed both guards: on a refused screen there
     # is no course to run, and a reading from it would be about nothing.
@@ -1697,7 +1721,7 @@ def render_course(
 
     return RenderResult(
         screenshot=out_path,
-        validity=validity,
+        placement=placement,
         finish=finish,
         trail=trail_reading,
         play_frames=play_frames,
@@ -1764,7 +1788,7 @@ PLAY_BUTTON_ACTIVE_MIN_CHANNEL = 220.0
 
 # --- Frame guard -----------------------------------------------------------
 #
-# The sample above is a BRIGHTNESS test, not a validity test. On 2026-08-07 it
+# The sample above is a BRIGHTNESS test, not a reading of the triangle. On 2026-08-07 it
 # returned 'active' for a GraviTrax splash screen -- a near-white frame with the
 # logo on it -- because the sampled box happened to be white. That manufactured
 # a second active rotation in the goal-rotation sweep, which by the sweep's own
@@ -1819,18 +1843,18 @@ def assert_not_near_white(screenshot_path: Path) -> None:
 def detect_play_button_state(screenshot_path: Path, *, guard_frame: bool = True) -> str:
     """Sample the play-button triangle and return 'active' or 'inactive'.
 
-    Active (course is valid by app's rules): triangle is white -> all RGB
-    channels near 255. Inactive (invalid): triangle is pale-green-tinted
+    Active (every piece placed legally, #57): triangle is white -> all RGB
+    channels near 255. Inactive (a piece placed illegally): triangle is pale-green-tinted
     -> blue channel drops markedly.
 
     Raises `OracleFrameError` when the frame is mostly near-white, i.e. a splash
     or loading screen rather than a rendered course. Callers that record render
-    errors separately from validity verdicts (as the sweeps do) then get "no
+    errors separately from placement verdicts (as the sweeps do) then get "no
     reading" instead of a confident wrong one. Pass guard_frame=False only for
     calibration, where classifying a known-bad frame is the point.
 
     Importing PIL here (not at module top) keeps Pillow optional for callers
-    that only want the automation flow without validity classification.
+    that only want the automation flow without placement classification.
     """
     from PIL import Image, ImageStat
 

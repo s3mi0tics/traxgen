@@ -31,7 +31,7 @@ MUTATIONS = [
     {
         "label": "classify stops requiring a negative control before scoring",
         "file": PROBE,
-        "old": '    if validity("negative_control") != "inactive":',
+        "old": '    if placement("negative_control") != "inactive":',
         "new": '    if False:',
     },
 ]

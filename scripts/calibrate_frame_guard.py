@@ -2,7 +2,7 @@
 
 The play-button oracle (`traxgen.android.detect_play_button_state`) samples a
 12x12 box at (2190, 980) and calls the frame 'active' when the mean min-channel
-clears 220. That is a brightness test, not a validity test: on 2026-08-07 it
+clears 220. That is a brightness test, not a placement test: on 2026-08-07 it
 returned 'active' for a GraviTrax splash screen, manufacturing a second active
 rotation that would have been read as `MODEL_WRONG`.
 

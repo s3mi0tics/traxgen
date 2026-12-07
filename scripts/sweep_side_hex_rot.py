@@ -1,10 +1,10 @@
-"""M6.b diagnostic: sweep a rail's `side_hex_rot` and read the validity oracle.
+"""M6.b diagnostic: sweep a rail's `side_hex_rot` and read the placement oracle.
 
 Open unknown #2 (PLAN.md): which of the 6 hex edges `side_hex_rot` identifies
 is unverified, and the minimal STARTER + STRAIGHT + GOAL_RAIL course renders
 both tiles but no connecting rail. This script runs the planned diagnostic:
 hold one rail exit fixed, sweep the other exit's `side_hex_rot` across 0..5,
-and use the app's play-button validity oracle to find which value makes the
+and use the app's play-button placement oracle to find which value makes the
 rail actually connect (button goes 'active' = app sees a starter->goal path).
 
 Flow per variant:
@@ -34,7 +34,7 @@ Preconditions for rendering:
 
 Output:
     - stderr: per-variant progress
-    - stdout: a results table (rot, code, validity, screenshot)
+    - stdout: a results table (rot, code, placement, screenshot)
     - a JSON sidecar `sweep_side_hex_rot_results.json` in the screenshot dir
 
 Path: traxgen/scripts/sweep_side_hex_rot.py
@@ -79,7 +79,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         prog="sweep_side_hex_rot",
         description=(
             "Sweep a rail's side_hex_rot across values, upload each variant, "
-            "render it on the emulator, and report the validity oracle's verdict."
+            "render it on the emulator, and report the placement oracle's verdict."
         ),
     )
     parser.add_argument(
@@ -173,10 +173,10 @@ def main(argv: list[str] | None = None) -> int:
             code = upload_course(binary, timeout=args.timeout)
         except UploadError as exc:
             print(f"  rot={rot}: upload failed: {exc}", file=sys.stderr)
-            results.append({"rot": rot, "code": None, "validity": None, "screenshot": None})
+            results.append({"rot": rot, "code": None, "placement": None, "screenshot": None})
             continue
         print(f"  rot={rot}: uploaded -> {code} ({len(binary)} bytes)", file=sys.stderr)
-        results.append({"rot": rot, "code": code, "validity": None, "screenshot": None})
+        results.append({"rot": rot, "code": code, "placement": None, "screenshot": None})
 
     # Phase 2: render each uploaded variant and classify the play button.
     if not args.no_render:
@@ -196,15 +196,15 @@ def main(argv: list[str] | None = None) -> int:
                     cleanup=True,
                     # Disclaimer only appears on the first load of an app session.
                     expect_disclaimer=first_render,
-                    detect_validity=True,
+                    detect_placement=True,
                 )
             except AndroidAutomationError as exc:
                 print(f"  rot={entry['rot']}: render failed: {exc}", file=sys.stderr)
                 continue
             first_render = False
-            entry["validity"] = rr.validity
+            entry["placement"] = rr.placement
             entry["screenshot"] = str(rr.screenshot)
-            print(f"  rot={entry['rot']}: play button = {rr.validity}", file=sys.stderr)
+            print(f"  rot={entry['rot']}: play button = {rr.placement}", file=sys.stderr)
 
     # Persist results sidecar.
     args.screenshot_dir.mkdir(parents=True, exist_ok=True)
@@ -224,16 +224,16 @@ def main(argv: list[str] | None = None) -> int:
 
     # Summary table to stdout.
     print(f"\nsweep results (exit_{args.exit_num}, exit_{other} fixed at {other_rot}):")
-    print(f"{'rot':>4}  {'code':<12}  {'validity':<9}  screenshot")
+    print(f"{'rot':>4}  {'code':<12}  {'placement':<9}  screenshot")
     for entry in results:
         print(
             f"{entry['rot']:>4}  "
             f"{(entry['code'] or '-'):<12}  "
-            f"{(entry['validity'] or '-'):<9}  "
+            f"{(entry['placement'] or '-'):<9}  "
             f"{entry['screenshot'] or '-'}"
         )
 
-    active = [e for e in results if e["validity"] == "active"]
+    active = [e for e in results if e["placement"] == "active"]
     if active:
         vals = ", ".join(str(e["rot"]) for e in active)
         print(f"\n=> side_hex_rot {vals} produced an ACTIVE play button (rail connects).")

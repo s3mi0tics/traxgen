@@ -149,3 +149,42 @@ class Course:
     pillar_construction_data: tuple[PillarConstructionData, ...]
     generation: CourseElementGeneration
     wall_construction_data: tuple[WallConstructionData, ...]
+
+
+# --- SkyTrax era (save version 7) -----------------------------------------
+# Mirrors murmelbahn's lib/src/app/skytrax.rs at e5a3d692e132. Field names are
+# upstream's, so a dump of these matches its serde output. Rails, pillars,
+# walls and cells reuse the v4 types above; the tile construction data carries
+# both power_signal_mode and light_stone_color_mode in v7.
+
+
+@dataclass(frozen=True, slots=True)
+class SkyTraxLayer:
+    """A v7 layer: height is an integer count of small stackers, not a float."""
+    layer_id: int                    # i32
+    layer_kind: LayerKind
+    position: HexVector              # two i32, (y, x) like every HexVector
+    small_stacker_height: int        # i32
+    cells: tuple[CellConstructionData, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Connector:
+    """A SkyTrax connector joining two cells at a shared hex vertex."""
+    pos_x: int                       # i32, stored before pos_y
+    pos_y: int                       # i32
+    height: int                      # i32
+
+
+@dataclass(frozen=True, slots=True)
+class SkyTraxCourse:
+    """A parsed v7 (SkyTrax) course. Generation sits right after the metadata."""
+    header: SaveDataHeader
+    meta_data: CourseMetaData
+    generation: CourseElementGeneration
+    layers: tuple[SkyTraxLayer, ...]
+    rails: tuple[RailConstructionData, ...]
+    pillars: tuple[PillarConstructionData, ...]
+    walls: tuple[WallConstructionData, ...]
+    connectors: tuple[Connector, ...]
+    sha256: bytes                    # 32-byte tail: sha256 of every byte before it

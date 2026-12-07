@@ -423,3 +423,4 @@ TASK-OPEN s57-t8 base=a6d9c6e scope=
 TASK-CLOSED s57-t4 STOPPED
 TASK-CLOSED s57-t5 DONE
 TASK-OPEN s57-t9 base=786446b scope=tests/test_validator.py,tests/test_probe_corpus_rails.py,scripts/probe_corpus_rails.py
+TASK-CLOSED s57-t8 DONE

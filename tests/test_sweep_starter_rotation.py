@@ -32,6 +32,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+from pathlib import Path
 
 import pytest
 
@@ -58,7 +59,9 @@ from scripts.sweep_starter_rotation import (
     build_variant,
     classify,
     direction_position,
+    start_campaign,
 )
+from tests.test_android_foreground import MAIN_MENU_PNG, PNG_FRAME, FakeAdb, ctx_with
 from traxgen.generator import generate_minimal
 from traxgen.hex import HEX_DIRECTIONS, ORIGIN, HexVector
 from traxgen.serializer import serialize_course
@@ -445,3 +448,85 @@ def test_backfill_cell_is_the_one_the_goal_sweep_never_measured() -> None:
     assert (backfill.y, backfill.x) == (CONTROL_GOAL_POS.y, CONTROL_GOAL_POS.x)
     assert backfill.goal_rot == BACKFILL_GOAL_ROT == 0
     assert backfill.goal_rot != CONTROL_GOAL_ROT
+
+
+# --- The campaign start every sweep and probe shares (s57-t19) ---------------
+#
+# `start_campaign` replaced a reset followed by a fixed 35 s sleep. These run
+# the real `reset_to_main_menu` and `read_app_version` against `FakeAdb`, the
+# stand-in for `adb` that records each command and answers from a script: the
+# screen it serves decides whether the main-menu wait passes, so the wait's own
+# logic is what is under test, not a stub of it.
+
+
+def test_start_campaign_records_the_version_and_the_menu_wait(tmp_path) -> None:
+
+    fake = FakeAdb(screencap_png=MAIN_MENU_PNG)
+    meta: dict = {}
+
+    assert start_campaign(ctx_with(fake), meta, tmp_path) is True
+    assert meta["app_version"] == "2.8"
+    assert "app_version_error" not in meta
+    assert "menu_wait_error" not in meta
+    [arrival] = meta["menu_arrivals"]
+    assert arrival["polls"] == 1 and arrival["unreadable"] == []
+    # The app was relaunched, not assumed: force-stop, then launch, then a screencap.
+    order = [
+        fake.index_of(lambda c: "force-stop" in c),
+        fake.index_of(lambda c: "monkey" in c),
+        fake.index_of(lambda c: "screencap" in c),
+    ]
+    assert order == sorted(order)
+
+
+def test_start_campaign_waits_through_a_splash_rather_than_sleeping(tmp_path) -> None:
+    """Two splash frames, then the menu: the wait polls until the menu shows."""
+
+    fake = FakeAdb(screencap_pngs=[PNG_FRAME, PNG_FRAME, MAIN_MENU_PNG])
+    meta: dict = {}
+
+    assert start_campaign(ctx_with(fake), meta, tmp_path) is True
+    assert meta["menu_arrivals"][0]["polls"] == 3
+
+
+def test_start_campaign_reports_a_menu_that_never_comes(tmp_path) -> None:
+    """False, with the reason in the sidecar and the last frame kept beside it."""
+
+    meta: dict = {}
+
+    assert start_campaign(ctx_with(FakeAdb(screencap_png=PNG_FRAME)), meta, tmp_path) is False
+    assert meta["menu_wait_error"].startswith("UiConditionTimeout:")
+    assert "menu_arrivals" not in meta
+    assert list(tmp_path.glob("menu_wait_timeout_*.png"))
+
+
+def test_start_campaign_records_a_version_it_could_not_read(tmp_path) -> None:
+    """A dump with no versionName is recorded as missing, never guessed."""
+
+    fake = FakeAdb(screencap_png=MAIN_MENU_PNG, package_dump="Unable to find package\n")
+    meta: dict = {}
+
+    assert start_campaign(ctx_with(fake), meta, tmp_path) is True
+    assert meta["app_version"] is None
+    assert meta["app_version_error"] == "dumpsys package carried no versionName"
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        "run_sweep_queue",
+        "probe_plate_membership",
+        "probe_half_hole",
+        "probe_plate_boundary",
+        "sweep_goal_rotation",
+        "sweep_starter_rotation",
+        "sweep_parity_model",
+    ],
+)
+def test_no_campaign_sleeps_a_fixed_settle(module: str) -> None:
+    """The fixed settle is gone from every campaign, not moved somewhere else."""
+    source = (Path(__file__).parents[1] / "scripts" / f"{module}.py").read_text()
+    code = [line for line in source.splitlines() if not line.lstrip().startswith("#")]
+    assert not any("sleep(SETTLE_SECONDS" in line for line in code)
+    assert not any("import" in line and "SETTLE_SECONDS" in line for line in code)
+    assert not any(line.strip() == "SETTLE_SECONDS," for line in code)

@@ -78,7 +78,8 @@ Usage:
     # Upload only -- collect share codes, skip the emulator.
     uv run python -m scripts.sweep_goal_rotation --no-render
 
-    # Full sweep (emulator must be booted, GraviTrax at the main menu).
+    # Full sweep (emulator must be booted; the sweep relaunches the app and
+    # waits for its main menu itself).
     uv run python -m scripts.sweep_goal_rotation
 
     # The same 36-cell sweep with the STARTER turned one step. The 2026-08-08
@@ -91,8 +92,11 @@ Usage:
         --resume screenshots/goal_rotation_sweep/results.json
 
 Preconditions for rendering:
-    - Android emulator (AVD: traxgen_m6c) running and booted
-    - GraviTrax app launched and showing the main menu
+    - Android emulator (AVD: traxgen_m6c) running and booted. The sweep never
+      boots or kills it: whoever started it owns it (`run_sweep_queue.py
+      --fresh`, or a human). Before its first render the sweep relaunches
+      GraviTrax and waits until the main menu is recognised; the sidecar
+      records that wait (`menu_arrivals`) and the app version (`app_version`).
 
 Path: traxgen/scripts/sweep_goal_rotation.py
 """
@@ -109,7 +113,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from scripts.sweep_starter_rotation import build_variant
+from scripts.sweep_starter_rotation import build_variant, start_campaign
 from traxgen.android import (
     AndroidAutomationError,
     assert_emulator_ready,
@@ -581,11 +585,18 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     # Phase 2: render. Positive control first -- a lying harness aborts here,
-    # before 41 more renders are spent on it.
+    # before 41 more renders are spent on it. The sweep relaunches the app and
+    # waits for its main menu first, so it owns its own start state whether a
+    # human or `run_sweep_queue.py` launched it; a wait that fails is a harness
+    # abort, which the queue stops on.
+    assert ctx is not None
     budget_seconds = args.budget_minutes * 60.0
     first_render = True
     aborted: str | None = None
-    for cell in _render_order(cells):
+    if not start_campaign(ctx, meta, args.output_dir):
+        aborted = "harness"
+    _write_sidecar(sidecar, cells, meta)
+    for cell in _render_order(cells) if aborted is None else []:
         if cell.placement is not None:  # restored by --resume
             continue
         if cell.code is None:

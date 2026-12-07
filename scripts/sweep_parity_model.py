@@ -93,6 +93,7 @@ from scripts.sweep_starter_rotation import (
     DIR_W,
     build_variant,
     direction_position,
+    start_campaign,
 )
 from traxgen.android import (
     AndroidAutomationError,
@@ -415,6 +416,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.no_render:
         print(f"\nuploaded; renders skipped. results JSON: {sidecar}")
         return 0
+
+    # Relaunch the app and wait for its main menu before the first tap, rather
+    # than trusting whatever screen the emulator was left on.
+    assert ctx is not None
+    if not start_campaign(ctx, meta, args.output_dir):
+        _write_sidecar(sidecar, cells, meta)
+        print("\n=> HARNESS_SUSPECT: the app never reached its main menu")
+        return 1
+    _write_sidecar(sidecar, cells, meta)
 
     first_render = True
     for cell in _render_order(cells):

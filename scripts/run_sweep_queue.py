@@ -2,10 +2,9 @@
 
 Within one sweep the harness already runs itself -- controls at both ends,
 budget enforcement, resume after a hole (observations #15). What still needed
-a human between sweeps was mechanical: reset the app, wait out the Unity
-splash, launch the next rotation, judge the outcome, repeat. This script owns
-exactly that chain. `sweep_goal_rotation.py` stays the unit of measurement;
-this is the unit of campaign.
+a human between sweeps was mechanical: launch the next rotation, judge the
+outcome, repeat. This script owns exactly that chain. `sweep_goal_rotation.py`
+stays the unit of measurement; this is the unit of campaign.
 
 Gates (pre-declared)
 --------------------
@@ -26,13 +25,28 @@ stop still leaves a machine-readable account of the campaign so far.
 
 Usage:
 
-    # The remaining unswept rotations, ~18 min each, one launch:
-    caffeinate -i uv run python -m scripts.run_sweep_queue 2 3 4 5
+    # The remaining unswept rotations, ~18 min each, one launch, on a cold
+    # emulator the queue boots and tears down itself:
+    caffeinate -di uv run python -m scripts.run_sweep_queue 2 3 4 5 --fresh
 
-Preconditions: emulator booted (each sweep fails fast if not). The app does
-NOT need to be at the main menu -- the queue resets it before every sweep,
-which also guarantees each sweep's first render meets a fresh app session
-whose disclaimer is actually on screen for the unconditional disclaimer tap.
+Who owns the emulator (s57-t19)
+-------------------------------
+Whoever boots it tears it down, and the boot is per run, not per sweep (D072).
+With `--fresh` the queue is the run: one `emulator.session()` around every
+sweep -- kill whatever is up, cold boot, check the device, and kill in
+`finally` -- and a queue that stops leaves the phone's memory report and log
+behind (D089). Without it the queue runs on an emulator someone else booted
+and leaves it up. Either way a sweep never boots or kills anything: it takes
+the device it is given. What a sweep does own is the app: before its first
+render it relaunches GraviTrax and waits until the main menu is recognised,
+and its sidecar records that wait and the app version. That also guarantees
+each sweep's first render meets a fresh app session whose disclaimer is on
+screen for the unconditional disclaimer tap. A wait that fails is a harness
+abort in the sweep's sidecar, which stops the queue.
+
+Until s57-t19 the queue reset the app and then slept `SETTLE_SECONDS` before
+every sweep. The reset already waited for the menu (since s32), so the sleep
+was a second, blind wait; it and the queue's own reset are gone.
 
 Path: traxgen/scripts/run_sweep_queue.py
 """
@@ -40,10 +54,10 @@ Path: traxgen/scripts/run_sweep_queue.py
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import json
 import sys
-import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -51,11 +65,7 @@ from pathlib import Path
 
 from scripts.sweep_goal_rotation import default_output_dir
 from scripts.sweep_goal_rotation import main as sweep_main
-from traxgen.android import (
-    SETTLE_SECONDS,
-    AndroidAutomationError,
-    reset_to_main_menu,
-)
+from traxgen.android import AndroidAutomationError
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_QUEUE_DIR = REPO_ROOT / "screenshots" / "sweep_queue"
@@ -132,20 +142,16 @@ def run_queue(
     rotations: Sequence[int],
     *,
     run_sweep: Callable[[list[str]], int] = sweep_main,
-    reset: Callable[[], None] | None = None,
-    sleep: Callable[[float], None] = time.sleep,
     out_dir_for: Callable[[int], Path] = default_output_dir,
     queue_dir: Path = DEFAULT_QUEUE_DIR,
 ) -> tuple[list[RotationOutcome], str | None]:
     """Run one sweep per rotation. Returns (outcomes, stop reason or None).
 
     The keyword seams exist for the offline tests: a scripted fake replaces
-    `run_sweep`, recorders replace `reset` and `sleep`, and `out_dir_for`
-    redirects sidecars into a tmp dir -- the logic runs for real, the world is
-    a test double.
+    `run_sweep`, and `out_dir_for` redirects sidecars into a tmp dir -- the
+    logic runs for real, the world is a test double. Each sweep relaunches the
+    app and waits for its main menu itself, so nothing here touches the device.
     """
-    if reset is None:
-        reset = reset_to_main_menu  # resolves its own adb context per call
     outcomes = [RotationOutcome(starter_rot=s) for s in rotations]
     summary = queue_dir / "queue_results.json"
     stopped: str | None = None
@@ -154,9 +160,7 @@ def run_queue(
         sidecar = out_dir_for(s) / "results.json"
         outcome.results_json = str(sidecar)
         try:
-            print(f"\n=== s={s}: reset + {SETTLE_SECONDS:.0f}s settle ===", file=sys.stderr)
-            reset()
-            sleep(SETTLE_SECONDS)
+            print(f"\n=== s={s} ===", file=sys.stderr)
             outcome.exit_code = run_sweep(["--starter-rot", str(s)])
             outcome.verdict, outcome.detail, outcome.aborted = read_verdict(sidecar)
             if outcome.verdict == "INCOMPLETE" and outcome.aborted is None:
@@ -164,8 +168,6 @@ def run_queue(
                 # so is its repair: one resume pass, then judge honestly.
                 print(f"=== s={s}: INCOMPLETE, no abort -- one auto-resume ===", file=sys.stderr)
                 outcome.auto_resumed = True
-                reset()
-                sleep(SETTLE_SECONDS)
                 outcome.exit_code = run_sweep(
                     ["--starter-rot", str(s), "--resume", str(sidecar)]
                 )
@@ -190,8 +192,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         prog="run_sweep_queue",
         description=(
             "Run sweep_goal_rotation for each listed starter rotation, back-to-back, "
-            "with a reset + settle before every sweep, one auto-resume for mechanical "
-            "holes, and a hard stop on anything that questions the harness."
+            "each sweep starting from a recognised main menu, one auto-resume for "
+            "mechanical holes, and a hard stop on anything that questions the harness."
         ),
     )
     parser.add_argument(
@@ -207,30 +209,86 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=DEFAULT_QUEUE_DIR,
         help=f"Where queue_results.json is written (default: {DEFAULT_QUEUE_DIR}).",
     )
+    parser.add_argument(
+        "--fresh",
+        action="store_true",
+        help=(
+            "Own the emulator for the whole queue: kill anything running, cold boot, "
+            "run every sweep, kill it at the end. A queue that stops saves the "
+            "phone's memory report and log first."
+        ),
+    )
     args = parser.parse_args(argv)
     if len(set(args.rotations)) != len(args.rotations):
         parser.error("the same rotation appears twice in the plan")
     return args
 
 
+class QueueStopped(Exception):  # noqa: N818 -- a stop, not a bug
+    """Raised inside the `--fresh` session when the queue stops, so it keeps evidence.
+
+    `session()` saves the phone's memory report and log only when its body
+    raises (D089), and the queue's stops are exactly the runs worth explaining:
+    a sweep that could not reach the main menu, a control gone dark, an adb
+    error. Caught again by `main`, so the exit code and summary are unchanged.
+    """
+
+
+def _run_owned(
+    args: argparse.Namespace,
+    *,
+    run_sweep: Callable[[list[str]], int],
+    out_dir_for: Callable[[int], Path],
+    session_fn: Callable[..., contextlib.AbstractContextManager[object]] | None,
+) -> tuple[list[RotationOutcome], str | None]:
+    """The whole queue inside one `emulator.session()`: a cold boot, then every sweep."""
+    # Imported here so a queue on someone else's emulator never loads the lifecycle.
+    from scripts.emulator import EmulatorLifecycleError, session
+
+    session_fn = session_fn or session
+    outcomes: list[RotationOutcome] = []
+    stopped: str | None = None
+    try:
+        with session_fn(out=lambda line: print(line, file=sys.stderr)):
+            outcomes, stopped = run_queue(
+                args.rotations,
+                run_sweep=run_sweep,
+                out_dir_for=out_dir_for,
+                queue_dir=args.queue_dir,
+            )
+            if stopped is not None:
+                raise QueueStopped(stopped)
+    except QueueStopped:
+        pass
+    except EmulatorLifecycleError as exc:
+        stopped = f"emulator lifecycle failed: {exc}"
+    return outcomes, stopped
+
+
 def main(
     argv: list[str] | None = None,
     *,
     run_sweep: Callable[[list[str]], int] = sweep_main,
-    reset: Callable[[], None] | None = None,
-    sleep: Callable[[float], None] = time.sleep,
     out_dir_for: Callable[[int], Path] = default_output_dir,
+    session_fn: Callable[..., contextlib.AbstractContextManager[object]] | None = None,
 ) -> int:
-    """Entry point. Returns a process exit code."""
+    """Entry point. Returns a process exit code.
+
+    `session_fn` replaces `emulator.session` in the offline tests, so `--fresh`
+    can be shown to wrap every sweep in one session without booting anything.
+    """
     args = _parse_args(argv)
-    outcomes, stopped = run_queue(
-        args.rotations,
-        run_sweep=run_sweep,
-        reset=reset,
-        sleep=sleep,
-        out_dir_for=out_dir_for,
-        queue_dir=args.queue_dir,
-    )
+    if args.fresh:
+        outcomes, stopped = _run_owned(
+            args, run_sweep=run_sweep, out_dir_for=out_dir_for, session_fn=session_fn
+        )
+    else:
+        outcomes, stopped = run_queue(
+            args.rotations,
+            run_sweep=run_sweep,
+            out_dir_for=out_dir_for,
+            queue_dir=args.queue_dir,
+        )
 
     print("\nqueue summary:")
     print(f"{'s':>2}  {'verdict':<16} {'resumed':<8} note")

@@ -438,3 +438,79 @@ def test_a_clean_render_is_unaffected_by_the_guard(tmp_path: Path) -> None:
         fake = FakeAdb(screencap_png=png)
         result = render_course(f"CODE{name[:6]}", ctx=ctx_with(fake), screenshot_dir=tmp_path)
         assert result.screenshot.exists()
+
+
+# --- The two dialogs (s57-t6, plan item 18) ---------------------------------
+#
+# On 2026-10-09 (s41-t3) `render_course` returned success on a "Load track"
+# dialog and on a "Track not found" dialog. The signatures are those two frames
+# at 150x67 (`fixtures/frames/refused/`). Every frame tested against them below
+# is a different capture: another session, another code, or the share link's
+# own confirm dialog.
+
+DIALOG_SIGNATURES = load_refused_screens(FRAMES / "refused")
+REFUSED_WITH_DIALOGS = (*default_refused_screens(), *DIALOG_SIGNATURES)
+
+# Other captures of a dialog over the main menu.
+DIALOG_FRAMES = {
+    # The typed route's Load-track dialog, s32's diagnosis run, its field empty.
+    "load_track": (FRAMES / "load_track_dialog.png").read_bytes(),
+    # Track not found, from s41-t3's second session.
+    "track_not_found": (FRAMES / "track_not_found_dialog.png").read_bytes(),
+}
+# The share link's confirm dialog: the screen `load_track_button` answers.
+LINK_CONFIRM = (FRAMES / "load_track_link_dialog.png").read_bytes()
+
+# Screens that are not a dialog.
+NOT_DIALOGS = {
+    # The keyboard over the Load-track dialog: the nearest non-dialog among
+    # 3,252 screenshots on disk (38.242 from load_track).
+    "load_track_keyboard": (FRAMES / "load_track_keyboard.png").read_bytes(),
+    "main_menu_t120": (FRAMES / "main_menu_t120.png").read_bytes(),
+    # The control render, KN6F459ZR3 (rendered_KN6F459ZR3.png, 150x67).
+    "control_KN6F459ZR3": (FRAMES / "control_KN6F459ZR3.png").read_bytes(),
+    "build_tutorial": DEAD_FRAME,
+    **LIVE_FRAMES,
+}
+
+
+def test_the_dialog_signatures_are_the_two_s41_frames() -> None:
+    assert [s.name for s in DIALOG_SIGNATURES] == ["load_track", "track_not_found"]
+    assert all((s.width, s.height) == (150, 67) for s in DIALOG_SIGNATURES)
+
+
+@pytest.mark.parametrize("name", sorted(DIALOG_FRAMES))
+def test_another_capture_of_each_dialog_is_refused_by_its_own_name(name: str) -> None:
+    match = match_refused_screen(DIALOG_FRAMES[name], REFUSED_WITH_DIALOGS)
+    assert match is not None
+    screen, distance = match
+    assert screen.name == name
+    assert distance < REFUSED_SCREEN_DISTANCE / 2
+
+
+def test_the_link_confirm_dialog_matches_too() -> None:
+    """At 150x67 every dialog over the menu is one screen. So the confirm dialog
+    matches as well, which is why the set is checked only after the last tap."""
+    match = match_refused_screen(LINK_CONFIRM, REFUSED_WITH_DIALOGS)
+    assert match is not None
+    assert match[0].name in {"load_track", "track_not_found"}
+
+
+def test_the_two_signatures_sit_close_together() -> None:
+    """4.826 apart: the name a refusal carries is a hint, not a diagnosis."""
+    load_track, not_found = DIALOG_SIGNATURES
+    other = (FRAMES / "refused" / "track_not_found.png").read_bytes()
+    assert screen_distance(other, load_track) == pytest.approx(4.826, abs=0.001)
+    assert screen_distance(other, not_found) == 0.0
+
+
+@pytest.mark.parametrize("name", sorted(NOT_DIALOGS))
+def test_no_other_screen_comes_near_a_dialog(name: str) -> None:
+    """The nearest non-dialog on disk is 38.242 away, 3.8x the threshold."""
+    for signature in DIALOG_SIGNATURES:
+        assert screen_distance(NOT_DIALOGS[name], signature) > 3 * REFUSED_SCREEN_DISTANCE
+    match = match_refused_screen(NOT_DIALOGS[name], REFUSED_WITH_DIALOGS)
+    if name == "build_tutorial":
+        assert match is not None and match[0].name == "build_tutorial"
+    else:
+        assert match is None

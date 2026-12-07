@@ -40,10 +40,14 @@ from traxgen.android import (
     OracleFrameError,
     RefusedScreenError,
     WrongForegroundAppError,
+    default_refused_screens,
     load_course,
+    load_refused_screens,
 )
 
 FRAMES = Path(__file__).parent / "fixtures" / "frames"
+# The build tutorial plus the two dialog signatures from s41-t3 (s57-t6).
+REFUSED_WITH_DIALOGS = (*default_refused_screens(), *load_refused_screens(FRAMES / "refused"))
 # A real capture of the build tutorial (2026-08-25), not the shipped reference itself.
 TUTORIAL_FRAME = (FRAMES / "arm1_E_on_completer.png").read_bytes()
 IS_LINK = lambda c: "android.intent.action.VIEW" in c  # noqa: E731
@@ -107,6 +111,73 @@ def test_load_course_refuses_the_launcher_before_its_first_action(tmp_path: Path
     with pytest.raises(WrongForegroundAppError):
         load_course(ctx_with(fake), "ABC1234567", tmp_path / "f.png", by_link=True)
     assert not fake.has(IS_TAP) and not fake.has(IS_LINK)
+
+
+@pytest.mark.parametrize("by_link", [True, False], ids=["link", "typed"])
+@pytest.mark.parametrize(
+    ("frame", "screen"),
+    [
+        ("load_track_dialog.png", "load_track"),
+        ("track_not_found_dialog.png", "track_not_found"),
+    ],
+)
+def test_load_course_refuses_a_dialog_left_up_after_the_load(
+    tmp_path: Path, frame: str, screen: str, by_link: bool
+) -> None:
+    """s41-t3: `render_course` returned success on both dialogs (s57-t6)."""
+    fake = FakeAdb(screencap_png=(FRAMES / frame).read_bytes())
+    with pytest.raises(RefusedScreenError) as caught:
+        load_course(
+            ctx_with(fake),
+            "ABC1234567",
+            tmp_path / "f.png",
+            by_link=by_link,
+            refused_screens=REFUSED_WITH_DIALOGS,
+        )
+    assert caught.value.screen == screen
+    assert (tmp_path / "f.png").exists(), "the frame stays on disk for diagnosis"
+
+
+def test_the_confirm_dialog_is_only_checked_after_the_last_tap(tmp_path: Path) -> None:
+    """The link's confirm dialog is the screen `load_track_button` answers, so the
+    load takes no frame before its taps are done. One screencap, after every tap."""
+    fake = FakeAdb(screencap_png=PNG_FRAME)
+    load_course(
+        ctx_with(fake),
+        "ABC1234567",
+        tmp_path / "f.png",
+        by_link=True,
+        refused_screens=REFUSED_WITH_DIALOGS,
+    )
+    screencaps = [i for i, argv in enumerate(fake.calls) if IS_SCREENCAP(" ".join(argv))]
+    taps = [i for i, argv in enumerate(fake.calls) if IS_TAP(" ".join(argv))]
+    assert len(screencaps) == 1
+    assert max(taps) < screencaps[0]
+
+
+def test_a_confirm_dialog_still_up_after_the_load_is_refused(tmp_path: Path) -> None:
+    """If the confirm tap missed, the dialog is still there at the capture: a failure."""
+    fake = FakeAdb(screencap_png=(FRAMES / "load_track_link_dialog.png").read_bytes())
+    with pytest.raises(RefusedScreenError):
+        load_course(
+            ctx_with(fake),
+            "ABC1234567",
+            tmp_path / "f.png",
+            by_link=True,
+            refused_screens=REFUSED_WITH_DIALOGS,
+        )
+
+
+def test_the_control_render_is_not_refused(tmp_path: Path) -> None:
+    fake = FakeAdb(screencap_png=(FRAMES / "control_KN6F459ZR3.png").read_bytes())
+    out = load_course(
+        ctx_with(fake),
+        "KN6F459ZR3",
+        tmp_path / "f.png",
+        by_link=True,
+        refused_screens=REFUSED_WITH_DIALOGS,
+    )
+    assert out.exists()
 
 
 def test_load_course_passes_a_frame_that_is_none_of_them(tmp_path: Path) -> None:

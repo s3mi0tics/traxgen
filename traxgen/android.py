@@ -138,6 +138,12 @@ MENU_WAIT_INTERVAL = 2.0
 # are skipped and counted with no run limit; the wait's own ceiling bounds them.
 MENU_WAIT_MAX_NO_FRAME_RUN = 3
 
+# Where a timed-out main-menu wait leaves the last frame it read, unless the
+# caller names a folder (`render_course` passes its own screenshot folder). In
+# s49-t3 four waits timed out 124 to 127 from the menu and no frame of that
+# screen was kept, so nobody could look at it (plan item 18).
+MENU_TIMEOUT_FRAME_DIR = DEFAULT_SCREENSHOT_DIR / "menu_wait_timeout"
+
 
 # --- Exceptions ------------------------------------------------------------
 
@@ -1084,6 +1090,38 @@ def wait_for_stable_frame(
 # nothing; too low passes a dead screen to the oracle, which invents a verdict.
 # Every comparison's distance is reported (on the exception, and by
 # `match_refused_screen`'s return) so the distribution grows with every render.
+#
+# THE TWO DIALOGS (s57-t6, plan item 18). On 2026-10-09 (s41-t3) `render_course`
+# returned success and the oracle `inactive` on two more screens the set did not
+# know: the typed route's "Load track" dialog, its code field reading `II4`, and
+# the "Track not found" dialog. Both sit over the main menu. Their signatures
+# are those two frames (`failed_typing/I4BA3N5V6Y` and `failed_typing/8I8EVU4NCU`
+# `rendered.png`), at the same 150x67 BOX geometry. Measured against all 3,252
+# screenshots on disk on 2026-12-07:
+#
+#   load_track vs its own run's 20 other frames                 0.649 - 1.877
+#   track_not_found vs 41 other frames, two sessions            0.503 - 1.817
+#   load_track vs track_not_found (the two signatures)          4.826
+#   the share link's confirm dialog vs the nearer signature     2.875 - 4.712
+#   nearest non-dialog: the keyboard over the Load-track dialog 38.242
+#   main menu                                                   48.3 - 49.0
+#   build tutorial                                              75.8
+#   the control render, KN6F459ZR3                              91.1 - 91.3
+#
+# So 10.0 holds here too: 2.1x above the widest dialog-to-signature distance
+# and 3.8x below the nearest screen that is not a dialog. Nearest-match names
+# every typed Load-track frame and every Track-not-found frame correctly (21 and
+# 42 frames). The share link's confirm dialog falls between them and is named as
+# either. At 150x67 these are one screen, "a dialog over the main menu", and
+# the name is a hint about which.
+#
+# WHERE THIS APPLIES, because the confirm dialog is not a failure everywhere.
+# Right after `open_share_link` the "Load track" confirm dialog is the screen
+# the flow expects, and `load_track_button` is the tap that answers it. The set
+# is checked in one place only: `load_course`'s captured frame, after every tap
+# in the load sequence has landed. A dialog still on screen there means the
+# load did not happen -- a code that was garbled, a track the server did not
+# find, or a confirm tap that missed -- whichever dialog it is.
 
 REFUSED_SCREEN_DIR = Path(__file__).parent / "data" / "refused_screens"
 REFUSED_SCREEN_DISTANCE = 10.0
@@ -1263,6 +1301,7 @@ def wait_for_main_menu(
     interval: float = MENU_WAIT_INTERVAL,
     max_no_frame_run: int = MENU_WAIT_MAX_NO_FRAME_RUN,
     clock: Callable[[], float] | None = None,
+    timeout_frame_dir: Path | None = None,
 ) -> MenuArrival:
     """Poll screencaps until one matches the main-menu signature.
 
@@ -1277,6 +1316,11 @@ def wait_for_main_menu(
     last distance, so a menu that has been redesigned (the fixture is stale) is
     distinguishable from an app that never got past its splash.
 
+    Either way, the last readable frame is saved under `timeout_frame_dir`
+    (default `MENU_TIMEOUT_FRAME_DIR`, read at call time) and
+    its path is in the message (s57-t6, plan item 18): a distance alone cannot
+    say what the screen was. With no readable frame, the message says so.
+
     An unreadable frame is a missed look, not a failed run (s37, plan item
     17(d)): it is skipped and counted into `MenuArrival.unreadable`. A device
     that has stopped answering is not waited out -- `max_no_frame_run`
@@ -1289,6 +1333,7 @@ def wait_for_main_menu(
     start = clock()
     polls = 0
     last: float | None = None
+    last_frame: bytes | None = None
     unreadable: list[str] = []
     no_frame_run = 0
 
@@ -1313,8 +1358,9 @@ def wait_for_main_menu(
         return frame
 
     def is_menu(frame: bytes) -> bool:
-        nonlocal last
+        nonlocal last, last_frame
         last = screen_distance(frame, reference)
+        last_frame = frame
         return last <= threshold
 
     try:
@@ -1329,6 +1375,7 @@ def wait_for_main_menu(
         )
     except UiConditionTimeout as exc:
         skipped = f"; {len(unreadable)} of {polls} frames unreadable" if unreadable else ""
+        skipped += _save_timeout_frame(last_frame, timeout_frame_dir or MENU_TIMEOUT_FRAME_DIR)
         in_front = read_foreground_package(ctx)
         if in_front != ctx.package:
             wrong_app = WrongForegroundAppError(
@@ -1351,6 +1398,21 @@ def wait_for_main_menu(
     return MenuArrival(
         elapsed=clock() - start, polls=polls, distance=last, unreadable=tuple(unreadable)
     )
+
+
+def _save_timeout_frame(frame: bytes | None, directory: Path) -> str:
+    """Write a timed-out wait's last frame to `directory`; the message clause naming it."""
+    if frame is None:
+        return "; no frame to save"
+    directory.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    path = directory / f"menu_wait_timeout_{stamp}.png"
+    n = 1
+    while path.exists():
+        n += 1
+        path = directory / f"menu_wait_timeout_{stamp}_{n}.png"
+    path.write_bytes(frame)
+    return f"; last frame saved: {path}"
 
 
 # --- High-level flow -------------------------------------------------------
@@ -1421,8 +1483,14 @@ def load_course(
       capture (the launcher, s21);
     - `OracleFrameError` on a mostly near-white frame (a splash or loading
       screen, 2026-08-07), whether or not the caller wants a placement reading;
-    - `RefusedScreenError` on a known dead screen (the build tutorial,
-      2026-08-25). The editor is still open then; the caller cleans up.
+    - `RefusedScreenError` on a known dead screen: the build tutorial
+      (2026-08-25), or a "Load track" or "Track not found" dialog still up
+      after the load (s41-t3, s57-t6). Only the captured frame is checked,
+      after the last tap, so the link's confirm dialog that `load_track_button`
+      answers is never refused on its way past. After the tutorial the editor
+      is still open and the caller cleans up. After a dialog no editor opened,
+      so cleanup's taps land on the dialog or the menu, untested live; reset
+      to the main menu before a retry.
 
     Each failure leaves the frame on disk for diagnosis. An unknown dead screen
     passes all three: these recognise known ones (see the refused-screens section).
@@ -1537,7 +1605,8 @@ def render_course(
     (2026-08-25, 2026-09-06). Opt-in, so existing callers keep their current
     cost; `run_sweep_queue.py` already resets before every sweep. What the wait
     measured goes to `on_menu` the moment it is known (s37), so a caller can log
-    it even when a later step fails -- which is when it matters most.
+    it even when a later step fails -- which is when it matters most. A wait
+    that times out leaves its last frame in `screenshot_dir` (s57-t6).
 
     The captured frame is then checked against the refused-screen set and
     `RefusedScreenError` is raised if it matches one -- after cleanup, so the
@@ -1550,7 +1619,9 @@ def render_course(
     assert_emulator_ready(ctx)
 
     if reset_first:
-        arrival = reset_to_main_menu(ctx, timeout=menu_timeout)
+        arrival = reset_to_main_menu(
+            ctx, timeout=menu_timeout, timeout_frame_dir=screenshot_dir
+        )
         if on_menu is not None:
             on_menu(arrival)
 
@@ -1664,6 +1735,7 @@ def reset_to_main_menu(
     *,
     timeout: float = MENU_WAIT_TIMEOUT,
     clock: Callable[[], float] | None = None,
+    timeout_frame_dir: Path | None = None,
 ) -> MenuArrival:
     """Force-stop and relaunch the app, then wait until the main menu is on screen.
 
@@ -1674,7 +1746,9 @@ def reset_to_main_menu(
     force_stop(ctx)
     ctx.sleep(1.0)
     launch(ctx)
-    return wait_for_main_menu(ctx, timeout=timeout, clock=clock)
+    return wait_for_main_menu(
+        ctx, timeout=timeout, clock=clock, timeout_frame_dir=timeout_frame_dir
+    )
 
 
 # --- Placement check (not a finish check): play-button color sampling ------

@@ -26,6 +26,7 @@ from pathlib import Path
 import pytest
 
 from tests.test_android_foreground import LAUNCHER_DUMP, FakeAdb, FakeClock
+from traxgen import android
 from traxgen.android import (
     KNOWN_SCREEN_DISTANCE,
     AdbContext,
@@ -54,6 +55,14 @@ BUILD_TUTORIAL = (
 
 def ctx_on_clock(fake: FakeAdb, clock: FakeClock) -> AdbContext:
     return AdbContext(adb_path=Path("/nonexistent/adb"), runner=fake, sleep=clock.sleep)
+
+
+@pytest.fixture(autouse=True)
+def timeout_frames(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Where a timed-out wait leaves its last frame, here and not in `screenshots/`."""
+    folder = tmp_path / "menu_wait_timeout"
+    monkeypatch.setattr(android, "MENU_TIMEOUT_FRAME_DIR", folder)
+    return folder
 
 
 def test_signature_separates_the_menu_from_every_neighbour() -> None:
@@ -231,3 +240,79 @@ def test_a_timeout_with_no_readable_frame_claims_no_distance() -> None:
     clock = FakeClock()
     with pytest.raises(UiConditionTimeout, match="no frame was readable; 1 of 1"):
         wait_for_main_menu(ctx_on_clock(fake, clock), timeout=0.0, clock=clock)
+
+
+# --- A timeout keeps the frame it timed out on (s57-t6, plan item 18) --------
+#
+# s49-t3: four waits timed out 124 to 127 from the menu, and no frame of that
+# screen was kept, so nobody could look at it.
+
+
+def _saved_path(message: str) -> Path:
+    marker = "last frame saved: "
+    assert marker in message, message
+    return Path(message.split(marker, 1)[1].split(";")[0].strip())
+
+
+def test_a_timeout_saves_the_last_frame_and_names_it(timeout_frames: Path) -> None:
+    """Splash, splash, then the Load-track dialog to the end: the dialog is saved."""
+    fake = FakeAdb(screencap_pngs=[SPLASH, SPLASH, LOAD_TRACK_DIALOG])
+    clock = FakeClock()
+    with pytest.raises(UiConditionTimeout) as exc:
+        wait_for_main_menu(ctx_on_clock(fake, clock), timeout=10.0, interval=2.0, clock=clock)
+    saved = _saved_path(str(exc.value))
+    assert saved.parent == timeout_frames
+    assert saved.read_bytes() == LOAD_TRACK_DIALOG
+    assert list(timeout_frames.iterdir()) == [saved]
+
+
+def test_the_saved_frame_is_the_last_readable_one(timeout_frames: Path) -> None:
+    """A truncated frame at the end is not a frame: the one before it is saved."""
+    fake = FakeAdb(screencap_pngs=[SPLASH, SPLASH, BLANK_WHITE, TRUNCATED_MENU])
+    clock = FakeClock()
+    with pytest.raises(UiConditionTimeout) as exc:
+        wait_for_main_menu(ctx_on_clock(fake, clock), timeout=6.0, interval=2.0, clock=clock)
+    assert _saved_path(str(exc.value)).read_bytes() == BLANK_WHITE
+
+
+def test_an_app_that_left_the_front_also_leaves_its_frame(timeout_frames: Path) -> None:
+    fake = FakeAdb(screencap_pngs=[SPLASH], foreground_dump=LAUNCHER_DUMP)
+    clock = FakeClock()
+    with pytest.raises(WrongForegroundAppError) as exc:
+        wait_for_main_menu(ctx_on_clock(fake, clock), timeout=0.0, clock=clock)
+    [note] = exc.value.__notes__
+    assert _saved_path(note).read_bytes() == SPLASH
+
+
+def test_a_timeout_with_no_readable_frame_saves_nothing(timeout_frames: Path) -> None:
+    fake = FakeAdb(screencap_pngs=[b""])
+    clock = FakeClock()
+    with pytest.raises(UiConditionTimeout, match="no frame to save"):
+        wait_for_main_menu(ctx_on_clock(fake, clock), timeout=0.0, clock=clock)
+    assert not timeout_frames.exists()
+
+
+def test_two_timeouts_in_one_second_keep_both_frames(timeout_frames: Path) -> None:
+    saved = []
+    for frame in (SPLASH, BLANK_WHITE):
+        fake = FakeAdb(screencap_pngs=[frame])
+        clock = FakeClock()
+        with pytest.raises(UiConditionTimeout) as exc:
+            wait_for_main_menu(ctx_on_clock(fake, clock), timeout=0.0, clock=clock)
+        saved.append(_saved_path(str(exc.value)))
+    assert saved[0] != saved[1]
+    assert [p.read_bytes() for p in saved] == [SPLASH, BLANK_WHITE]
+
+
+def test_a_caller_names_its_own_folder(tmp_path: Path, timeout_frames: Path) -> None:
+    """`reset_to_main_menu` passes the folder through; `render_course` hands it
+    its screenshot folder, so a render's timeout frame sits beside its others."""
+    own = tmp_path / "render"
+    fake = FakeAdb(screencap_pngs=[SPLASH])
+    clock = FakeClock()
+    with pytest.raises(UiConditionTimeout) as exc:
+        reset_to_main_menu(
+            ctx_on_clock(fake, clock), timeout=0.0, clock=clock, timeout_frame_dir=own
+        )
+    assert _saved_path(str(exc.value)).parent == own
+    assert not timeout_frames.exists()

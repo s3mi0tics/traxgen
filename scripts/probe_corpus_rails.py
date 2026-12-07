@@ -2,10 +2,10 @@
 
     uv run python -m scripts.probe_corpus_rails            # flagged rails, formula table
     uv run python -m scripts.probe_corpus_rails --repro    # also write the live repro course
-    uv run python -m scripts.probe_corpus_rails --last     # the five still past after +1 (s55-t71)
+    uv run python -m scripts.probe_corpus_rails --last     # the rails still past after +1 (s55-t71)
 
 `--last` reads rails the validator's way (layer cells and stacker-tower tops, the
-level raise included) and, for each of LAST, prints every node in both end
+level raise included) and, for each of FAR_PAST, prints every node in both end
 cells, the other rails at each end, nearby levels, every alternative node
 reading and whether any puts the rail within its limit, then how far past its
 limit every flagged rail in the corpus sits.
@@ -453,6 +453,19 @@ LAST: tuple[tuple[str, int], ...] = (
     ("KLISZQMOG4", 127), ("ANR3TFLSJG", 28),
 )
 
+# The same population in PIY8D8HQN4, which parses since s57-t4 taught the parser
+# TileKind 94+ (a v5 course, generation ADVENT_2025). Its nine flagged rails join root
+# tiles on baseplates, 16 to 29 past; no end is a piece the height model lacks: the
+# ends are double, triple and big curves, vertical cannons and a multi-junction (s57-t9).
+PIY_FAR: tuple[tuple[str, int], ...] = (
+    ("PIY8D8HQN4", 53), ("PIY8D8HQN4", 73), ("PIY8D8HQN4", 86), ("PIY8D8HQN4", 95),
+    ("PIY8D8HQN4", 97), ("PIY8D8HQN4", 108), ("PIY8D8HQN4", 123), ("PIY8D8HQN4", 146),
+    ("PIY8D8HQN4", 161),
+)
+
+# Every rail the validator flags in the corpus: all of them 16 or more past the limit.
+FAR_PAST: tuple[tuple[str, int], ...] = LAST + PIY_FAR
+
 
 @dataclass(frozen=True)
 class Node:
@@ -609,7 +622,7 @@ def describe_last(code: str, course: Course, index: int) -> str:
 
 def run_last(courses: Sequence[tuple[str, Course]]) -> None:
     by_code = dict(courses)
-    for code, index in LAST:
+    for code, index in FAR_PAST:
         print(describe_last(code, by_code[code], index) + "\n")
     reads = [r for _, c in courses for r in validator_reads(c)]
     counts = excess_counts(reads)
@@ -621,7 +634,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repro", action="store_true", help="write the live repro course only")
     parser.add_argument("--last", action="store_true",
-                        help="the five rails still past the limit after the level raise (s55-t71)")
+                        help="the rails still past the limit after the level raise")
     parser.add_argument("--drop", type=int, default=REPRO_DROP, help="the repro's drop")
     parser.add_argument("--root", type=Path, default=CORPUS)
     parser.add_argument("--out", type=Path, default=OUT_DIR, help="where --repro writes")

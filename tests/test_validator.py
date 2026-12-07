@@ -2792,7 +2792,11 @@ def test_the_corpus_rails_one_past_onto_a_level_are_within_the_limit() -> None:
     it once a level tile stands 1 above its layer_height (s55-t61). The validator read 15
     rails in 13 courses past their limit before it, and reads these 5 in 4 after: the four
     between baseplate pieces 21 or 22 apart (s55-t39), and ANR3TFLSJG's 0-to-28, which no
-    level touches. None is new."""
+    level touches. None is new.
+
+    s57-t9: since s57-t4 the parser reads PIY8D8HQN4 (TileKind 94+). Its rail 129, onto a
+    SMALL_LAYER one past by the old reading, is a seventh the raise clears; its nine flagged
+    rails join baseplate root tiles 16 to 29 past, the same population as the five."""
     corpus = Path.home() / "Claude" / "Projects" / "traxgen-corpus" / "raw"
     if not corpus.is_dir():
         pytest.skip("corpus not present")
@@ -2807,10 +2811,11 @@ def test_the_corpus_rails_one_past_onto_a_level_are_within_the_limit() -> None:
         for v in _drop_rule(validate(course, _unlimited_inventory())):
             flagged.add((path.stem, v.location.rail_index))
     one_past = {("2JCPSXVBWQ", 15), ("6RLIRZ87RW", 6), ("JLC8D7D7SJ", 67), ("KLISZQMOG4", 96),
-                ("O9XUC98I8I", 13), ("Q39WQRO8WX", 26)}
+                ("O9XUC98I8I", 13), ("Q39WQRO8WX", 26), ("PIY8D8HQN4", 129)}
     assert not flagged & one_past
     assert flagged == {("9AEECDMMIK", 2), ("EC5F4HNDRB", 5), ("EC5F4HNDRB", 14),
-                       ("KLISZQMOG4", 127), ("ANR3TFLSJG", 28)}
+                       ("KLISZQMOG4", 127), ("ANR3TFLSJG", 28),
+                       *(("PIY8D8HQN4", i) for i in (53, 73, 86, 95, 97, 108, 123, 146, 161))}
 
 
 def test_a_rail_end_naming_the_baseplate_is_read_at_the_baseplate_piece() -> None:

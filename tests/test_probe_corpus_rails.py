@@ -16,7 +16,7 @@ from traxgen.validator import validate
 
 FLAGGED = {
     "2JCPSXVBWQ", "6RLIRZ87RW", "9AEECDMMIK", "EC5F4HNDRB",
-    "JLC8D7D7SJ", "KLISZQMOG4", "O9XUC98I8I", "Q39WQRO8WX",
+    "JLC8D7D7SJ", "KLISZQMOG4", "O9XUC98I8I", "PIY8D8HQN4", "Q39WQRO8WX",
 }
 
 
@@ -117,11 +117,14 @@ def test_write_repro_writes_course_and_note(tmp_path):
 
 @pytest.mark.integration
 @pytest.mark.skipif(not pcr.CORPUS.is_dir(), reason="corpus not on this machine")
-def test_corpus_level_plus_one_clears_the_six_one_past_rails_and_flags_nothing_new():
+def test_corpus_level_plus_one_clears_the_seven_one_past_rails_and_flags_nothing_new():
+    """s55-t39's six, plus PIY8D8HQN4 rail 129 (a 3-cell rail from a LIFT_SMALL onto a
+    SMALL_LAYER, 8 down), read since s57-t4. Left flagged: s55-t39's four baseplate rails and
+    PIY8D8HQN4's nine (s57-t9); this reading skips tower ends, so not ANR3TFLSJG's."""
     rows = [r for code, c in pcr.load_corpus() for r in pcr.rows_of(code, c)]
     assert {r.code for r in rows if over(r)} == FLAGGED
     s = pcr.score(rows, "level+1", shifted(1))
-    assert (s.flagged, s.cleared, s.new) == (4, 6, 0)
+    assert (s.flagged, s.cleared, s.new) == (13, 7, 0)
     w = k_window(rows)
     assert (w.low, w.high) == (pytest.approx(1), pytest.approx(1))
 
@@ -170,14 +173,15 @@ def test_neighbours_and_excess_counts():
 
 @pytest.mark.integration
 @pytest.mark.skipif(not pcr.CORPUS.is_dir(), reason="corpus not on this machine")
-def test_corpus_the_last_five_are_the_only_rails_past_and_far_past():
-    """Nothing in the corpus sits 1 to 15 past its limit: the five are a separate population.
-    No other node in their end cells puts the four baseplate rails within the limit."""
+def test_corpus_the_far_past_rails_are_the_only_rails_past():
+    """Nothing in the corpus sits 1 to 15 past its limit: the far-past rails are a separate
+    population. s55-t71's five, and PIY8D8HQN4's nine since s57-t4's parser reads it (s57-t9).
+    No other node in their end cells puts the baseplate rails within the limit."""
     courses = list(pcr.load_corpus())
     by_code = dict(courses)
     reads = [(code, r) for code, c in courses for r in pcr.validator_reads(c)]
     past = sorted((code, r.index) for code, r in reads if r.excess > pcr.TOLERANCE)
-    assert past == sorted(pcr.LAST)
-    assert pcr.excess_counts(r for _, r in reads) == {16: 1, 17: 3, 21: 1}
-    for code, index in pcr.LAST[:4]:
+    assert past == sorted(pcr.FAR_PAST)
+    assert pcr.excess_counts(r for _, r in reads) == {16: 3, 17: 6, 20: 1, 21: 3, 29: 1}
+    for code, index in pcr.LAST[:4] + pcr.PIY_FAR:
         assert "within the limit: none" in pcr.describe_last(code, by_code[code], index)

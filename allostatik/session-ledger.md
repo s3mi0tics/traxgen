@@ -447,3 +447,4 @@ TASK-CLOSED s57-t16 DONE
 TASK-OPEN s57-t18 base=9485edf scope=scripts/deliver.py,tests/test_deliver.py,scripts/night_coverage.py,tests/test_night_coverage.py,traxgen/route_search.py,tests/test_route_search.py
 TASK-CLOSED s57-t18 DONE
 TASK-OPEN s57-t19 base=4f49332 scope=scripts/run_sweep_queue.py,scripts/probe_plate_membership.py,scripts/probe_half_hole.py,scripts/probe_plate_boundary.py,scripts/probe_share_link.py,scripts/sweep_goal_rotation.py,scripts/sweep_starter_rotation.py,scripts/sweep_parity_model.py,scripts/sweep_side_hex_rot.py,tests/test_run_sweep_queue.py,tests/test_probe_plate_membership.py,tests/test_probe_half_hole.py,tests/test_probe_plate_boundary.py,tests/test_sweep_goal_rotation.py,tests/test_sweep_starter_rotation.py,tests/test_sweep_parity_model.py
+TASK-CLOSED s57-t19 DONE

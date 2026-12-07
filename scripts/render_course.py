@@ -31,6 +31,14 @@ the failure left.
 Output:
     - stdout: the screenshot path, newline-terminated
     - stderr: progress messages
+    - a JSON sidecar, `<name>.json` beside the screenshot (s57-t5, plan item 16):
+      the share code, the course file and its sha256, the app version, the
+      play-button reading, the finish verdict with its trail ends and burst,
+      the menu arrivals, every failed attempt, timestamps, the exit code and,
+      on a failure, why. Every run with a well-formed code writes one,
+      failures included, so a share code no longer lives only in terminal
+      output (#52). Its path comes from --screenshot-dir, resolved, never
+      from the working directory. Path printed to stderr as `sidecar saved:`.
     - with --fresh, a run that fails also leaves the phone's memory report and
       log in screenshots/device_evidence/, saved before the teardown wipes them
       (the path is printed to stderr as `device evidence saved: ...`)
@@ -49,8 +57,12 @@ Path: traxgen/scripts/render_course.py
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import sys
 from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 from scripts.chime import chime
@@ -58,8 +70,10 @@ from traxgen.android import (
     DEFAULT_SCREENSHOT_DIR,
     AdbContext,
     AndroidAutomationError,
+    MenuArrival,
     RenderResult,
     check_control,
+    read_app_version,
     render_course,
     resolve_context,
 )
@@ -68,6 +82,142 @@ from traxgen.trail import decide_finish
 
 # Tries per render when the app is reset first: one, plus a same-boot retry (#21).
 ATTEMPTS = 2
+
+# Bumped when a sidecar field changes meaning or goes away; adding one does not.
+SIDECAR_VERSION = 1
+
+# What a reader of the sidecar might want and `render_course` does not hand
+# back, so this script cannot record it (traxgen/android.py was out of this
+# task's scope). Named in every sidecar so an absent field reads as "never
+# measured", not as "nothing happened".
+NOT_EXPOSED = (
+    "tap_time: when play was pressed (probe_finish_frames records it; RenderResult does not)",
+    "frame_times: when each play frame was captured (same)",
+    "frame of a failed attempt: only a refused screen's error carries its path",
+)
+
+
+def _now() -> str:
+    """The current time, UTC, ISO 8601 to the millisecond."""
+    return datetime.now(UTC).isoformat(timespec="milliseconds")
+
+
+@dataclass
+class RunRecord:
+    """Everything one run of this script measured; written as its JSON sidecar."""
+
+    code: str
+    name: str
+    route: str  # "link" | "typed"
+    fresh: bool
+    reset_first: bool
+    detect_validity: bool
+    detect_finish: bool
+    started_at: str
+    course: dict[str, object] | None = None  # path, sha256, bytes; None without --course
+    app_version: str | None = None
+    app_version_error: str | None = None  # why app_version is None, when it is
+    menu_arrivals: list[dict[str, object]] = field(default_factory=list)
+    failed_attempts: list[dict[str, object]] = field(default_factory=list)
+    screenshot: str | None = None
+    play_frames: list[str] | None = None
+    play_button: str | None = None
+    finish: dict[str, object] | None = None
+    control_problems: list[str] = field(default_factory=list)
+    exit_code: int | None = None  # None only when a bug escaped the run
+    failure: str | None = None
+    finished_at: str | None = None
+    sidecar_version: int = SIDECAR_VERSION
+    not_exposed: list[str] = field(default_factory=lambda: list(NOT_EXPOSED))
+
+    def write(self, path: Path) -> None:
+        """Write the record as indented JSON, creating the directory if needed."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(asdict(self), indent=2) + "\n")
+
+
+def sidecar_path(screenshot_dir: Path, name: str) -> Path:
+    """Where a run's sidecar goes: beside its screenshot, whatever the working directory."""
+    return screenshot_dir.resolve() / f"{name}.json"
+
+
+def _error_record(exc: BaseException) -> dict[str, object]:
+    """An exception as the sidecar records it: type, message, notes, and what it carries.
+
+    A refused screen carries the frame it refused, which screen it matched and
+    how close (`RefusedScreenError`); those are kept, so the frame can be found
+    and the threshold's calibration data is not lost.
+    """
+    record: dict[str, object] = {
+        "type": type(exc).__name__,
+        "message": str(exc),
+        "notes": list(getattr(exc, "__notes__", ())),
+    }
+    for key in ("path", "screen", "distance", "threshold"):
+        value = getattr(exc, key, None)
+        if value is not None:
+            record[key] = str(value) if isinstance(value, Path) else value
+    return record
+
+
+def _arrival_record(arrival: MenuArrival) -> dict[str, object]:
+    """A menu arrival as plain JSON values, with the line stderr printed."""
+    return {
+        "elapsed": arrival.elapsed,
+        "polls": arrival.polls,
+        "distance": arrival.distance,
+        "unreadable": list(arrival.unreadable),
+        "line": arrival.line(),
+    }
+
+
+def _finish_record(result: RenderResult) -> dict[str, object] | None:
+    """The finish verdict, where it came from, the trail ends and the burst; None if not read."""
+    if result.finish is None:
+        return None
+    burst = result.finish
+    status, source = decide_finish(result.trail, burst)
+    trail = result.trail
+    return {
+        "status": status.value,
+        "source": source,
+        "burst_disagrees": status is not burst.status,
+        "burst": {
+            "status": burst.status.value,
+            "reason": burst.reason,
+            "frames": burst.frames,
+            "peak_sparkles": burst.peak_sparkles,
+            "peak_glow": burst.peak_glow,
+            "peak_new_white": burst.peak_new_white,
+        },
+        "trail": None if trail is None else {
+            "finished": trail.finished,
+            "reason": trail.reason,
+            "ends": [
+                {
+                    "pad": e.pad,
+                    "end": None if e.end is None else list(e.end),
+                    "goal": None if e.goal is None else list(e.goal),
+                    "distance_px": e.distance_px,
+                    "in_goal": e.in_goal,
+                    "pixels": e.pixels,
+                    "heading": e.heading,
+                }
+                for e in trail.ends
+            ],
+        },
+    }
+
+
+def _read_version(ctx: AdbContext, record: RunRecord) -> None:
+    """Record the installed app version; a failed read is recorded, never raised."""
+    try:
+        record.app_version = read_app_version(ctx)
+    except Exception as exc:  # the sidecar must survive a device that does not answer
+        record.app_version_error = f"{type(exc).__name__}: {exc}"
+        return
+    if record.app_version is None:
+        record.app_version_error = "dumpsys package carried no versionName"
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -187,7 +337,12 @@ def main(argv: list[str] | None = None, *, chime_fn: Callable[..., str] = chime)
 
 
 def _run(args: argparse.Namespace) -> int:
-    """Render one code. Returns a process exit code."""
+    """Render one code and write its sidecar on every exit. Returns a process exit code.
+
+    A malformed code writes no sidecar: there is no code to record, and the
+    file would be named after whatever the caller typed. A bug that escapes
+    the run still leaves its record, with no exit code, before it propagates.
+    """
     code = args.code.strip()
     if len(code) != 10 or not code.isalnum():
         print(
@@ -196,12 +351,54 @@ def _run(args: argparse.Namespace) -> int:
         )
         return 1
 
+    name = args.name or f"rendered_{code}"
+    record = RunRecord(
+        code=code,
+        name=name,
+        route="typed" if args.typed else "link",
+        fresh=args.fresh,
+        reset_first=args.reset_first or args.fresh,
+        detect_validity=args.detect_validity,
+        detect_finish=args.detect_finish,
+        started_at=_now(),
+    )
+    path = sidecar_path(args.screenshot_dir, name)
+    try:
+        status = _render(args, code, record)
+    except BaseException as exc:
+        record.failure = f"uncaught {type(exc).__name__}: {exc}"
+        _save(record, path)
+        raise
+    record.exit_code = status
+    _save(record, path)
+    return status
+
+
+def _save(record: RunRecord, path: Path) -> None:
+    """Stamp the end time and write the sidecar; a failed write is printed, never raised."""
+    record.finished_at = _now()
+    try:
+        record.write(path)
+    except OSError as exc:
+        print(f"sidecar NOT saved: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return
+    print(f"sidecar saved: {path}", file=sys.stderr)
+
+
+def _render(args: argparse.Namespace, code: str, record: RunRecord) -> int:
+    """The render itself, filling `record` as it goes. Returns a process exit code."""
     course = None
     if args.course is not None:
+        course_path = args.course.resolve()
+        record.course = {"path": str(course_path), "sha256": None, "bytes": None}
         try:
-            course = parse_course(args.course.read_bytes())
+            data = course_path.read_bytes()
+            record.course["sha256"] = hashlib.sha256(data).hexdigest()
+            record.course["bytes"] = len(data)
+            course = parse_course(data)
         except Exception as exc:  # a file that does not parse must stop the run before boot
             print(f"error: cannot read --course {args.course}: {exc}", file=sys.stderr)
+            record.failure = f"cannot read --course: {type(exc).__name__}: {exc}"
             return 1
 
     route = "typed into the share-code field" if args.typed else "opened by share link"
@@ -222,8 +419,15 @@ def _run(args: argparse.Namespace) -> int:
             reset_first=args.reset_first or args.fresh,
             # Printed as the menu arrives, not with the result: a render that
             # fails after the wait must not take the wait's numbers with it (s37).
-            on_menu=lambda arrival: print(arrival.line(), file=sys.stderr),
+            on_menu=on_menu,
         )
+
+    def on_menu(arrival: MenuArrival) -> None:
+        print(arrival.line(), file=sys.stderr)
+        record.menu_arrivals.append(_arrival_record(arrival))
+
+    def on_fail(attempt: int, exc: AndroidAutomationError) -> None:
+        record.failed_attempts.append({"attempt": attempt, **_error_record(exc)})
 
     attempts = ATTEMPTS if (args.reset_first or args.fresh) else 1
     try:
@@ -233,17 +437,30 @@ def _run(args: argparse.Namespace) -> int:
 
             try:
                 with session(out=lambda line: print(line, file=sys.stderr)) as ctx:
-                    result = _attempt(render, ctx, attempts, keep_evidence=_keep_evidence)
+                    _read_version(ctx, record)
+                    result = _attempt(
+                        render, ctx, attempts, keep_evidence=_keep_evidence, on_fail=on_fail
+                    )
             except EmulatorLifecycleError as exc:
                 print(f"emulator lifecycle failed: {exc}", file=sys.stderr)
+                record.failure = f"emulator lifecycle failed: {exc}"
                 return 1
         else:
-            result = _attempt(render, resolve_context(), attempts)
+            ctx = resolve_context()
+            _read_version(ctx, record)
+            result = _attempt(render, ctx, attempts, on_fail=on_fail)
     except AndroidAutomationError as exc:
         print(f"render failed: {exc}", file=sys.stderr)
         for note in getattr(exc, "__notes__", ()):
             print(f"  {note}", file=sys.stderr)
+        record.failure = f"render failed: {type(exc).__name__}: {exc}"
         return 3
+
+    record.screenshot = str(result.screenshot)
+    if result.play_frames is not None:
+        record.play_frames = [str(p) for p in result.play_frames]
+    record.play_button = result.validity
+    record.finish = _finish_record(result)
 
     print(f"screenshot saved: {result.screenshot}", file=sys.stderr)
     if result.play_frames is not None:
@@ -273,6 +490,9 @@ def _run(args: argparse.Namespace) -> int:
     problems = check_control(code, result)
     for problem in problems:
         print(f"CONTROL FAILED: {problem}", file=sys.stderr)
+    record.control_problems = problems
+    if problems:
+        record.failure = "control failed: " + "; ".join(problems)
     return 4 if problems else 0
 
 
@@ -282,6 +502,7 @@ def _attempt(
     attempts: int,
     *,
     keep_evidence: Callable[[AdbContext, str], None] = lambda ctx, reason: None,
+    on_fail: Callable[[int, AndroidAutomationError], None] = lambda attempt, exc: None,
 ) -> RenderResult:
     """Render up to `attempts` times on one device; the last failure propagates.
 
@@ -289,7 +510,8 @@ def _attempt(
     retry would hide it. A failed attempt that is not the last prints its
     error and notes, and `keep_evidence` saves the phone's account before the
     next attempt's relaunch overwrites it. The last failure is left to the
-    caller, and under `--fresh` to the session, which saves its own.
+    caller, and under `--fresh` to the session, which saves its own. Every
+    failed attempt, the last included, goes to `on_fail` first.
     """
     for attempt in range(1, attempts + 1):
         if attempts > 1:
@@ -297,6 +519,7 @@ def _attempt(
         try:
             result = render(ctx)
         except AndroidAutomationError as exc:
+            on_fail(attempt, exc)
             if attempt == attempts:
                 raise
             print(f"attempt {attempt} failed: {exc}", file=sys.stderr)

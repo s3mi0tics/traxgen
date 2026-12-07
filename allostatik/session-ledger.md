@@ -421,3 +421,4 @@ TASK-OPEN s57-t7 base=b095bc1 scope=scripts/sweep_starter_rotation.py,tests/test
 TASK-CLOSED s57-t7 DONE
 TASK-OPEN s57-t8 base=a6d9c6e scope=
 TASK-CLOSED s57-t4 STOPPED
+TASK-CLOSED s57-t5 DONE

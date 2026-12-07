@@ -263,9 +263,11 @@ def test_candidates_skip_a_route_the_trail_reader_refuses(
 
 @pytest.fixture(scope="module")
 def eight_deep() -> tuple[list[deliver.Candidate], float]:
-    start = time.monotonic()
+    # CPU time, not wall time: under parallel workers or another agent's load the wall
+    # clock is mostly waiting, and s57-t6 saw this bound fail on it (s57-t16).
+    start = time.process_time()
     found = deliver.candidates(PRO_VERTICAL_STARTER_SET, 8, 3, rails=True)
-    return found, time.monotonic() - start
+    return found, time.process_time() - start
 
 
 def test_depth_3_with_rails_spreads_over_pads_and_kinds_quickly(

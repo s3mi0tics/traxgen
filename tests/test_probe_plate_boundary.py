@@ -469,3 +469,17 @@ def test_each_attempt_writes_its_own_frame(tmp_path) -> None:
 
     written = sorted(p.name for p in tmp_path.glob("*.png"))
     assert written == [f"{arm.label}_try1.png", f"{arm.label}_try2.png"]
+
+
+def test_each_menu_wait_an_arm_ran_is_recorded_on_the_arm(tmp_path) -> None:
+    """`reset_first` waits for the main menu before every attempt; each wait's
+    `MenuArrival` lands on the arm as it arrives (s57-t19), so a refused
+    attempt keeps the wait it ran as well as the one that recovered."""
+    fake = _ScriptedAdb([DEAD_FRAME, LIVE_FRAME])
+    arm = _arm()
+
+    render_arm(ctx_with(fake), arm, tmp_path)
+
+    assert arm.render_attempts == 2
+    assert len(arm.menu_arrivals) == 2
+    assert all(a["line"].startswith("main menu after") for a in arm.menu_arrivals)

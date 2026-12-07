@@ -24,6 +24,7 @@ from traxgen.android import (
     _run_adb,
     capture_png,
     force_stop,
+    parse_app_version,
     read_foreground_package,
     reset_to_main_menu,
 )
@@ -58,23 +59,31 @@ def watch(ctx: AdbContext, folder, label: str) -> list[str]:
 
 def main(codes: list[str]) -> int:
     from scripts.emulator import session
+    from scripts.sweep_starter_rotation import menu_arrival_record
 
     OUT.mkdir(parents=True, exist_ok=True)
     record: dict[str, object] = {}
     with session(out=lambda line: print(line, file=sys.stderr)) as ctx:
         dump = _run_adb(ctx, "shell", "dumpsys", "package", ctx.package)
         (OUT / "dumpsys_package.txt").write_text(dump)
+        record["app_version"] = parse_app_version(dump)
         for code in codes:
             folder = OUT / code
             folder.mkdir(parents=True, exist_ok=True)
             for label in ("cold", "from_menu"):
+                arrival = None
                 if label == "cold":
                     force_stop(ctx)
                 else:
-                    print(reset_to_main_menu(ctx).line(), file=sys.stderr)
+                    arrival = reset_to_main_menu(ctx)
+                    print(arrival.line(), file=sys.stderr)
                 am = open_link(ctx, code)
                 seen = watch(ctx, folder, label)
-                record[f"{code}/{label}"] = {"am_start": am, "foreground": seen}
+                record[f"{code}/{label}"] = {
+                    "am_start": am,
+                    "foreground": seen,
+                    "menu_arrival": None if arrival is None else menu_arrival_record(arrival),
+                }
                 print(f"{code} {label}: {seen[-1]}", file=sys.stderr)
                 force_stop(ctx)
     (OUT / "record.json").write_text(json.dumps(record, indent=2))

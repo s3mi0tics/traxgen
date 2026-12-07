@@ -112,13 +112,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from types import MappingProxyType
 
-from scripts.sweep_starter_rotation import build_variant
+from scripts.sweep_starter_rotation import build_variant, start_campaign
 from traxgen.android import (
-    SETTLE_SECONDS,
     AndroidAutomationError,
     assert_emulator_ready,
     render_course,
-    reset_to_main_menu,
     resolve_context,
 )
 from traxgen.domain import Course
@@ -799,19 +797,20 @@ def main(argv: list[str] | None = None) -> int:
     # closed, every tap lands on the launcher and the oracle samples the home
     # screen -- dark wallpaper, so the near-white frame guard passes it and the
     # verdict reads 'inactive'. That happened on the 2026-08-21 first run and
-    # only the certified control caught it. `run_sweep_queue.py` never hit it
-    # because it resets before every sweep; this borrows its settle constant
-    # rather than picking a second number.
-    print(f"resetting the app to the main menu, then settling {SETTLE_SECONDS:.0f}s...",
-          file=sys.stderr)
-    reset_to_main_menu(ctx)
-    time.sleep(SETTLE_SECONDS)
-    meta["reset_before_render"] = {"settle_seconds": SETTLE_SECONDS}
+    # only the certified control caught it. So the app is relaunched and the
+    # main menu recognised before the first tap. Until s57-t19 this slept
+    # `SETTLE_SECONDS` after the reset; the reset has waited for the menu
+    # itself since s32, and the sidecar now records what that wait saw
+    # (`menu_arrivals`) where it once recorded the guess (`reset_before_render`).
+    assert ctx is not None
+    aborted: str | None = None
+    if not start_campaign(ctx, meta, args.output_dir):
+        aborted = "harness"
+    _write_sidecar(sidecar, cells, meta)
 
     budget_seconds = args.budget_minutes * 60.0
     first_render = True
-    aborted: str | None = None
-    for cell in _render_order(cells):
+    for cell in _render_order(cells) if aborted is None else []:
         if cell.code is None:
             continue
         elapsed = time.monotonic() - started

@@ -67,13 +67,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from scripts.probe_plate_seams import find_tiling_delta
+from scripts.sweep_starter_rotation import menu_arrival_record, start_campaign
 from traxgen.android import (
     AdbContext,
     AndroidAutomationError,
     RefusedScreenError,
     assert_emulator_ready,
     render_course,
-    reset_to_main_menu,
     resolve_context,
 )
 from traxgen.generator import generate_minimal
@@ -237,6 +237,9 @@ class Arm:
     screenshot: str | None = None
     render_attempts: int = 0
     refused_screens: list[str] = field(default_factory=list)
+    # One record per main-menu wait this arm's renders ran (`reset_first`),
+    # retries included, as `start_campaign` writes them (s57-t19).
+    menu_arrivals: list[dict[str, object]] = field(default_factory=list)
 
 
 # One retry, and the reasoning is the same as the s23 upload-retry lock.
@@ -274,6 +277,11 @@ def render_arm(ctx: AdbContext, arm: Arm, output_dir: Path) -> None:
                 screenshot_name=f"{arm.label}_try{attempt}",
                 detect_placement=True,
                 reset_first=True,
+                # Recorded as the menu arrives, so a render that fails after
+                # the wait still keeps what the wait saw (D085).
+                on_menu=lambda arrival: arm.menu_arrivals.append(
+                    menu_arrival_record(arrival)
+                ),
             )
         except RefusedScreenError as exc:
             arm.refused_screens.append(f"{exc.screen}@{exc.distance:.3f}")
@@ -616,6 +624,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\n{len(arms)} renders; nothing uploaded (--dry-run).")
         return 0
 
+    # What the run learned about the device before rendering: the app version,
+    # the first main-menu wait, or why that wait failed. Written into the sidecar.
+    campaign: dict[str, object] = {}
     ctx = None
     if not args.no_render:
         try:
@@ -643,8 +654,12 @@ def main(argv: list[str] | None = None) -> int:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     if ctx is not None:
         print(f"run started {datetime.now(UTC):%H:%M:%SZ}", file=sys.stderr)
-        reset_to_main_menu(ctx)
-        for arm in arms:
+        # Every arm resets and waits for the menu itself (`reset_first`); this
+        # first wait reads the app version and fails the run fast when the app
+        # cannot reach its menu at all, rather than once per arm.
+        reached = start_campaign(ctx, campaign, args.output_dir)
+        arms_to_render = arms if reached else []
+        for arm in arms_to_render:
             if arm.code is None:
                 continue
             render_arm(ctx, arm, args.output_dir)
@@ -663,6 +678,7 @@ def main(argv: list[str] | None = None) -> int:
                 "layer_height": args.layer_height,
                 "verdict": verdict,
                 "reason": reason,
+                **campaign,
                 "arms": [asdict(a) for a in arms],
             },
             indent=2,

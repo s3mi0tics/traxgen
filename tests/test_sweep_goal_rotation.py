@@ -46,6 +46,7 @@ from scripts.sweep_goal_rotation import (
     fit_affine_rules,
 )
 from scripts.sweep_starter_rotation import build_variant
+from tests.test_android_foreground import MAIN_MENU_PNG, PNG_FRAME, FakeAdb, ctx_with
 from traxgen.android import RenderResult, placement_of
 from traxgen.generator import generate_minimal
 from traxgen.hex import ORIGIN, HexVector
@@ -566,24 +567,28 @@ def test_default_output_dir_suffixes_nonzero_rotations(s: int) -> None:
     assert path.parent == DEFAULT_OUTPUT_DIR.parent
 
 
-@pytest.mark.integration
-def test_main_persists_verdict_and_abort_reason_into_the_sidecar(tmp_path, monkeypatch) -> None:
-    """run_sweep_queue judges a sweep by its sidecar, so main() must write its
-    verdict there rather than only printing it.
+def _fake_code(payload: bytes) -> str:
+    """The share code the fake upload hands a payload: a function of its bytes,
+    as the real endpoint's dedup makes it."""
+    return "FAKE" + hashlib.sha256(payload).hexdigest()[:6].upper()
 
-    Uploads and renders are faked at the module seams (no network, no
-    emulator). The fake oracle marks exactly the payload that matches the
-    app-certified bytes as active -- the real oracle's defining property -- so
-    the run classifies as PARTIAL_FUNCTION: only the control's NW cell
-    connects, and every other direction is dead.
+
+def _fake_world(tmp_path, monkeypatch, fake_adb: FakeAdb) -> list[str]:
+    """Fake uploads and renders at the module seams; the device is a `FakeAdb`.
+
+    The fake oracle marks exactly the payload that matches the app-certified
+    bytes as active -- the real oracle's defining property -- so a full run
+    classifies as PARTIAL_FUNCTION: only the control's NW cell connects, and
+    every other direction is dead. The campaign start is NOT faked: the real
+    `reset_to_main_menu` and `read_app_version` run against `fake_adb`, so a
+    menu wait that passes or fails is the real wait's verdict. Returns the
+    list of codes `render_course` was asked for.
     """
-    certified = serialize_course(generate_minimal())
-    uploaded: dict[str, bytes] = {}
+    certified = _fake_code(serialize_course(generate_minimal()))
+    rendered: list[str] = []
 
     def fake_upload(payload: bytes, timeout: float = 30.0) -> str:
-        code = "FAKE" + hashlib.sha256(payload).hexdigest()[:6].upper()
-        uploaded[code] = payload
-        return code
+        return _fake_code(payload)
 
     def fake_render(
         code,
@@ -594,17 +599,27 @@ def test_main_persists_verdict_and_abort_reason_into_the_sidecar(tmp_path, monke
         expect_disclaimer=False,
         detect_placement=True,
     ):
+        rendered.append(code)
         shot = tmp_path / f"{screenshot_name}.png"
         shot.touch()
         return RenderResult(
             screenshot=shot,
-            placement="active" if uploaded[code] == certified else "inactive",
+            placement="active" if code == certified else "inactive",
         )
 
+    ctx = ctx_with(fake_adb)
     monkeypatch.setattr(sweep_mod, "upload_course", fake_upload)
     monkeypatch.setattr(sweep_mod, "render_course", fake_render)
-    monkeypatch.setattr(sweep_mod, "resolve_context", lambda: object())
+    monkeypatch.setattr(sweep_mod, "resolve_context", lambda: ctx)
     monkeypatch.setattr(sweep_mod, "assert_emulator_ready", lambda ctx: None)
+    return rendered
+
+
+@pytest.mark.integration
+def test_main_persists_verdict_and_abort_reason_into_the_sidecar(tmp_path, monkeypatch) -> None:
+    """run_sweep_queue judges a sweep by its sidecar, so main() must write its
+    verdict there rather than only printing it."""
+    _fake_world(tmp_path, monkeypatch, FakeAdb(screencap_png=MAIN_MENU_PNG))
 
     out = tmp_path / "sweep_s0"
     exit_code = sweep_mod.main(["--output-dir", str(out)])
@@ -615,3 +630,78 @@ def test_main_persists_verdict_and_abort_reason_into_the_sidecar(tmp_path, monke
     assert meta["verdict_detail"].startswith("no rotation connects")
     assert meta["aborted"] is None
     assert meta["final_control_placement"] == "active"
+
+
+@pytest.mark.integration
+def test_main_relaunches_the_app_and_records_the_menu_wait_and_version(
+    tmp_path, monkeypatch
+) -> None:
+    """The sweep owns its start state (s57-t19): it force-stops and relaunches
+    the app, waits until the main menu is recognised, and only then renders.
+    Its sidecar records what the wait saw and which app version ran."""
+    fake = FakeAdb(screencap_png=MAIN_MENU_PNG)
+    _fake_world(tmp_path, monkeypatch, fake)
+
+    out = tmp_path / "sweep_s0"
+    assert sweep_mod.main(["--output-dir", str(out)]) == 0
+    meta = json.loads((out / "results.json").read_text())
+
+    assert meta["app_version"] == "2.8"
+    assert "app_version_error" not in meta
+    assert len(meta["menu_arrivals"]) == 1
+    arrival = meta["menu_arrivals"][0]
+    assert arrival["distance"] == 0.0
+    assert arrival["line"].startswith("main menu after")
+    assert fake.has(lambda c: "force-stop" in c) and fake.has(lambda c: "monkey" in c)
+
+
+@pytest.mark.integration
+def test_a_menu_wait_that_fails_renders_nothing_and_is_a_harness_abort(
+    tmp_path, monkeypatch
+) -> None:
+    """The app is in front but never shows its main menu. No cell renders --
+    a tap on an unknown screen measures nothing -- and the sidecar says
+    `aborted: harness`, which is what stops `run_sweep_queue`."""
+    rendered = _fake_world(tmp_path, monkeypatch, FakeAdb(screencap_png=PNG_FRAME))
+
+    out = tmp_path / "sweep_s0"
+    exit_code = sweep_mod.main(["--output-dir", str(out)])
+    meta = json.loads((out / "results.json").read_text())
+
+    assert exit_code == 1
+    assert rendered == []
+    assert meta["aborted"] == "harness"
+    assert meta["verdict"] == "INCOMPLETE"
+    assert "UiConditionTimeout" in meta["menu_wait_error"]
+    assert "menu_arrivals" not in meta
+    assert meta["app_version"] == "2.8"
+    assert list(out.glob("menu_wait_timeout_*.png")), "the timed-out frame is kept beside the run"
+
+
+@pytest.mark.integration
+def test_resume_from_a_sidecar_written_before_this_change(tmp_path, monkeypatch) -> None:
+    """A sidecar from before s57-t19 has no `app_version` or `menu_arrivals`,
+    and before s57-t12 its cells say `validity`. Resuming from one restores
+    its verdicts, still waits for the menu, and renders only what is missing."""
+    rendered = _fake_world(tmp_path, monkeypatch, FakeAdb(screencap_png=MAIN_MENU_PNG))
+    control = next(c for c in build_cells() if c.is_positive_control)
+    # The code the fake upload hands the certified bytes, so the closing
+    # bracket's render finds it.
+    code = _fake_code(serialize_course(generate_minimal()))
+    old = tmp_path / "old_results.json"
+    old.write_text(json.dumps({
+        "timestamp": "2026-08-07T00:00:00+00:00",
+        "reset_before_render": {"settle_seconds": 35.0},
+        "cells": [{"y": control.y, "x": control.x, "rot": control.rot,
+                   "validity": "active", "code": code}],
+    }))
+
+    out = tmp_path / "sweep_s0"
+    assert sweep_mod.main(["--output-dir", str(out), "--resume", str(old)]) == 0
+    meta = json.loads((out / "results.json").read_text())
+
+    assert code not in rendered[:-1], "the restored control is not re-rendered as a cell"
+    assert rendered[-1] == code  # the closing bracket
+    assert len(rendered) == len(build_cells())  # every other cell, plus the closing bracket
+    assert meta["verdict"] == "PARTIAL_FUNCTION"
+    assert len(meta["menu_arrivals"]) == 1

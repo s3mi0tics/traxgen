@@ -420,3 +420,4 @@ TASK-OPEN s57-t6 base=75580d0 scope=traxgen/android.py,tests/test_refused_screen
 TASK-OPEN s57-t7 base=b095bc1 scope=scripts/sweep_starter_rotation.py,tests/test_sweep_starter_rotation.py
 TASK-CLOSED s57-t7 DONE
 TASK-OPEN s57-t8 base=a6d9c6e scope=
+TASK-CLOSED s57-t4 STOPPED

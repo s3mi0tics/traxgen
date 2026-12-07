@@ -13,22 +13,37 @@ Wire format notes (POWER_2022, v4):
   - HexVector: two s32 in (y, x) order — the binary stores y before x.
   - Recursive tile tree: index, children_count, construction_data, children[].
 
+SkyTrax (v7) has its own body, read by `parse_skytrax_course` (layout from
+murmelbahn's lib/src/app/skytrax.rs at e5a3d692e132):
+  - header, metadata, then the generation (u32) straight after the metadata;
+  - layers as (id, kind, position, i32 small-stacker height, cells);
+  - rails, pillars and walls as in v4, every count an i32;
+  - a connector array of (pos_x, pos_y, height) i32 triples;
+  - a 32-byte tail that is the sha256 of every byte before it. Upstream leaves
+    the tail unread; this parser checks it (measured on the corpus, s57-t4).
+`parse_course` refuses v6 and v7 rather than misreading them through the v4
+layout; `parse_any_course` dispatches on the version.
+
 Path: traxgen/traxgen/parser.py
 """
 
 from __future__ import annotations
 
+import hashlib
 import struct
 from dataclasses import dataclass
 
 from traxgen.domain import (
     CellConstructionData,
+    Connector,
     CourseMetaData,
     LayerConstructionData,
     PillarConstructionData,
     RailConstructionData,
     RailConstructionExitIdentifier,
     SaveDataHeader,
+    SkyTraxCourse,
+    SkyTraxLayer,
     TileTowerConstructionData,
     TileTowerTreeNodeData,
     WallBalconyConstructionData,
@@ -145,9 +160,11 @@ def parse_meta_data(r: Reader) -> CourseMetaData:
 _POWER_SIGNAL_VERSIONS: frozenset[CourseSaveDataVersion] = frozenset({
     CourseSaveDataVersion.POWER_2022,
     CourseSaveDataVersion.LIGHT_STONES_2023,
+    CourseSaveDataVersion.SKY_TRAX,
 })
 _LIGHT_STONE_VERSIONS: frozenset[CourseSaveDataVersion] = frozenset({
     CourseSaveDataVersion.LIGHT_STONES_2023,
+    CourseSaveDataVersion.SKY_TRAX,
 })
 
 # Null / unset sentinels. These live OUTSIDE the associated enums — they are
@@ -237,6 +254,7 @@ _RAIL_EXIT_POS_Y_VERSIONS: frozenset[CourseSaveDataVersion] = frozenset({
     CourseSaveDataVersion.PRO_2020,
     CourseSaveDataVersion.POWER_2022,
     CourseSaveDataVersion.LIGHT_STONES_2023,
+    CourseSaveDataVersion.SKY_TRAX,
 })
 _RAIL_MATERIALIZED_VERSIONS: frozenset[CourseSaveDataVersion] = frozenset({
     CourseSaveDataVersion.ZIPLINE_ADDED_2019,
@@ -344,12 +362,29 @@ def parse_wall(r: Reader, version: CourseSaveDataVersion) -> WallConstructionDat
 
 # --- Top-level course parser ----------------------------------------------
 
+class UnsupportedVersionError(ValueError):
+    """The file's save version has no body layout on this entry point."""
+
+
+# Versions whose body is not the v4 layout. parse_course must refuse these:
+# reading a v7 body through the v4 layout misreads it without failing early.
+_NOT_V4_LAYOUT: frozenset[CourseSaveDataVersion] = frozenset({
+    CourseSaveDataVersion.PRE_SKY_TRAX_DURING_DEVELOPMENT,
+    CourseSaveDataVersion.SKY_TRAX,
+})
+
+
 def parse_course(data: bytes):
-    """Parse a full .course file. Returns a Course (from traxgen.domain)."""
+    """Parse a full pre-SkyTrax .course file. Returns a Course; refuses v6 and v7."""
     from traxgen.domain import Course
 
     r = Reader(data)
     header = parse_header(r)
+    if header.version in _NOT_V4_LAYOUT:
+        raise UnsupportedVersionError(
+            f"save version {header.version.name} ({header.version.value}) is not the "
+            "v4 layout; use parse_skytrax_course or parse_any_course"
+        )
     meta_data = parse_meta_data(r)
 
     layer_count = r.read_u32()
@@ -381,3 +416,89 @@ def parse_course(data: bytes):
         generation=generation,
         wall_construction_data=walls,
     )
+
+
+# --- SkyTrax (v7) ---------------------------------------------------------
+
+_SHA256_TAIL_BYTES = 32
+
+
+def _read_count(r: Reader, what: str) -> int:
+    """Read an i32 element count; a negative one means the file is damaged."""
+    n = r.read_s32()
+    if n < 0:
+        raise ValueError(f"negative {what} count {n} at offset {r.pos - 4}")
+    return n
+
+
+def parse_skytrax_layer(r: Reader, version: CourseSaveDataVersion) -> SkyTraxLayer:
+    """Parse one v7 layer: id, kind, position, small-stacker height, cells."""
+    layer_id = r.read_s32()
+    layer_kind = LayerKind(r.read_u32())
+    position = r.read_hex_vector()
+    small_stacker_height = r.read_s32()
+    cell_count = _read_count(r, "cell")
+    cells = tuple(parse_cell(r, version) for _ in range(cell_count))
+    return SkyTraxLayer(
+        layer_id=layer_id,
+        layer_kind=layer_kind,
+        position=position,
+        small_stacker_height=small_stacker_height,
+        cells=cells,
+    )
+
+
+def parse_connector(r: Reader) -> Connector:
+    """Parse one connector: pos_x, pos_y, height, each an i32, in that order."""
+    pos_x = r.read_s32()
+    pos_y = r.read_s32()
+    height = r.read_s32()
+    return Connector(pos_x=pos_x, pos_y=pos_y, height=height)
+
+
+def parse_skytrax_course(data: bytes) -> SkyTraxCourse:
+    """Parse a full v7 (SkyTrax) .course file, checking its sha256 tail."""
+    r = Reader(data)
+    header = parse_header(r)
+    if header.version != CourseSaveDataVersion.SKY_TRAX:
+        raise UnsupportedVersionError(
+            f"save version {header.version.name} ({header.version.value}) is not SKY_TRAX"
+        )
+    version = header.version
+    meta_data = parse_meta_data(r)
+    generation = CourseElementGeneration(r.read_u32())
+
+    layers = tuple(parse_skytrax_layer(r, version) for _ in range(_read_count(r, "layer")))
+    rails = tuple(parse_rail(r, version) for _ in range(_read_count(r, "rail")))
+    pillars = tuple(parse_pillar(r) for _ in range(_read_count(r, "pillar")))
+    walls = tuple(parse_wall(r, version) for _ in range(_read_count(r, "wall")))
+    connectors = tuple(parse_connector(r) for _ in range(_read_count(r, "connector")))
+
+    if r.remaining != _SHA256_TAIL_BYTES:
+        raise ValueError(
+            f"expected a {_SHA256_TAIL_BYTES}-byte sha256 tail, found {r.remaining} bytes "
+            f"(cursor at {r.pos} of {len(data)})"
+        )
+    tail = r._take(_SHA256_TAIL_BYTES)
+    if hashlib.sha256(data[: -_SHA256_TAIL_BYTES]).digest() != tail:
+        raise ValueError("sha256 tail does not match the bytes before it")
+
+    return SkyTraxCourse(
+        header=header,
+        meta_data=meta_data,
+        generation=generation,
+        layers=layers,
+        rails=rails,
+        pillars=pillars,
+        walls=walls,
+        connectors=connectors,
+        sha256=tail,
+    )
+
+
+def parse_any_course(data: bytes):
+    """Parse a .course of any supported version: SkyTraxCourse for v7, else Course."""
+    header = parse_header(Reader(data))
+    if header.version == CourseSaveDataVersion.SKY_TRAX:
+        return parse_skytrax_course(data)
+    return parse_course(data)

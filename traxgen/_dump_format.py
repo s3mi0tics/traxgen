@@ -24,6 +24,7 @@ from typing import Any
 
 from traxgen.domain import (
     CellConstructionData,
+    Connector,
     Course,
     CourseMetaData,
     LayerConstructionData,
@@ -31,6 +32,8 @@ from traxgen.domain import (
     RailConstructionData,
     RailConstructionExitIdentifier,
     SaveDataHeader,
+    SkyTraxCourse,
+    SkyTraxLayer,
     TileTowerConstructionData,
     TileTowerTreeNodeData,
     WallBalconyConstructionData,
@@ -171,5 +174,40 @@ def course_to_dump_dict(course: Course) -> dict[str, Any]:
             "pillar_construction_data": [_pillar(p) for p in course.pillar_construction_data],
             "generation": _enum(course.generation),
             "wall_construction_data": [_wall(w) for w in course.wall_construction_data],
+        },
+    }
+
+
+# --- SkyTrax (v7): murmelbahn's skytrax::Course serde shape ---------------
+# Field names and order follow lib/src/app/skytrax.rs at e5a3d692e132. The
+# sha256 tail is not in the dump (upstream leaves it unread).
+
+
+def _skytrax_layer(layer: SkyTraxLayer) -> dict[str, Any]:
+    return {
+        "layer_id": layer.layer_id,
+        "layer_kind": _enum(layer.layer_kind),
+        "position": _hex(layer.position),
+        "small_stacker_height": layer.small_stacker_height,
+        "cells": [_cell(c) for c in layer.cells],
+    }
+
+
+def _connector(c: Connector) -> dict[str, int]:
+    return {"pos_x": c.pos_x, "pos_y": c.pos_y, "height": c.height}
+
+
+def skytrax_course_to_dump_dict(course: SkyTraxCourse) -> dict[str, Any]:
+    """Convert a parsed SkyTraxCourse to the dict shape murmelbahn's /dump endpoint produces."""
+    return {
+        "header": _header(course.header),
+        "course": {
+            "meta_data": _meta(course.meta_data),
+            "generation": _enum(course.generation),
+            "layers": [_skytrax_layer(la) for la in course.layers],
+            "rails": [_rail(r) for r in course.rails],
+            "pillars": [_pillar(p) for p in course.pillars],
+            "walls": [_wall(w) for w in course.walls],
+            "connectors": [_connector(c) for c in course.connectors],
         },
     }

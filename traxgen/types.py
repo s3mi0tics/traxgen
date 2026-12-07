@@ -8,6 +8,12 @@ load in the real GraviTrax app if these drift.
 Source of truth: https://github.com/lfrancke/murmelbahn/blob/main/lib/src/app/layer.rs
 Schema reference (older, less complete): imhex-schema.txt in the same repo.
 
+SkyTrax-era members (CourseSaveDataVersion 6-7, CourseElementGeneration 10-13,
+TileKind 94-126, RailKind 17-22) are copied from murmelbahn main at
+e5a3d692e132 (2026-12-06); they first appeared in 08699e6989a8 ("Tolerate
+unknown enum values, add a corpus oracle, and parse SkyTrax"). Files:
+lib/src/app/course.rs, layer.rs, rail.rs, skytrax.rs.
+
 Variant names match murmelbahn's Rust CamelCase variants so serialization to
 dump.txt round-trips cleanly via `str.title()` on SCREAMING_SNAKE_CASE names.
 
@@ -145,6 +151,42 @@ class TileKind(IntEnum):
     VERTICAL_CANNON_300 = 91
     SPACE_TUBE_ALIGNED = 92
     SPACE_TUBE_UNALIGNED = 93
+    # SkyTrax-era additions (murmelbahn e5a3d692e132, layer.rs). Names are
+    # upstream's CamelCase split at case and digit boundaries, so the dump's
+    # CamelCase round-trips: K_2_IN_1_SLOPE -> "K2In1Slope".
+    ELECTRIC_CANNON = 94
+    K_2_IN_1_SLOPE = 95
+    K_3_IN_1_SLOPE = 96
+    K_120_DOUBLE_CURVE_SLOPE = 97
+    K_BOOMERANG_SLOPE = 98
+    K_CROSSING_SLOPE = 99
+    K_CURVE_SLOPE_1 = 100
+    K_CURVE_SLOPE_2 = 101
+    K_JUMP_CROSSING_SLOPE = 102
+    KST_2_IN_1_L = 103
+    KST_2_IN_1_R = 104
+    KST_120_CATCH_DROP_60_L = 105
+    KST_120_CATCH_DROP_60_R = 106
+    KST_180_CATCH_6060 = 107
+    KST_CROSSING_CATCH_DROP = 108
+    KST_CURVE_CATCH = 109
+    KST_CURVE_DROP = 110
+    KST_FINISH = 111
+    KST_GT_DROP = 112
+    KST_HS_5 = 113
+    KST_HS_20 = 114
+    KST_MULTI_CATCH_DROP = 115
+    KST_MULTI_CATCHER = 116
+    KST_SPIRAL_120_CATCH_DROP_CATCH_L = 117
+    KST_SPIRAL_120_CATCH_DROP_CATCH_R = 118
+    KST_SPIRAL_180_CATCH_DROP_L = 119
+    KST_SPIRAL_180_CATCH_DROP_R = 120
+    KST_SPIRAL_240_CATCH_L = 121
+    KST_SPIRAL_240_CATCH_R = 122
+    KST_SPIRAL_300_L = 123
+    KST_SPIRAL_300_R = 124
+    KST_STARTER = 125
+    KST_3_IN_1 = 126
 
 
 class LayerKind(IntEnum):
@@ -206,6 +248,11 @@ class CourseElementGeneration(IntEnum):
     SPRING_2022 = 7
     POWER = 8
     AUTUMN_2023 = 9
+    # SkyTrax era (murmelbahn e5a3d692e132, course.rs).
+    AUTUMN_2024 = 10
+    SPRING_2025 = 11
+    ADVENT_2025 = 12
+    SKY_TRAX = 13
 
 
 class CourseSaveDataVersion(IntEnum):
@@ -215,6 +262,10 @@ class CourseSaveDataVersion(IntEnum):
     We target POWER_2022 (v4) as our write version — stable, widely supported.
     LIGHT_STONES_2023 adds light-stone fields we don't need for starter-set
     generation.
+
+    SKY_TRAX (v7) has its own body layout (see parser.parse_skytrax_course).
+    PRE_SKY_TRAX_DURING_DEVELOPMENT (v6) is recognised but has no body parser,
+    upstream or here.
     """
     INITIAL_LAUNCH = 100101
     RAIL_REWORK_2018 = 100201
@@ -223,6 +274,8 @@ class CourseSaveDataVersion(IntEnum):
     PRO_2020 = 3
     POWER_2022 = 4
     LIGHT_STONES_2023 = 5
+    PRE_SKY_TRAX_DURING_DEVELOPMENT = 6
+    SKY_TRAX = 7
 
 
 class RailKind(IntEnum):
@@ -246,6 +299,13 @@ class RailKind(IntEnum):
     FLEX_TUBE_180 = 14
     FLEX_TUBE_240 = 15
     FLEX_TUBE_300 = 16
+    # SkyTrax-era rails (murmelbahn e5a3d692e132, rail.rs).
+    KST_BERNOULLI_L = 17
+    KST_BERNOULLI_R = 18
+    KST_SLIDE_60_L = 19
+    KST_SLIDE_60_R = 20
+    KST_SLIDE_120_L = 21
+    KST_SLIDE_120_R = 22
 
 
 class RopeKind(IntEnum):

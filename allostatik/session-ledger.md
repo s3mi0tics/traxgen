@@ -412,3 +412,4 @@ TASK-CLOSED s56-t1 FAILED
 CLOSED s56
 OPENED s57 2026-12-07
 TASK-OPEN s57-t1 base=11f9bad scope=traxgen/ring_board.py,traxgen/trail.py,scripts/score_trail_maps.py,tests/test_score_trail_maps.py,tests/test_ring_board.py,tests/test_trail.py,scripts/measure_goal_points.py,tests/test_measure_goal_points.py,scripts/probe_board_screen.py,tests/test_probe_board_screen.py
+TASK-OPEN s57-t2 base=5801214 scope=

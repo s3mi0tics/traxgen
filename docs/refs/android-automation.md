@@ -1,6 +1,6 @@
 # Android render automation — M6.c harness
 
-Reference for the automated render-verification loop: render a share code in the real GraviTrax Android app and read the app's own validity verdict, ~25 s per code, no human in the loop. Exists because manual verification has a silent failure mode (see the clipboard finding — `allostatik/observations.md` #5); harness results are the only render evidence that counts (`allostatik/decisions.md`).
+Reference for the automated render-verification loop: render a share code in the real GraviTrax Android app and read the play button's placement reading (white triangle = every piece placed legally; it does not check the path, #57) and, with `--detect-finish`, whether the marble finished (by trail, D117), ~25 s per code, no human in the loop. Exists because manual verification has a silent failure mode (see the clipboard finding — `allostatik/observations.md` #5); harness results are the only render evidence that counts (`allostatik/decisions.md`).
 
 ## Emulator
 
@@ -12,7 +12,7 @@ Reference for the automated render-verification loop: render a share code in the
 
 ## Flow
 
-`traxgen.android.render_course(code) -> RenderResult` drives the full sequence via `adb`: open the share-code dialog → dismiss the disclaimer → type the code via the native IME → submit → wait for load → screenshot → clean up. CLI wrapper: `uv run python -m scripts.render_course <CODE> [--detect-validity]`.
+`traxgen.android.render_course(code) -> RenderResult` drives the full sequence via `adb`: open the share-code dialog → dismiss the disclaimer → type the code via the native IME → submit → wait for load → screenshot → clean up. CLI wrapper: `uv run python -m scripts.render_course <CODE> [--fresh] [--detect-placement] [--detect-finish --course FILE]`; it loads by share link unless `--typed`, and writes a JSON sidecar beside its frames (s57-t5). `--detect-validity` is a deprecated alias for `--detect-placement` (s57-t12).
 
 ## Unity UI facts (why the harness works the way it does)
 
@@ -21,9 +21,9 @@ Reference for the automated render-verification loop: render a share code in the
 - That exception is larger than it first looked. A `uiautomator dump` taken 2026-08-07 returned the IME's `EditText` and `Button` with exact bounds, which means the native dialogs *can* be polled even though the Unity surface cannot. See `ui-automation-synchronization.md`.
 - iOS Simulator was evaluated and is a dead end — it cannot install third-party App Store apps, and there's no GraviTrax source to build. Android emulation is the only viable automated-render path.
 
-## Validity oracle
+## Placement reading (formerly the "validity oracle")
 
-`detect_play_button_state()` samples the play-button triangle's interior at (2190, 980) on the 2400×1080 screencap. White interior = `'active'` (app considers the course valid); pale-green = `'inactive'`. Threshold: min RGB channel ≥ 220 → active. Calibrated against the known-state pair X3WEQ6F296 (valid) / MT756NLLMI (invalid) with wide margin in both directions.
+`detect_play_button_state()` samples the play-button triangle's interior at (2190, 980) on the 2400×1080 screencap. White interior = `'active'` (every piece is placed legally, and a goal exists); pale-green = `'inactive'`. It says nothing about the marble's path: a course whose marble falls off stays white (#57, s40). Whether the marble finishes is `--detect-finish`'s job. Threshold: min RGB channel ≥ 220 → active. Calibrated against the known-state pair X3WEQ6F296 (active) / MT756NLLMI (inactive) with wide margin in both directions.
 
 ## Known limitation — the trigger fired 2026-08-07
 

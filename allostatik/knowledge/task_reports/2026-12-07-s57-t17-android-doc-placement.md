@@ -1,8 +1,8 @@
 # s57-t17 — android-automation.md names the placement reading
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** _written at close_
+**In one paragraph:** `docs/refs/android-automation.md` now calls the play button's reading placement, says it does not check the path, and lists the current flags (link loading, `--detect-finish`, the sidecar, the deprecated alias).
 
 ## Open (written before the work)
 
@@ -19,4 +19,10 @@
 
 ## Close
 
-_written at close_
+- **What happened:** three edits to the doc: the opening paragraph, the CLI line, and the oracle section's heading and meaning.
+- **What changed:** `docs/refs/android-automation.md`.
+- **Evidence:** `grep -n -i validity` leaves only the alias note (line 15) and the section heading's "formerly"; `s57-t17: in scope -- 1 files changed since open commit 9a17f1e, all declared`. Flags checked against `render_course --help`.
+- **Decisions made inside the task:** kept "formerly the validity oracle" in the heading so a search for the old name still lands here.
+- **For the record:** `knowledge/environment.md` still names `--detect-validity` in two tool lines; the close should switch them (it is a close-only file).
+- **Friction:** none.
+- **Next:** none.

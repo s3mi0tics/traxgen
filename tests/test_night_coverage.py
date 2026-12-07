@@ -245,3 +245,56 @@ def test_greedy_cover_picks_only_new_placements(small_pool):
 def test_greedy_cover_stops_at_n_and_on_an_empty_pool(small_pool):
     assert len(nc.greedy_cover(small_pool, 1)) == 1
     assert nc.greedy_cover(nc.CoverPool(frozenset(), {}, frozenset()), 5) == []
+
+
+# --- verified and unverified valid both count (s57-t21) ------------------------------
+
+
+def test_a_row_written_before_labels_reads_verified(tmp_path):
+    write_run(tmp_path, "20261201-000000", [row("AAAAAAAAAA", FLAT)], ["AAAAAAAAAA"])
+    [course] = nc.handed_out(tmp_path)
+    assert course.label == nc.VERIFIED
+
+
+def test_unverified_valid_courses_count_and_are_listed_apart(tmp_path, fixed_wanted, capsys):
+    # The verified course turns its goal to r1; only the unverified one holds GOAL_RAIL r4.
+    turned = [FLAT[0], FLAT[1], ["GOAL_RAIL", [-5, 5], 1]]
+    write_run(
+        tmp_path,
+        "20261201-000000",
+        [
+            row("AAAAAAAAAA", turned, label="verified"),
+            row("BBBBBBBBBB", FLAT, label="unverified valid"),
+        ],
+        ["AAAAAAAAAA", "BBBBBBBBBB"],
+        unverified=["BBBBBBBBBB"],
+    )
+    assert nc.main([], root=tmp_path) == 0
+    out = capsys.readouterr().out
+    assert "coverage: MET" in out
+    assert "1 verified, 1 unverified valid" in out
+    assert "~r4" in out and "+r0" in out
+    assert "covered by unverified-valid courses only" in out and "GOAL_RAIL r4" in out
+    assert "unverified: BBBBBBBBBB" in out
+
+
+def test_a_rejected_row_never_counts(tmp_path, fixed_wanted, capsys):
+    # deliver never lists a rejected code as delivered; the label alone changes nothing.
+    write_run(
+        tmp_path,
+        "20261201-000000",
+        [row("AAAAAAAAAA", FLAT, label="rejected", delivered=False)],
+        [],
+    )
+    assert nc.main([], root=tmp_path) == 1
+
+
+def test_seen_placements_can_keep_to_one_label(tmp_path):
+    write_run(
+        tmp_path,
+        "20261201-000000",
+        [row("BBBBBBBBBB", FLAT, label="unverified valid")],
+        ["BBBBBBBBBB"],
+    )
+    assert nc.seen_placements(tmp_path) == WANTED
+    assert nc.seen_placements(tmp_path, labels=frozenset({nc.VERIFIED})) == set()

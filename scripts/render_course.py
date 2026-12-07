@@ -33,7 +33,8 @@ Output:
     - stderr: progress messages
     - a JSON sidecar, `<name>.json` beside the screenshot (s57-t5, plan item 16):
       the share code, the course file and its sha256, the app version, the
-      play-button reading, the finish verdict with its trail ends and burst,
+      play-button reading, the finish verdict with its trail ends and burst, the
+      label (verified / unverified valid / rejected, s57-t21),
       the menu arrivals, every failed attempt, timestamps, the exit code and,
       on a failure, why. Every run with a well-formed code writes one,
       failures included, so a share code no longer lives only in terminal
@@ -77,8 +78,10 @@ from traxgen.android import (
     render_course,
     resolve_context,
 )
+from traxgen.domain import Course
 from traxgen.parser import parse_course
-from traxgen.trail import decide_finish
+from traxgen.track_graph import check_course
+from traxgen.trail import RunLabel, TrailReading, decide_finish, label_run, read_run
 
 # Tries per render when the app is reset first: one, plus a same-boot retry (#21).
 ATTEMPTS = 2
@@ -171,16 +174,48 @@ def _arrival_record(arrival: MenuArrival) -> dict[str, object]:
     }
 
 
-def _finish_record(result: RenderResult) -> dict[str, object] | None:
-    """The finish verdict, where it came from, the trail ends and the burst; None if not read."""
+def _trail_of(result: RenderResult, course: Course | None) -> TrailReading | None:
+    """The run's trail reading: re-read from the saved before and last frames with the
+    course (`trail.read_run`, so a goal drawn under the route reads 'cannot tell' rather
+    than refused), else the one the render returned. Only those two frames are kept,
+    so the earlier-frames check has nothing to read here (s57-t21)."""
+    if course is None or result.play_frames is None:
+        return result.trail
+    before, last = result.play_frames
+    try:
+        return read_run(before.read_bytes(), [last.read_bytes()], course)
+    except OSError:
+        return result.trail
+
+
+def _label(result: RenderResult, course: Course | None) -> RunLabel | None:
+    """Verified, unverified valid or rejected (`trail.label_run`); None if not read."""
+    if result.finish is None:
+        return None
+    rules = check_course(course) if course is not None else None
+    return label_run(
+        _trail_of(result, course), result.finish, placement=result.placement, rules=rules
+    )
+
+
+def _finish_record(
+    result: RenderResult, course: Course | None = None
+) -> dict[str, object] | None:
+    """The finish verdict, where it came from, the label, the trail ends and the burst;
+    None if not read."""
     if result.finish is None:
         return None
     burst = result.finish
-    status, source = decide_finish(result.trail, burst)
-    trail = result.trail
+    trail = _trail_of(result, course)
+    status, source = decide_finish(trail, burst)
+    labelled = _label(result, course)
+    assert labelled is not None
     return {
         "status": status.value,
         "source": source,
+        "label": labelled.label.value,
+        "label_reason": labelled.reason,
+        "label_burst": labelled.burst,
         "burst_disagrees": status is not burst.status,
         "burst": {
             "status": burst.status.value,
@@ -467,7 +502,7 @@ def _render(args: argparse.Namespace, code: str, record: RunRecord) -> int:
     if result.play_frames is not None:
         record.play_frames = [str(p) for p in result.play_frames]
     record.play_button = result.placement
-    record.finish = _finish_record(result)
+    record.finish = _finish_record(result, course)
 
     print(f"screenshot saved: {result.screenshot}", file=sys.stderr)
     if result.play_frames is not None:
@@ -477,9 +512,13 @@ def _render(args: argparse.Namespace, code: str, record: RunRecord) -> int:
         print(f"play button: {result.placement}", file=sys.stderr)
     if result.finish is not None:
         f = result.finish
-        status, source = decide_finish(result.trail, f)
+        trail = _trail_of(result, course)
+        status, source = decide_finish(trail, f)
         print(f"finish: {status.value} ({source})", file=sys.stderr)
-        for end in result.trail.ends if result.trail is not None else ():
+        labelled = _label(result, course)
+        assert labelled is not None
+        print(f"label: {labelled.line()}", file=sys.stderr)
+        for end in trail.ends if trail is not None else ():
             where = (
                 "no trail" if end.end is None
                 else f"ends {end.distance_px} px from goal {end.goal}"

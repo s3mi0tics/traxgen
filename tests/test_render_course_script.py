@@ -447,3 +447,71 @@ def test_the_sidecar_path_does_not_depend_on_the_working_directory(
     assert (tmp_path / "out" / "mine.json").exists()
     assert not (tmp_path / "elsewhere" / "out").exists()
     assert f"sidecar saved: {tmp_path / 'out' / 'mine.json'}" in capsys.readouterr().err
+
+
+# --- the three-way label (s57-t21) ---------------------------------------------------
+
+
+def label_run_of(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, goal_rotation: int | None
+) -> dict[str, object]:
+    """A faked render whose trail cannot tell (blank frames), button active, burst
+    finished; with the course file the code came from when `goal_rotation` is given
+    (s54-t6's route: rotation 0 catches, 1 is the planted miss). Returns the sidecar's
+    finish record."""
+    from PIL import Image
+
+    from scripts.deliver import PLANTED_MISS_TILES
+    from scripts.probe_trail_cases import course_from
+    from traxgen.android import FinishReading, FinishStatus
+    from traxgen.serializer import serialize_course
+    from traxgen.trail import TrailReading
+
+    before, last = tmp_path / "before.png", tmp_path / "last.png"
+    for p in (before, last):
+        Image.new("RGB", (2400, 1080), (40, 140, 190)).save(p)
+    args = ["ABC1234567", "--reset-first", "--detect-finish"]
+    if goal_rotation is not None:
+        tiles = list(PLANTED_MISS_TILES)
+        kind, cell, _ = tiles[-1]
+        tiles[-1] = (kind, cell, goal_rotation)
+        course_file = tmp_path / "c.course"
+        course_file.write_bytes(serialize_course(course_from(tuple(tiles), "t")))
+        args += ["--course", str(course_file)]
+
+    def render(code: str, *, on_menu: Callable[[MenuArrival], None], **_: object):
+        return RenderResult(
+            Path("s.png"), "active",
+            FinishReading(FinishStatus.FINISHED, 900, 10, "sparkle burst", 30),
+            TrailReading(None, "no trail beside any launch pad"),
+            (before, last),
+        )
+
+    monkeypatch.setattr(script, "resolve_context", lambda: object())
+    monkeypatch.setattr(script, "render_course", render)
+    assert script.main(args, chime_fn=quiet) == 0
+    return sidecar(script.DEFAULT_SCREENSHOT_DIR)["finish"]  # type: ignore[return-value]
+
+
+def test_a_valid_course_the_trail_cannot_read_is_unverified_valid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    finish = label_run_of(tmp_path, monkeypatch, 0)
+    assert finish["label"] == "unverified valid"
+    assert finish["label_burst"] == "burst says finished"  # beside it, not upgrading it
+    assert "label: unverified valid (cannot tell: no trail beside any launch pad; burst says" \
+        " finished)" in capsys.readouterr().err
+
+
+def test_a_course_the_rules_refuse_is_rejected_in_the_render_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    finish = label_run_of(tmp_path, monkeypatch, 1)
+    assert finish["label"] == "rejected" and "rules say invalid" in finish["label_reason"]
+
+
+def test_without_a_course_file_nothing_can_be_unverified_valid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    finish = label_run_of(tmp_path, monkeypatch, None)
+    assert finish["label"] == "rejected" and "no track rules" in finish["label_reason"]

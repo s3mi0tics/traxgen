@@ -324,7 +324,7 @@ def k_window(rows: Iterable[Row]) -> Window:
 
 # --- the live repro --------------------------------------------------------------
 
-REPRO_LEVEL = 6  # the level's height in small stackers, route_search's (DROP_GAP)
+REPRO_LEVEL = 6  # level layer height (route_search.LEVEL_SMALL); its tiles stand at 7, D128
 REPRO_DROP = 6  # one past a short rail's limit under the current reading
 REPRO_RAIL = 2  # a short rail: the flagged shape of 6RLIRZ87RW, JLC8D7D7SJ and 2JCPSXVBWQ
 

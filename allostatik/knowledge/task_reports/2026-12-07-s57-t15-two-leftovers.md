@@ -1,8 +1,8 @@
 # s57-t15 — height_pieces reads placement under either key; a stale comment in probe_corpus_rails
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** _written at close_
+**In one paragraph:** Two one-line leftovers fixed. `height_pieces.py` now reads the play-button reading under either key, so frames saved after s57-t12 no longer print `placement None`. The repro comment in `probe_corpus_rails.py` names the constant that actually holds 6.
 
 ## Open (written before the work)
 
@@ -19,4 +19,10 @@
 
 ## Close
 
-_written at close_
+- **What happened:** two `sed` edits, lint, the two scripts' test files, `task_check`.
+- **What changed:** `scripts/height_pieces.py` (imports `placement_of`; both judge lines use it), `scripts/probe_corpus_rails.py` (REPRO_LEVEL's comment).
+- **Evidence:** `51 passed in 2.56s`; ruff all checks passed; `s57-t15: in scope -- 2 files changed since open commit 0a19884, all declared`. `route_search.LEVEL_SMALL` 6, `LEVEL_DROP_GAP` 7, `heights.LEVEL_RAISE` 1, printed live.
+- **Decisions made inside the task:** none.
+- **For the record:** s57-t8's s55-t61 PARTLY row is now fully done (with s57-t10's `height_pieces` names).
+- **Friction:** none.
+- **Next:** none.

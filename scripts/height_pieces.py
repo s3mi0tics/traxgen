@@ -29,7 +29,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from scripts.probe_rails import PLATES, raised
-from traxgen.android import DEFAULT_SCREENSHOT_DIR
+from traxgen.android import DEFAULT_SCREENSHOT_DIR, placement_of
 from traxgen.domain import (
     CellConstructionData,
     LayerConstructionData,
@@ -284,8 +284,8 @@ def judge_run(course, run: Path) -> tuple[bool | None, str]:
     seen = [e for e in ends if e.end is not None]
     where = "; ".join(f"{e.distance_px}px from {e.goal}" for e in seen) or "no trail"
     if not seen:
-        return None, f"placement {meta.get('validity')}, {where}"
-    return all(e.in_goal for e in seen), f"placement {meta.get('validity')}, {where}"
+        return None, f"placement {placement_of(meta)}, {where}"
+    return all(e.in_goal for e in seen), f"placement {placement_of(meta)}, {where}"
 
 
 def main(argv: list[str] | None = None) -> int:

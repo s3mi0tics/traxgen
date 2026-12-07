@@ -42,8 +42,12 @@ if TYPE_CHECKING:
 
 # Same skip policy as probe_plate_footprint.py: by declared version, recorded
 # rather than swallowed. v1/v2 are a separate schema family the v4-path reader
-# misparses into garbage; v7 (SkyTrax) needs the parser sequenced as plan.md
-# item 5.
+# misparses into garbage. v7 (SkyTrax) is plan.md item 8: since s57-t4 the
+# library parses it (`parser.parse_skytrax_course`, a different `Course`
+# shape), but this probe still skips it and reads v3-v5 through
+# `parse_course`, so its regenerated tallies stay comparable with the figures
+# `plates.py` and `graph.py` cite. Reading v7 here is a deliberate re-derivation
+# of those figures, not a one-line change to this set.
 UNSUPPORTED_VERSIONS = frozenset({1, 2, 7})
 
 PlatePositions = tuple[tuple[int, int], ...]

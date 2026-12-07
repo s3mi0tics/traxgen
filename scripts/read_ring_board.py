@@ -3,6 +3,9 @@
     uv run python -m scripts.read_ring_board CURVE
     uv run python -m scripts.read_ring_board CURVE --without-goals <frames>/<code>/run_1
 
+With no folder given, each board's frames are its code's first folder that holds a
+run that played (`run_frames`); a folder whose stop square never showed is refused.
+
 Reads, all already on disk:
   screenshots/ring_board/<KIND>.json and <KIND>-nogoals.json   (ring_board.py)
   screenshots/finish_frames/<code>/before.png, after_NN.png    (probe_finish_frames.py --link)
@@ -189,14 +192,50 @@ class RingReading:
     hidden: frozenset[int]
 
 
+class NoRunFramesError(ValueError):
+    """A code's frame folder holds no frames of a run that played."""
+
+
+def _played(folder: Path) -> bool:
+    """True when `folder/frames.json` shows the stop square at least once: the run played."""
+    try:
+        record = json.loads((folder / "frames.json").read_text())
+    except (OSError, ValueError):
+        return False
+    return any(record.get("stop_square") or [])
+
+
+def run_frames(code_dir: Path) -> Path:
+    """The first folder of `code_dir` whose frames are a run that played.
+
+    `code_dir` itself first, then its `run_<n>` folders in number order
+    (`probe_finish_frames` writes a fresh `run_<n>` when a code already has
+    frames). A folder whose stop square never showed is not a run: for
+    `5H5NQ7HT7D` the top-level frames are the build tutorial (#68), and its real
+    frames are in `run_1` and `run_2` (s55-t49). Raises `NoRunFramesError` when no
+    folder qualifies, rather than reading a screen with no course on it.
+    """
+    runs = sorted(
+        (p for p in code_dir.glob("run_*") if p.is_dir() and p.name[4:].isdigit()),
+        key=lambda p: int(p.name[4:]),
+    )
+    for folder in [code_dir, *runs]:
+        if _played(folder):
+            return folder
+    raise NoRunFramesError(
+        f"{code_dir}: no frames of a run that played (no frames.json with a stop square,"
+        " here or in any run_<n>); pass the folder with --with-goals/--without-goals"
+    )
+
+
 def read(
     kind: str, with_dir: Path | None = None, without_dir: Path | None = None
 ) -> tuple[list[RingReading], float]:
-    """`with_dir`/`without_dir` default to each board's frame folder under `FRAME_DIR`."""
+    """`with_dir`/`without_dir` default to `run_frames` of each board's folder under `FRAME_DIR`."""
     full = json.loads((RING_DIR / f"{kind}.json").read_text())
     bare = json.loads((RING_DIR / f"{kind}-nogoals.json").read_text())
-    with_dir = with_dir or FRAME_DIR / full["code"]
-    without_dir = without_dir or FRAME_DIR / bare["code"]
+    with_dir = with_dir or run_frames(FRAME_DIR / full["code"])
+    without_dir = without_dir or run_frames(FRAME_DIR / bare["code"])
     pixels = goal_pixels(with_dir / "before.png", without_dir / "before.png")
     found = sorted(groups(pixels), key=len, reverse=True)[: len(full["rings"])]
     centres = [HexVector(*r["centre"]) for r in full["rings"]]
@@ -294,7 +333,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--without-goals", type=Path, help="frame folder of the goal-less board")
     args = parser.parse_args(argv)
     kind = args.kind
-    readings, residual = read(kind, args.with_goals, args.without_goals)
+    try:
+        readings, residual = read(kind, args.with_goals, args.without_goals)
+    except NoRunFramesError as e:
+        print(f"refused: {e}")
+        return 2
     print(f"fit residual: {residual:.2f} px (downscaled x{SCALE}; the smallest group left out)")
     disagreements = 0
     for r in sorted(readings, key=lambda r: r.rotation):

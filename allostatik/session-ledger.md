@@ -415,3 +415,4 @@ TASK-OPEN s57-t1 base=11f9bad scope=traxgen/ring_board.py,traxgen/trail.py,scrip
 TASK-OPEN s57-t2 base=5801214 scope=
 TASK-OPEN s57-t3 base=d4bdc40 scope=scripts/night_coverage.py,tests/test_night_coverage.py
 TASK-OPEN s57-t4 base=423df2e scope=traxgen/types.py,traxgen/parser.py,traxgen/domain.py,traxgen/_dump_format.py,tests/test_parser.py,tests/test_skytrax.py,tests/fixtures/skytrax/
+TASK-OPEN s57-t5 base=2a74d19 scope=scripts/render_course.py,tests/test_render_course_script.py,tests/test_render_finish.py

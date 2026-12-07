@@ -39,6 +39,7 @@ from traxgen.domain import (
     TileTowerConstructionData,
     TileTowerTreeNodeData,
 )
+from traxgen.heights import LEVEL_RAISE
 from traxgen.hex import HexVector
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET
 from traxgen.layout import build_course, owning_plate, world_placements
@@ -54,8 +55,10 @@ from traxgen.validator import validate
 OUT_DIR = Path(DEFAULT_SCREENSHOT_DIR) / "height_pieces"
 
 LEVEL_ID = 1000
-LEVEL_SMALL = 6                       # level height in small stackers
-LEVEL_HEIGHT = LEVEL_SMALL * 0.36     # 2.16
+LEVEL_LAYER_SMALL = 6                 # the level LAYER's layer_height, in small stackers
+LEVEL_HEIGHT = LEVEL_LAYER_SMALL * 0.36  # 2.16
+# Where the level's TILES stand: one higher than the layer (D128, s55-t61).
+LEVEL_TILE_SMALL = LEVEL_LAYER_SMALL + LEVEL_RAISE  # 7
 PILLARS = ((-2, 2), (0, -2), (2, 0))  # level-local corners NE, W, SE (directions 1, 3, 5)
 LEVEL_CELLS = {(y, x) for y in range(-2, 3) for x in range(-2, 3) if abs(y + x) <= 2}
 PORT_Y = 0.27
@@ -115,11 +118,19 @@ def drop_into_catch(kind: K, side: int, feed: str, fall: int = 0) -> Test:
         pad = (K.STARTER, off(E), starter_rot(E), )
         return Test(f"{kind.name.lower()}_side{side}_adjacent", (catch, goal),
                     (pad, piece), (), f"{kind.name} in by {side} from a level STARTER beside it")
-    # Rail-fed: a base STARTER raised to the level's height, two cells NE of D (off the
-    # level), joined by a flat short STRAIGHT rail to D's NE side.
+    # Rail-fed: a base STARTER raised to the level LAYER's height plus `fall`, two cells
+    # NE of D (off the level), joined by a short STRAIGHT rail to D's NE side.
+    #
+    # The names were written (s55-t26, t28) when a level's tiles were thought to stand at
+    # the layer's height. They stand LEVEL_RAISE higher (D128, s55-t61), so the rail
+    # really falls `fall - LEVEL_RAISE`: `*_rail` RISES 1, `*_rail_fall1` is flat (falls
+    # 0), `*_rail_fall2` falls 1. The names and the rule text stay as they are, because
+    # they key data already on disk: `screenshots/height_pieces/cases.json` rows and
+    # `.course` files, `tests/test_track_graph.py`'s HEIGHT_LIVE, and the labelled level
+    # runs `tests/test_trail.py` reads (s57-t10).
     piece = (kind, D, rot_for(side, NE))
     pad_cell = off(E, E, NE, NE)
-    pad = (K.STARTER, pad_cell, starter_rot(SW), LEVEL_SMALL + fall)
+    pad = (K.STARTER, pad_cell, starter_rot(SW), LEVEL_LAYER_SMALL + fall)
     suffix = f"_fall{fall}" if fall else ""
     return Test(f"{kind.name.lower()}_side{side}_rail{suffix}", (catch, goal, pad), (piece,),
                 ((pad_cell, False, D, True, SW),),

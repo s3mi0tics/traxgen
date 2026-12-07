@@ -39,10 +39,28 @@ plural phrasing in the `layer_height` doc-comment.
 
 Source: `scripts/probe_baseplate_arrangement.py`.
 
-No other fixtures probed yet. PRO-era courses appear to use
-`BASE_LAYER_PIECE` (plural small baseplate pieces that tile together) and
-never `BASE_LAYER`. `LARGE_GHOST_LAYER` has not been observed in any
-fixture.
+### The corpus (808 shared courses)
+
+Re-derived 2026-12-07 (s57-t10) over `~/Claude/Projects/traxgen-corpus/raw/`
+with `traxgen.parser.parse_any_course` at `7f6a2e5`: 700 pre-SkyTrax courses
+(v3-v5) and 31 v7 (SkyTrax) courses parse; the 77 v2 files are refused.
+
+| LayerKind           | layers (v3-v5) | courses (v3-v5) | layers (v7) | courses (v7) |
+|---------------------|---------------:|----------------:|------------:|-------------:|
+| `BASE_LAYER_PIECE`  | 5,053          | 700             | 283         | 31           |
+| `LARGE_LAYER`       | 1,639          | 417             | 7           | 3            |
+| `SMALL_LAYER`       | 752            | 201             | 12          | 4            |
+| `BASE_LAYER`        | 0              | 0               | 0           | 0            |
+| `LARGE_GHOST_LAYER` | 0              | 0               | 0           | 0            |
+
+Every parsed course has `BASE_LAYER_PIECE` layers (the baseplates, which
+tile together), and none uses `BASE_LAYER` or `LARGE_GHOST_LAYER`, so what
+those two are is still unknown; the v2 files are where to look next. s52-t7
+read the same picture from the 640 courses the parser took before s57-t4
+(BASE_LAYER_PIECE 4,599 layers, LARGE_LAYER 1,544, SMALL_LAYER 704) and
+described the three that occur: `BASE_LAYER_PIECE` at height -0.2 with the
+30-cell footprint, `LARGE_LAYER` a radius-2 level plate, `SMALL_LAYER` a
+radius-1 plate (`allostatik/knowledge/task_reports/2026-11-24-s52-t7-layer-kinds-and-lattice.md`).
 
 ## Baseplate LayerKind decision
 

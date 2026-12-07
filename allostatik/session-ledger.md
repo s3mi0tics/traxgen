@@ -429,3 +429,4 @@ TASK-OPEN s57-t10 base=05c3c5d scope=scripts/read_ring_board.py,tests/test_read_
 TASK-CLOSED s57-t6 STOPPED
 TASK-OPEN s57-t11 base=67b7c36 scope=traxgen/data/refused_screens/,tests/fixtures/frames/,tests/test_refused_screens.py,tests/test_load_course.py
 TASK-CLOSED s57-t11 DONE
+TASK-CLOSED s57-t9 DONE

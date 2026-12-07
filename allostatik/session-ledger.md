@@ -440,3 +440,4 @@ TASK-CLOSED s57-t12 DONE
 TASK-CLOSED s57-t13 DONE
 TASK-OPEN s57-t15 base=a1801d5 scope=scripts/height_pieces.py,scripts/probe_corpus_rails.py
 TASK-CLOSED s57-t15 DONE
+TASK-OPEN s57-t17 base=c12caea scope=docs/refs/android-automation.md

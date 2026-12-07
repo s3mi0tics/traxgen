@@ -444,3 +444,4 @@ TASK-OPEN s57-t17 base=c12caea scope=docs/refs/android-automation.md
 TASK-CLOSED s57-t17 DONE
 TASK-OPEN s57-t16 base=64df6b5 scope=pyproject.toml,uv.lock,tests/conftest.py,tests/test_route_search.py,tests/test_probe_trail_cases.py,tests/test_finish_burst.py,tests/test_deliver.py,tests/test_render_finish.py,tests/test_main.py,tests/test_search_routes.py,traxgen/route_search.py
 TASK-CLOSED s57-t16 DONE
+TASK-OPEN s57-t18 base=9485edf scope=scripts/deliver.py,tests/test_deliver.py,scripts/night_coverage.py,tests/test_night_coverage.py,traxgen/route_search.py,tests/test_route_search.py

@@ -574,3 +574,4 @@ TASK-OPEN s58-t59 base=21b5859 scope=scripts/night.py,tests/test_night.py
 TASK-CLOSED s58-t59 DONE
 TASK-OPEN s58-t60 base=9bf9af7 scope=scripts/audit_checker_corpus.py,scripts/deliver.py,tests/test_audit_checker_corpus.py,tests/test_deliver.py,tests/test_probe_spiral_height.py,tests/test_probe_threeway_rail.py,tests/test_switch_state.py,tests/test_track_graph.py,tests/test_trail.py,traxgen/switch_state.py,traxgen/track_graph.py,traxgen/trail.py,tests/test_probe_hidden_miss.py
 TASK-CLOSED s58-t60 DONE
+TASK-CLOSED s58-t56 DONE

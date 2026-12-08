@@ -541,3 +541,5 @@ TASK-OPEN s58-t42 base=3516e42 scope=traxgen/track_graph.py,tests/test_track_gra
 TASK-OPEN s58-t43 base=3516e42 scope=allostatik/knowledge/task_reports/
 TASK-OPEN s58-t44 base=3516e42 scope=scripts/race_search.py,tests/test_race_search.py
 TASK-CLOSED s58-t39 DONE
+TASK-OPEN s58-t45 base=a78509d scope=traxgen/trail.py,tests/test_trail.py
+TASK-OPEN s58-t46 base=a78509d scope=scripts/palette_survey.py,tests/test_palette_survey.py

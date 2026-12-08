@@ -176,40 +176,41 @@ def test_the_manifest_on_disk_names_the_rebuilt_bytes(cands):
         assert row["expect_label"] == "rejected"
 
 
-def test_judge_reads_a_played_hidden_finish_by_earlier_frames_alone_and_flags_it_handed_out():
+def test_judge_flags_a_played_hidden_finish_handed_out_though_earlier_frames_cannot_verify_it():
     course = DELIVER / "c1.course"
     if not (course.exists() and (DELIVER / "MZUAK96LU6" / "frames.json").exists()):
         pytest.skip("MZUAK96LU6's course and frames are not on disk")
     row = {
         "name": "base", "file": "../deliver/20261207-224309/c1.course", "code": "MZUAK96LU6",
         "sha256": hashlib.sha256(course.read_bytes()).hexdigest(),
-        "expect_earlier_frames": "verified",
+        "expect_earlier_frames": "none",
     }
     (line,) = judge([row], frames_root=DELIVER)
-    # A real finish: earlier frames verify it, and the label hands it out, which for a
-    # planted miss is the failure the judge must flag.
+    # A real finish whose last growth lies in the drop piece's column, so earlier frames
+    # cannot tell arrival from the drop and give no verdict (s58-t45; s58-t30 pinned the
+    # old "verified" here). The rules pass it, so the label still hands it out, unverified
+    # valid, which for a planted miss is the failure the judge must flag.
     assert line.startswith(
-        "base MZUAK96LU6 [MZUAK96LU6]: FAILS as a planted miss; earlier frames alone verified"
+        "base MZUAK96LU6 [MZUAK96LU6]: FAILS as a planted miss; earlier frames alone none"
     )
-    assert "label verified (" in line
+    assert "label unverified valid (" in line
     (line,) = judge([{**row, "code": None}], frames_root=DELIVER)
     assert line == "base None: no saved run"
 
 
-def test_cut_short_the_funnels_growth_alone_reads_verified_before_the_marble_arrives():
+def test_cut_short_the_funnels_growth_alone_no_longer_reads_verified_before_the_marble_arrives():
     """XM353ZDJNJ's marble circles the funnel to f4 and sits at the goal from f6 (s58-t23,
-    by eye). Cut after f5, as it drops, earlier frames already say verified: growth inside
-    the goal's circle that is the drop piece, not arrival. The spiral's cut at its CATCH
-    (f1) does not."""
+    by eye). Cut after f5, as it drops, earlier frames said verified until s58-t45: growth
+    inside the goal's circle that is the drop piece, not arrival (s58-t30). Growth in a
+    drop piece's column is never arrival now, so no cut reads verified. The spiral's cut at
+    its CATCH (f1) never did."""
     bases = {b.code: b for b in BASES}
     funnel, spiral = bases["XM353ZDJNJ"], bases["TV7WBR7QUI"]
     if not ((funnel.run / "frames.json").exists() and (spiral.run / "frames.json").exists()):
         pytest.skip("the bases' played runs are not on disk")
     before, shots = _frames(funnel.run)
     lines = cut_short(before, shots[:6], base_course(funnel))
-    assert [line.split(":")[0] for line in lines] == [f"cut after f{k:02d}" for k in range(1, 6)]
-    assert lines[3] == "cut after f04: none"
-    assert lines[4].startswith("cut after f05: verified (earlier frames: the trail came into goal")
+    assert lines == [f"cut after f{k:02d}: none" for k in range(1, 6)]
     before, shots = _frames(spiral.run)
     assert cut_short(before, shots[:2], base_course(spiral)) == ["cut after f01: none"]
 

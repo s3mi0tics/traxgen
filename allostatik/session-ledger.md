@@ -587,3 +587,4 @@ TASK-OPEN s58-t65 base=e268b79 scope=scripts/probe_towers.py,tests/test_probe_to
 TASK-CLOSED s58-t63 DONE
 TASK-OPEN s58-t67 base=4d1a23c scope=allostatik/knowledge/task_reports/
 TASK-CLOSED s58-t58 DONE
+TASK-OPEN s58-t66 base=a91b69b scope=allostatik/knowledge/docs/s58-decisions-for-colby.md,scripts/audit_checker_corpus.py,scripts/deliver.py,scripts/probe_rail_limit.py,tests/test_android_polling.py,tests/test_audit_checker_corpus.py,tests/test_deliver.py,tests/test_load_course.py,tests/test_probe_hidden_miss.py,tests/test_probe_rail_limit.py,tests/test_probe_spiral_height.py,tests/test_probe_threeway_rail.py,tests/test_render_finish.py,tests/test_switch_state.py,tests/test_track_graph.py,tests/test_trail.py,tests/test_validator.py,traxgen/android.py,traxgen/heights.py,traxgen/switch_state.py,traxgen/track_graph.py,traxgen/trail.py,traxgen/validator.py

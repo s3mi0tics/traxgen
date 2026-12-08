@@ -7,36 +7,106 @@ Procedural generator for [GraviTrax](https://www.ravensburger.us/products/gravit
 
 ## Status
 
-**The user story runs end to end.** Name the pieces you want to build with;
-traxgen searches for courses whose marble path its graph checker can follow
-from launch pad to goal, uploads them, plays each one in the official app
-through an Android emulator, reads where the marble's trail ends, and hands
-out only the share codes whose marble finished:
+traxgen runs its user story end to end. You name the pieces you want to build
+with, and it hands back share codes for courses that use only those pieces.
+You type a code into the official GraviTrax app, and the course loads there
+for you to build on your table.
 
-```bash
-uv run python -m scripts.deliver --count 3 --candidates 6 \
-    --pieces STARTER=1,GOAL_BASIN=1,CURVE=6,SWITCH_LEFT=2 --rails --max-rails 2
-```
+Decision ids such as D134 are listed in
+[`allostatik/decisions-and-observations-index.md`](allostatik/decisions-and-observations-index.md),
+which points at each row of `allostatik/decisions.md`. Task ids such as
+s58-t19 name reports in
+[`allostatik/knowledge/task_reports/`](allostatik/knowledge/task_reports/).
 
-What the generator and checker know, each measured live in the app rather
-than assumed (`allostatik/knowledge/task_reports/`):
+### `deliver` hands out labelled share codes
 
-- **Flat pieces:** launch pad, curve, X-intersection, both switches (one
-  marble), the THREEWAY junction, goal rail and goal basin.
-- **Height:** tiles on stackers, and STRAIGHT rails that carry a marble down
-  or flat within 5, 7 or 8 small stackers for their three lengths. Past
-  that the app does not draw the rail; a rail into a goal rail is not drawn
-  either.
-- **The finish:** read from the marble's trail on screen, which knows which
-  way a goal rail catches and finds launch pads on towers; the app's finish
-  burst is a second opinion.
+`scripts.deliver` runs one round. It searches for courses that the graph
+checker (`traxgen.track_graph.check_course`) can follow from the launch pad to
+a goal. It uploads each course and plays it in the app on an Android emulator.
+Then it reads where the marble's trail ends on screen and gives the course one
+of three labels (D134):
 
-Not yet: the spiral, drop, catch, funnel and cannon; rails between raised
-levels other than a launch pad or curve; more than the standard four-plate
-square. Phase 1 (one command, one valid course) closed on 2026-09-07. Current
-state lives in [`allostatik/plan.md`](allostatik/plan.md);
-[`docs/PLAN.md`](docs/PLAN.md) is the archived pre-August roadmap, including
-race mode and perpetual mode (Phase 3).
+- **Verified.** The trail is seen to end in the goal.
+- **Unverified valid.** The graph checker passes the course, and the app's
+  play button is active. The camera cannot see the ending. Either the goal is
+  drawn under another piece, or the trail reader cannot follow the trail.
+- **Rejected.** Anything else, including a marble seen to miss and a pale
+  play button.
+
+The play button checks only that every piece is placed legally. It does not
+show that the marble finishes, so traxgen never counts it as a finish.
+
+`deliver` hands out verified codes first, then unverified-valid codes, marked
+as such. It never hands out a rejected course. An unverified-valid code rests
+on the graph checker's rules alone. A wrong rule could let a miss through
+under that label.
+
+Each emulator boot starts with a grader check. A control course must render to
+a known image, and a planted miss must be rejected. If either check fails,
+`deliver` hands out nothing. Loading a course by share link now waits for the
+app's load dialog and for the course to hold still, where it used to sleep a
+fixed time. With that change, the control loaded on the first try and
+rendered byte-identical to its reference (s58-t28).
+
+### `night` runs rounds with nobody watching
+
+`scripts.night` runs `deliver` rounds back to back until a set time. It stops
+early on any of the stop rules in D132:
+
+- the 750-upload cap for a night
+- swap use over 5 GB before a boot (`--swap-limit-gb` changes the limit)
+- three dead boots in a row
+- a failed grader check
+- a round that misses its declared outcome twice in a row
+
+It rewrites `screenshots/night/<stamp>/night.json` after every round.
+`scripts.night_report` turns that record into a one-screen morning summary.
+
+### The first night handed out 20 verified codes
+
+Two live rounds on 2026-12-07 handed out 20 codes, all verified (s58-t1,
+s58-t19). A check by eye found all 20 marbles in their goal (s58-t23). In 3 of
+the 20, the goal sits under a level. There the app draws the hidden marble as
+a see-through ball, and the ball was seen to stop where the goal rail lies.
+
+After those rounds, `scripts.night_coverage` printed `coverage: MET`
+(s58-t19). So the handed-out courses held all 95 placements that the search
+can make within its default limits. A placement is one fact about one piece
+kind in a course: its rotation, whether a rail meets it, or whether it stands
+raised. The night runner then stopped itself on the swap rule before its next
+boot (s58-t19).
+
+### What the graph checker knows
+
+Each item below was measured live in the app before traxgen relied on it.
+
+- **Flat pieces.** The checker knows the launch pad, the curve, the
+  X-intersection, both switches (for one marble per switch), the three-way
+  junction, the goal rail and the goal basin.
+- **Height.** Pieces stand on stackers. A straight rail carries a marble down
+  or flat within 5, 7 or 8 small stackers, for its three lengths. Past that
+  limit the app draws no rail. The cannon sends the marble up a rail.
+- **Levels.** On a transparent level, a drop, a spiral or a funnel drops the
+  marble into a catch below.
+- **The finish.** The trail reader knows which way a goal rail catches, and it
+  finds launch pads on towers. The app's finish burst is recorded beside each
+  label and never decides it.
+
+### Not yet
+
+traxgen does not yet handle these:
+
+- the set's Bernoulli rails
+- a switch that two marbles can reach (the checker answers `UNMEASURED`)
+- a search on boards other than the standard square of four plates
+- race mode and perpetual mode, which are Phase 3
+
+Perpetual mode is parked (D133). One generated loop did cycle in the app for
+70 s (s55-t57).
+
+Phase 1 (one command that writes one course the app loads) closed on
+2026-09-07. Current state lives in [`allostatik/plan.md`](allostatik/plan.md).
+[`docs/PLAN.md`](docs/PLAN.md) is the archived pre-August roadmap.
 
 ## Quick start
 
@@ -59,9 +129,26 @@ uv run python -m traxgen generate --set vertical-starter --board standard-square
 # Upload a .course binary and print the assigned share code.
 uv run python -m scripts.upload_course search-1.course
 
-# Play a share code in the Android emulator (AVD `traxgen_m6c`, cold boot,
-# app to its main menu, render, play, read the finish, shut down).
+# The commands below play courses. They need the Android emulator (AVD
+# `traxgen_m6c`) with GraviTrax app 2.8 installed.
+
+# Play a share code (cold boot, app to its main menu, render, play, read the
+# finish, shut down).
 uv run python -m scripts.render_course <CODE> --fresh --detect-finish --course search-1.course
+
+# One round: a palette in, labelled share codes out. The codes print last,
+# verified first. An unverified-valid code is followed by "unverified valid".
+uv run python -m scripts.deliver --count 3 --candidates 6 \
+    --pieces STARTER=1,GOAL_BASIN=1,CURVE=6,SWITCH_LEFT=2 --rails --max-rails 2
+
+# A night of rounds until HH:MM. Add --dry-run first to print the schedule.
+# A plan is a JSON list of rounds (format in scripts/night.py). Without
+# --plan, a built-in rotation runs. caffeinate keeps the display awake,
+# because a locked screen slows the emulator.
+caffeinate -di uv run python -m scripts.night --plan FILE --repeat --until HH:MM
+
+# The morning summary: rounds, codes by label, coverage, uploads, stop reason.
+uv run python -m scripts.night_report screenshots/night/<stamp>
 ```
 
 ## Development
@@ -82,8 +169,9 @@ traxgen/
 ├── traxgen/              # main package
 ├── tests/                # pytest suite
 ├── scripts/              # one-off utilities (fixture fetchers, probes, etc.)
+├── allostatik/           # current plan, decisions, task reports
 └── docs/
-    ├── PLAN.md           # roadmap + design decisions
+    ├── PLAN.md           # archived pre-August roadmap
     └── refs/             # reference material (rail specs, set contents, etc.)
 ```
 

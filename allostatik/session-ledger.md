@@ -508,3 +508,4 @@ TASK-CLOSED s58-t21 DONE
 TASK-OPEN s58-t27 base=62098e8 scope=scripts/night.py,tests/test_night.py
 TASK-CLOSED s58-t27 DONE
 TASK-OPEN s58-t28 base=1eaafc6 scope=traxgen/android.py,tests/test_android_polling.py,tests/test_render_finish.py,tests/test_load_course.py,tests/test_probe_plate_boundary.py,tests/test_night.py
+TASK-CLOSED s58-t28 DONE

@@ -29,13 +29,13 @@ from traxgen.android import (
     COORDS,
     FINISH_BURST_MIN_PIXELS,
     FINISH_SPARKLES_MIN,
+    FRAME_STABILITY_REQUIRED_SAMPLES,
     PLAY_BUTTON_SAMPLE_CENTER,
     PLAY_MAX_FRAMES,
     PLAY_START_FRAMES,
     SHARE_LINK,
     STOP_SQUARE_CORNER,
     STOP_SQUARE_MIN_BLUE,
-    WAITS,
     AdbContext,
     AndroidAutomationError,
     FinishReading,
@@ -82,8 +82,15 @@ def frame(*, stop: bool = False, sparkles: int = 0) -> bytes:
 
 
 IDLE = frame()
+# The load polls until the course holds still before it takes the screenshot
+# (s58-t12): a scripted run starts with the frames that poll reads.
+SETTLED = [IDLE] * FRAME_STABILITY_REQUIRED_SAMPLES
 # rendered screenshot, before play, the run with its burst, then a still screen
-FINISHING_RUN = [IDLE, IDLE, frame(stop=True), frame(stop=True, sparkles=20)] + [IDLE] * 4
+FINISHING_RUN = SETTLED + [IDLE, IDLE, frame(stop=True), frame(stop=True, sparkles=20)] + [IDLE] * 4
+FRAMES = Path(__file__).parent / "fixtures" / "frames"
+# Real frames: the share link's confirm dialog, and the main menu without it.
+LINK_DIALOG = (FRAMES / "load_track_link_dialog.png").read_bytes()
+MENU = (FRAMES / "main_menu_t120.png").read_bytes()
 
 
 def indices(fake: FakeAdb, predicate) -> list[int]:
@@ -94,7 +101,7 @@ def indices(fake: FakeAdb, predicate) -> list[int]:
 
 
 def test_the_link_route_opens_the_share_link_and_types_nothing(tmp_path: Path) -> None:
-    fake = FakeAdb()
+    fake = FakeAdb(screencap_pngs=[LINK_DIALOG, IDLE])
     render_course(CODE, ctx=ctx_with(fake), screenshot_dir=tmp_path, cleanup=False, by_link=True)
     [link] = indices(fake, IS_LINK)
     argv = fake.calls[link]
@@ -108,11 +115,13 @@ def test_the_link_route_opens_the_share_link_and_types_nothing(tmp_path: Path) -
 
 
 def test_the_link_route_waits_for_the_dialog(tmp_path: Path) -> None:
-    fake = FakeAdb()
-    slept: list[float] = []
-    ctx = AdbContext(adb_path=Path("/nonexistent/adb"), runner=fake, sleep=slept.append)
-    render_course(CODE, ctx=ctx, screenshot_dir=tmp_path, cleanup=False, by_link=True)
-    assert WAITS["after_link"] in slept
+    """The confirm tap waits until a frame shows the dialog (s58-t12), not a fixed 3 s.
+    Two menu frames first: the tap comes after the third frame, and before the fourth."""
+    fake = FakeAdb(screencap_pngs=[MENU, MENU, LINK_DIALOG, IDLE])
+    render_course(CODE, ctx=ctx_with(fake), screenshot_dir=tmp_path, cleanup=False, by_link=True)
+    shots = indices(fake, IS_SCREENCAP)
+    assert indices(fake, IS_LINK)[0] < shots[0]
+    assert shots[2] < indices(fake, IS_LOAD_CONFIRM)[0] < shots[3]
 
 
 def test_the_library_default_is_still_the_typed_route(tmp_path: Path) -> None:
@@ -145,8 +154,10 @@ def test_a_finishing_run_is_read_and_play_comes_after_both_guards(tmp_path: Path
     [play] = indices(fake, IS_PLAY)
     checks = indices(fake, IS_FOREGROUND_CHECK)
     shots = indices(fake, IS_SCREENCAP)
-    # rendered frame, then its closing check, then the before-play frame, then play
-    assert shots[0] < checks[1] < shots[1] < play
+    # the still frames, the rendered frame, then its closing check, then the
+    # before-play frame, then play
+    rendered = len(SETTLED)
+    assert shots[rendered] < checks[1] < shots[rendered + 1] < play
     # the app is checked again after the run and before the four cleanup taps
     taps = indices(fake, IS_TAP)
     assert checks[-1] > shots[-1]
@@ -156,7 +167,7 @@ def test_a_finishing_run_is_read_and_play_comes_after_both_guards(tmp_path: Path
 def test_the_play_frames_are_kept_beside_the_screenshot(tmp_path: Path) -> None:
     """s55-t5: the before-play and last frames, byte for byte, so a verdict can be re-read."""
     trail_end = frame(sparkles=1)  # a still last screen unlike the one before play
-    run = [IDLE, IDLE, frame(stop=True), frame(stop=True, sparkles=20)] + [trail_end] * 4
+    run = SETTLED + [IDLE, IDLE, frame(stop=True), frame(stop=True, sparkles=20)] + [trail_end] * 4
     fake = FakeAdb(screencap_pngs=run)
     result = render_course(CODE, ctx=ctx_with(fake), screenshot_dir=tmp_path, detect_finish=True)
     assert result.play_frames is not None
@@ -179,7 +190,8 @@ def test_the_before_frame_is_captured_after_the_screenshot_not_reused(tmp_path: 
     The screenshot carries the same white pixels as the burst, so a `before`
     reused from it would cancel the burst out and read NOT_FINISHED.
     """
-    sparkly_screenshot = [frame(sparkles=20), IDLE, frame(stop=True, sparkles=20)] + [IDLE] * 4
+    sparkly = [frame(sparkles=20)] * (len(SETTLED) + 1)  # the still frames and the screenshot
+    sparkly_screenshot = sparkly + [IDLE, frame(stop=True, sparkles=20)] + [IDLE] * 4
     fake = FakeAdb(screencap_pngs=sparkly_screenshot)
     result = render_course(CODE, ctx=ctx_with(fake), screenshot_dir=tmp_path, detect_finish=True)
     assert result.finish is not None
@@ -253,7 +265,7 @@ def test_a_run_that_never_starts_ends_at_the_start_bound() -> None:
 
 def test_a_failure_during_the_watch_still_cleans_up_then_raises(tmp_path: Path) -> None:
     """A course left open would put the next render on the wrong screen."""
-    fake = FakeAdb(screencap_pngs=[IDLE, IDLE, frame(stop=True), b"not a png"])
+    fake = FakeAdb(screencap_pngs=[*SETTLED, IDLE, IDLE, frame(stop=True), b"not a png"])
     with pytest.raises(AndroidAutomationError):
         render_course(CODE, ctx=ctx_with(fake), screenshot_dir=tmp_path, detect_finish=True)
     play = indices(fake, IS_PLAY)[0]
@@ -261,7 +273,7 @@ def test_a_failure_during_the_watch_still_cleans_up_then_raises(tmp_path: Path) 
 
 
 def test_a_marble_still_running_is_stopped_before_cleanup(tmp_path: Path) -> None:
-    fake = FakeAdb(screencap_pngs=[IDLE, IDLE, frame(stop=True)])
+    fake = FakeAdb(screencap_pngs=[*SETTLED, IDLE, IDLE, frame(stop=True)])
     result = render_course(CODE, ctx=ctx_with(fake), screenshot_dir=tmp_path, detect_finish=True)
     assert result.finish is not None and result.finish.reason == "the run had not ended"
     plays = indices(fake, IS_PLAY)
@@ -297,7 +309,7 @@ def test_given_the_course_the_run_is_read_by_trail_too(tmp_path: Path) -> None:
 
 
 def test_no_trail_is_read_from_a_run_that_had_not_ended(tmp_path: Path) -> None:
-    fake = FakeAdb(screencap_pngs=[IDLE, IDLE, frame(stop=True)])
+    fake = FakeAdb(screencap_pngs=[*SETTLED, IDLE, IDLE, frame(stop=True)])
     result = render_course(
         CODE, ctx=ctx_with(fake), screenshot_dir=tmp_path, detect_finish=True,
         course=course(ROUTE),

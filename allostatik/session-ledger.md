@@ -493,3 +493,4 @@ TASK-CLOSED s58-t15 DONE
 TASK-OPEN s58-t20 base=c50ada5 scope=scripts/deliver.py,tests/test_deliver.py
 TASK-OPEN s58-t21 base=c50ada5 scope=scripts/probe_rail_limit.py,tests/test_probe_rail_limit.py
 TASK-CLOSED s58-t12 STOPPED
+TASK-OPEN s58-t22 base=43910c6 scope=traxgen/android.py,tests/test_android_polling.py,tests/test_render_finish.py,tests/test_load_course.py,tests/test_probe_plate_boundary.py

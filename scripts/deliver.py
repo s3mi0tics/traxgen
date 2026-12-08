@@ -132,6 +132,23 @@ PLANTED_MISS_TILES: tuple[tuple[TileKind, HexVector, int], ...] = (
     (TileKind.GOAL_RAIL, HexVector(y=-4, x=3), 1),
 )
 PLANTED_MISS_SHA256 = "d3e4f89241c162ce780f8a3ef2ce7a49b3de13db76987833ff2ab9a6d8cf36d7"
+# The planted level miss (s58-t4, played s58-t15): a launch pad on a level, a DROP piece
+# and a CATCH turned two sides away from its goal, so the marble leaves the CATCH onto
+# bare plate; the trail is seen to miss. `scripts.probe_level_miss`'s `drop_catch_turned`,
+# written out for the same reason as the ground miss. The sha256 pins it to the bytes
+# uploaded as 9SJW2ZA42P.
+PLANTED_LEVEL_MISS_CODE = "9SJW2ZA42P"
+PLANTED_LEVEL_MISS_ROUTE = Route(
+    tiles=(
+        (TileKind.STARTER, HexVector(y=-2, x=1), 0),
+        (TileKind.DROP, HexVector(y=-1, x=0), 5),
+        (TileKind.CATCH, HexVector(y=-1, x=0), 3),
+        (TileKind.GOAL_RAIL, HexVector(y=-1, x=-1), 4),
+    ),
+    level=HexVector(y=-3, x=2),
+)
+PLANTED_LEVEL_MISS_TITLE = "traxgen-lm-drop_catch_turned"
+PLANTED_LEVEL_MISS_SHA256 = "6c0a8da4275edfdac89f2e812b4a1b743c76b086fdfb413ecdaf3cdfb549ccf2"
 
 # `play(code, folder)` loads one course in the running boot, plays it, saves
 # before.png and after_NN.png into `folder`, and returns a record; a record with
@@ -273,6 +290,18 @@ def planted_miss() -> Candidate:
     return Candidate("planted_miss", None, course, data)  # type: ignore[arg-type]
 
 
+def planted_level_miss() -> Candidate:
+    """The planted level miss as a candidate, refused if its bytes are not `9SJW2ZA42P`'s."""
+    course = course_of(PLANTED_LEVEL_MISS_ROUTE, plate_offsets=STANDARD_SQUARE,
+                       title=PLANTED_LEVEL_MISS_TITLE)
+    data = serialize_course(course)
+    found = hashlib.sha256(data).hexdigest()
+    if found != PLANTED_LEVEL_MISS_SHA256:
+        raise RuntimeError(
+            f"planted level miss rebuilt to sha256 {found}, not {PLANTED_LEVEL_MISS_SHA256}")
+    return Candidate("planted_level_miss", PLANTED_LEVEL_MISS_ROUTE, course, data)
+
+
 def grade_control(folder: Path, record: dict[str, object]) -> list[str]:
     """What is wrong with this boot's control load; empty when it rendered as always."""
     if "error" in record:
@@ -282,7 +311,8 @@ def grade_control(folder: Path, record: dict[str, object]) -> list[str]:
 
 
 def grade_planted_miss(
-    miss: Candidate, folder: Path, record: dict[str, object]
+    miss: Candidate, folder: Path, record: dict[str, object],
+    code: str = PLANTED_MISS_CODE,
 ) -> tuple[list[str], dict[str, object]]:
     """What is wrong with this boot's planted miss, and its verdict. It must have played,
     and the judge must neither call it finished (by trail or by burst) nor label it
@@ -292,7 +322,7 @@ def grade_planted_miss(
     except Exception as exc:
         verdict = {"verdict": "error", "source": f"{type(exc).__name__}: {exc}",
                    "delivered": False}
-    name = f"planted miss {PLANTED_MISS_CODE}"
+    name = f"planted miss {code}"
     if verdict["verdict"] in ("no run", "error"):
         return [f"{name} not judged: {verdict['source']}"], verdict
     if verdict.get("label") == FinishLabel.UNVERIFIED_VALID.value:
@@ -365,11 +395,13 @@ def play_and_judge(
     rows: list[dict[str, object]] = []
     plan: list[tuple[str, Path]] = []
     uploaded: list[dict[str, object]] = []
-    miss = None
+    miss = level_miss = None
     if controls:
         miss = planted_miss()
+        level_miss = planted_level_miss()
         (out / "planted_miss.course").write_bytes(miss.data)
-        for code in (CONTROL_CODE, PLANTED_MISS_CODE):
+        (out / "planted_level_miss.course").write_bytes(level_miss.data)
+        for code in (CONTROL_CODE, PLANTED_MISS_CODE, PLANTED_LEVEL_MISS_CODE):
             folder = out / "grader" / code
             folder.mkdir(parents=True, exist_ok=True)
             plan.append((code, folder))
@@ -397,13 +429,15 @@ def play_and_judge(
     # Written before any judging, so a judge that fails cannot lose the codes (s55-t32).
     (out / "played.json").write_text(json.dumps(rows, indent=2) + "\n")
     grader: dict[str, object] = {"grader": "skipped"}
-    if miss is not None:
-        (control_code, control_dir), (miss_code, miss_dir) = graded
+    if miss is not None and level_miss is not None:
+        (control_code, control_dir), (miss_code, miss_dir), (lm_code, lm_dir) = graded
         control_record = records.get(control_code, {"error": "not played"})
         miss_record = records.get(miss_code, {"error": "not played"})
+        lm_record = records.get(lm_code, {"error": "not played"})
         control_problems = grade_control(control_dir, control_record)
         miss_problems, miss_verdict = grade_planted_miss(miss, miss_dir, miss_record)
-        problems = control_problems + miss_problems
+        lm_problems, lm_verdict = grade_planted_miss(level_miss, lm_dir, lm_record, lm_code)
+        problems = control_problems + miss_problems + lm_problems
         grader = {
             "grader": "failed: " + "; ".join(problems) if problems else "ok",
             "control": {"code": control_code, "folder": str(control_dir.relative_to(out)),
@@ -414,6 +448,10 @@ def play_and_judge(
                              "sha256": miss.sha256,
                              "folder": str(miss_dir.relative_to(out)), **miss_verdict,
                              "problems": miss_problems},
+            "planted_level_miss": {"code": lm_code, "file": "planted_level_miss.course",
+                                   "sha256": level_miss.sha256,
+                                   "folder": str(lm_dir.relative_to(out)), **lm_verdict,
+                                   "problems": lm_problems},
         }
     for row, c, (code, folder) in zip(rows, cands, plan, strict=True):
         record = records.get(code, {"error": "not played"})

@@ -61,7 +61,8 @@ BURST_HIT = FinishReading(FinishStatus.FINISHED, 900, 10, "sparkle burst", 30)
 BURST_MISS = FinishReading(FinishStatus.NOT_FINISHED, 9, 10, "no burst", 0)
 
 
-GRADER_CODES = (deliver.CONTROL_CODE, deliver.PLANTED_MISS_CODE)
+GRADER_CODES = (deliver.CONTROL_CODE, deliver.PLANTED_MISS_CODE,
+                deliver.PLANTED_LEVEL_MISS_CODE)
 CONTROL_PNG = b"the control as it always renders"
 
 
@@ -107,6 +108,7 @@ def test_only_codes_finished_by_trail_are_delivered(
     # the planted miss first (s55-t73), then by candidate: 0 trail finished, 1 trail
     # missed, 2 unread + burst (a guess), 3 load failed, 4 trail finished, 5 trail finished
     trails = [TrailReading(False, "1 of 1 trails end outside a goal"),
+              TrailReading(False, "1 of 1 trails end outside a goal"),
               TrailReading(True, "1 of 1 trails end in a goal"),
               TrailReading(False, "1 of 1 trails end outside a goal"),
               TrailReading(None, "no trail beside any launch pad"),
@@ -331,10 +333,11 @@ def test_the_planted_miss_is_the_course_uploaded_as_nejm79wso7() -> None:
 
 
 def _deliver(six, tmp_path, monkeypatch, *, miss_trail, control_png=CONTROL_PNG,
-             extra=()):
+             extra=(), level_miss_trail=TrailReading(False, "out")):
     """deliver.main on two candidates whose trails both finish; the planted miss's
     trail is `miss_trail`. Returns (exit code, stdout, deliver.json)."""
-    trails = iter([miss_trail] + [TrailReading(True, "1 of 1 trails end in a goal")] * 2)
+    trails = iter([miss_trail, level_miss_trail]
+                  + [TrailReading(True, "1 of 1 trails end in a goal")] * 2)
     monkeypatch.setattr(trail_mod, "judge_trail", lambda *a: next(trails))
     monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_MISS)
     monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u, **kw: six[:2])
@@ -383,7 +386,7 @@ def test_a_planted_miss_that_never_played_delivers_nothing(
         records[deliver.PLANTED_MISS_CODE] = {"attempt": 2, "error": "RefusedScreenError"}
         return records
 
-    trails = iter([TrailReading(True, "ok")] * 2)
+    trails = iter([TrailReading(False, "out")] + [TrailReading(True, "ok")] * 2)
     monkeypatch.setattr(trail_mod, "judge_trail", lambda *a: next(trails))
     monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_MISS)
     monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u, **kw: six[:2])
@@ -423,7 +426,7 @@ def test_the_grader_plays_first_in_the_same_boot(
     codes = iter(["AAAAAAAAA1"])
     deliver.play_and_judge(six[:1], tmp_path, upload=lambda d: next(codes),
                            play_all=recording)
-    assert plans == [["KN6F459ZR3", "NEJM79WSO7", "AAAAAAAAA1"]]
+    assert plans == [["KN6F459ZR3", "NEJM79WSO7", "9SJW2ZA42P", "AAAAAAAAA1"]]
 
 
 def test_no_controls_skips_the_grader(
@@ -628,6 +631,7 @@ def test_unverified_valid_codes_are_handed_out_labelled_after_the_verified(
     # the planted miss, then: 0 unread, 1 seen to miss, 2 finished, 3 unread, 4 load
     # failed, 5 finished
     trails = iter([TrailReading(False, "1 of 1 trails end outside a goal"),
+                   TrailReading(False, "1 of 1 trails end outside a goal"),
                    TrailReading(None, "goal drawn under the level"),
                    TrailReading(False, "1 of 1 trails end outside a goal"),
                    TrailReading(True, "1 of 1 trails end in a goal"),
@@ -676,7 +680,8 @@ def test_a_planted_miss_labelled_unverified_valid_delivers_nothing(
 ) -> None:
     """The grader holds the planted miss to 'rejected': were the rules ever to pass it
     while its trail is unread, it would be handed out, so the boot is not trusted."""
-    trails = iter([TrailReading(None, "against its catching direction")]
+    trails = iter([TrailReading(None, "against its catching direction"),
+                   TrailReading(False, "out")]
                   + [TrailReading(True, "1 of 1 trails end in a goal")] * 2)
     monkeypatch.setattr(trail_mod, "judge_trail", lambda *a: next(trails))
     monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_MISS)
@@ -714,3 +719,79 @@ def test_cover_no_longer_asks_the_trail_reader(
     monkeypatch.setattr(deliver, "trail_readable", never)
     plan = deliver.cover_candidates(_small(), 1, 2, root=tmp_path)
     assert plan.candidates
+
+
+# --- the planted level miss, 9SJW2ZA42P (s58-t20) --------------------------------------
+
+REAL_LEVEL_MISS_FRAMES = Path("/Users/colbykauk/Claude/Projects/traxgen/screenshots"
+                              "/finish_frames/9SJW2ZA42P")
+
+
+def test_the_planted_level_miss_is_the_course_uploaded_as_9sjw2za42p() -> None:
+    """Its sha256 is the manifest's for `drop_catch_turned`; the rebuild refuses other bytes."""
+    miss = deliver.planted_level_miss()
+    assert miss.sha256 == deliver.PLANTED_LEVEL_MISS_SHA256
+    assert check_course(miss.course).status is TrackStatus.INVALID
+
+
+def test_a_level_miss_read_finished_delivers_nothing(
+    six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rc, out, manifest = _deliver(six, tmp_path, monkeypatch,
+                                 miss_trail=TrailReading(False, "out"),
+                                 level_miss_trail=TrailReading(True, "1 of 1 trails end in a goal"))
+    assert rc == deliver.EXIT_GRADER_FAILED
+    assert out == ""
+    assert manifest["delivered"] == []
+    assert manifest["grader"].startswith("failed: planted miss 9SJW2ZA42P read finished")
+    assert manifest["planted_level_miss"]["problems"]
+    assert manifest["planted_miss"]["problems"] == []
+
+
+def test_a_level_miss_that_never_played_delivers_nothing(
+    six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No run is no check: the level miss unplayed must not pass as a miss."""
+    real = _fake_play({})
+
+    def level_miss_fails(plan):
+        records = real(plan)
+        records[deliver.PLANTED_LEVEL_MISS_CODE] = {"attempt": 2, "error": "RefusedScreenError"}
+        return records
+
+    trails = iter([TrailReading(False, "out")] + [TrailReading(True, "ok")] * 2)
+    monkeypatch.setattr(trail_mod, "judge_trail", lambda *a: next(trails))
+    monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_MISS)
+    monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u, **kw: six[:2])
+    codes = iter(["AAAAAAAAA1", "AAAAAAAAA2"])
+    rc = deliver.main(["--count", "1"], upload=lambda d: next(codes),
+                      play_all=level_miss_fails, out_root=tmp_path)
+    assert rc == deliver.EXIT_GRADER_FAILED
+    [run] = list(tmp_path.iterdir())
+    grader = json.loads((run / "deliver.json").read_text())["grader"]
+    assert grader.startswith("failed: planted miss 9SJW2ZA42P not judged")
+
+
+def test_a_rejected_level_miss_passes_and_both_misses_are_recorded(
+    six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rc, out, manifest = _deliver(six, tmp_path, monkeypatch,
+                                 miss_trail=TrailReading(False, "out"))
+    assert rc == 0
+    assert out.split() == ["AAAAAAAAA1", "AAAAAAAAA2"]
+    assert manifest["grader"] == "ok"
+    level = manifest["planted_level_miss"]
+    assert level["code"] == "9SJW2ZA42P"
+    assert level["sha256"] == deliver.PLANTED_LEVEL_MISS_SHA256
+    assert level["problems"] == [] and level["verdict"] == "not_finished"
+    assert manifest["planted_miss"]["problems"] == []
+
+
+@pytest.mark.skipif(not REAL_LEVEL_MISS_FRAMES.exists(), reason="s58-t15's frames not on disk")
+def test_the_real_frames_of_the_level_miss_grade_as_a_pass() -> None:
+    record = json.loads((REAL_LEVEL_MISS_FRAMES / "frames.json").read_text())
+    problems, verdict = deliver.grade_planted_miss(
+        deliver.planted_level_miss(), REAL_LEVEL_MISS_FRAMES, record,
+        deliver.PLANTED_LEVEL_MISS_CODE)
+    assert problems == []
+    assert verdict["delivered"] is False and verdict["label"] == "rejected"

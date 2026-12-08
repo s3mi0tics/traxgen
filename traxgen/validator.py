@@ -25,7 +25,14 @@ from traxgen.domain import (
     WallConstructionData,
 )
 from traxgen.graph import ConnectionStatus, start_goal_status
-from traxgen.heights import SMALL_HEIGHT, TOWER_SMALL, TOWERS, layer_base, node_heights
+from traxgen.heights import (
+    SMALL_HEIGHT,
+    STRAIGHT_RAIL,
+    TOWER_SMALL,
+    TOWERS,
+    layer_base,
+    node_heights,
+)
 from traxgen.hex import HEX_DIRECTIONS, HexVector
 from traxgen.inventory import (
     PIECE_CATALOG,
@@ -1174,11 +1181,12 @@ def _check_start_goal_connected(
 
 # --- RAIL_DROP_LIMIT -------------------------------------------------------
 
-# A STRAIGHT rail's most height difference, in small stackers, by its length
-# (hex distance). Past it the app does not draw the rail (s55-t11, t19: one and
-# two past each limit were not drawn; every drop up to these was played).
-# docs/refs/rail-specs.md's figures, and track_graph.RAIL_MAX_DROP's.
-_RAIL_MAX_RISE: dict[int, int] = {2: 5, 3: 7, 4: 8}
+# The app draws a STRAIGHT rail when the length between its ports fits a short,
+# medium or long rail (heights.STRAIGHT_RAIL, s58-t47). It is not a cap on the
+# drop: over 2 cells the app draws drops 21, 22 and 35 and not 6 or 34. On whole
+# drops up to two past the old limits of 5, 7 and 8 it gives their verdict.
+# track_graph.RAIL_MAX_DROP keeps those limits, since whether a marble rides a
+# steep rail is unmeasured.
 _PORT_GROUND_Y = 0.27  # a ground port, above its piece's base
 _SMALL_STACKER_Y = SMALL_HEIGHT  # heights.py's unit
 
@@ -1216,13 +1224,15 @@ def _rail_end_heights(course: Course) -> dict[tuple[int, int, int], int]:
 
 
 def _check_rail_drop_limit(course: Course, inventory: Inventory) -> Iterable[Violation]:
-    """RAIL_DROP_LIMIT: a STRAIGHT rail's ends may differ in height by at most its limit.
+    """RAIL_DROP_LIMIT: a STRAIGHT rail's ports must be a short, medium or long rail apart.
 
-    An end's height is its tile's height plus the port's height on that tile's
-    face. The tile is the one on the layer, or atop the stacker tower, that the
-    end's retainer names (`_rail_end_heights`), so a DROP on a level above a
+    The length is `heights.STRAIGHT_RAIL`'s: the cells apart and the drop between
+    the ends. An end's height is its tile's height plus the port's height on that
+    tile's face. The tile is the one on the layer, or atop the stacker tower, that
+    the end's retainer names (`_rail_end_heights`), so a DROP on a level above a
     CATCH in the same world cell is told apart from the CATCH (s55-t43). An end
-    with no height there is not read, and its rail is skipped.
+    with no height there is not read, and its rail is skipped, as is a rail whose
+    ends are not 2, 3 or 4 cells apart (INVENTORY_BUDGET_RAILS flags those).
     """
     retainers = _resolve_retainer_world_positions(course)
     heights = _rail_end_heights(course)
@@ -1242,25 +1252,28 @@ def _check_rail_drop_limit(course: Course, inventory: Inventory) -> Iterable[Vio
             continue
         wa = retainers[a.retainer_id] + a.cell_local_hex_pos
         wb = retainers[b.retainer_id] + b.cell_local_hex_pos
-        limit = _RAIL_MAX_RISE.get(wa.distance_to(wb))
+        cells = wa.distance_to(wb)
         ha, hb = height(a), height(b)
-        if limit is None or ha is None or hb is None:
+        if cells not in _STRAIGHT_DISTANCE_TO_LENGTH or ha is None or hb is None:
             continue
-        if abs(ha - hb) > limit + 0.01:
-            # Measured: one past the limit (s55-t19) and two past it (s55-t11)
-            # are both not drawn.
-            yield Violation(
-                severity=Severity.ERROR,
-                rule=Rule.RAIL_DROP_LIMIT,
-                message=(
-                    f"STRAIGHT rail {wa.distance_to(wb)} cells long joins heights "
-                    f"{ha:.1f} and {hb:.1f} small stackers, past its limit of {limit}: "
-                    "the app does not draw it (s55-t11, t19)"
-                ),
-                location=Location(
-                    rail_index=index, retainer_id=a.retainer_id, hex_position=a.cell_local_hex_pos
-                ),
-            )
+        drop = abs(ha - hb)
+        if STRAIGHT_RAIL.draws(cells, drop):
+            continue
+        span, off = STRAIGHT_RAIL.nearest(cells, drop)
+        yield Violation(
+            severity=Severity.ERROR,
+            rule=Rule.RAIL_DROP_LIMIT,
+            message=(
+                f"STRAIGHT rail {cells} cells long joins heights {ha:.1f} and {hb:.1f} "
+                f"small stackers: {STRAIGHT_RAIL.port_length(cells, drop):.2f} port to port, "
+                f"{off:+.2f} from a {RailLength(span).name} rail, outside "
+                f"-{STRAIGHT_RAIL.compress:g} to +{STRAIGHT_RAIL.stretch:g}: "
+                "the app does not draw it (s58-t47)"
+            ),
+            location=Location(
+                rail_index=index, retainer_id=a.retainer_id, hex_position=a.cell_local_hex_pos
+            ),
+        )
 
 
 # --- Rule registry --------------------------------------------------------

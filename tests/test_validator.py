@@ -2685,9 +2685,12 @@ def test_validate_gdzjza3j3t_against_unlimited_inventory_is_clean() -> None:
     )
 
 
-# --- RAIL_DROP_LIMIT (s55-t18, from s55-t11's rail boards) -------------------------
+# --- RAIL_DROP_LIMIT (s55-t18, from s55-t11's rail boards; a length since s58-t58) -----
 
 import scripts.rail_board as _rail_board  # noqa: E402
+from traxgen.heights import STRAIGHT_RAIL  # noqa: E402
+
+_CORPUS = Path.home() / "Claude" / "Projects" / "traxgen-corpus" / "raw"
 
 
 def _drop_violations(length: int, drop: int):
@@ -2718,6 +2721,74 @@ def test_a_rail_one_past_its_limit_is_an_error(length: int, drop: int) -> None:
 @pytest.mark.parametrize(("length", "drop"), [(2, 0), (2, 5), (3, 7), (4, 8), (2, -2)])
 def test_a_rail_within_its_limit_is_silent(length: int, drop: int) -> None:
     assert _drop_violations(length, drop) == []
+
+
+@pytest.mark.parametrize(("length", "drop"), [(2, 21), (2, 22), (2, 35), (3, 28)])
+def test_a_steep_rail_that_fits_a_longer_rail_is_silent(length: int, drop: int) -> None:
+    """s58-t29: drawn live on `5WJPCP7SHX`, each far past the old drop limit."""
+    assert _drop_violations(length, drop) == []
+
+
+@pytest.mark.parametrize(("length", "drop"), [(2, 34), (3, 27)])
+def test_a_steep_rail_just_past_a_rail_length_is_an_error(length: int, drop: int) -> None:
+    """s58-t43: not drawn live on `5WJPCP7SHX`, though a long rail is a little shorter."""
+    [v] = _drop_violations(length, drop)
+    assert "LONG rail" in v.message
+
+
+def test_the_length_rule_draws_these_drops_and_no_others() -> None:
+    """What the validator accepts, by cells apart, at RAIL_CELL 12.1 and RAIL_STRETCH 1.08.
+    The edge board `9JFXHJKODZ` tests (2, 36) and (3, 29): drawn means the cell is about
+    12.5, and both join these lists (s58-t47)."""
+    drawn = {n: [d for d in range(61) if STRAIGHT_RAIL.draws(n, d)] for n in (2, 3, 4)}
+    assert drawn == {
+        2: [0, 1, 2, 3, 4, 5, 21, 22, 35],
+        3: [0, 1, 2, 3, 4, 5, 6, 7, 28],
+        4: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+    }
+
+
+def test_the_validator_rule_is_the_probes_low_point() -> None:
+    """`scripts.probe_rail_limit` still holds its own copy of the rule (s58-t47); until it
+    imports this one, the two must name the same numbers."""
+    import scripts.probe_rail_limit as prl
+
+    assert STRAIGHT_RAIL.cell == prl.LENGTH_LOW.cell
+    assert STRAIGHT_RAIL.stretch == prl.LENGTH_LOW.stretch
+    assert STRAIGHT_RAIL.compress == prl.LENGTH_LOW.compress
+
+
+def _live_rail_courses() -> dict[str, Course]:
+    """The courses behind `probe_rail_limit.known_rails`, by the share code each was played as."""
+    import scripts.probe_rail_limit as prl
+    from scripts.probe_corpus_rails import repro_course
+    from traxgen.parser import parse_course
+
+    courses = {prl.RAIL_BOARD_CODES[name]: c for name, _, c in _rail_board.build_boards()}
+    courses |= {code: repro_course(drop) for drop, code in prl.REPRO_CODES.items()}
+    courses |= {prl.T21_CODES[name]: c for name, _, c in prl.build_boards(prl.T21_PLAN)}
+    ec5 = _CORPUS / "EC5F4HNDRB.course"
+    if ec5.exists():
+        courses["EC5F4HNDRB"] = parse_course(ec5.read_bytes())
+    return courses
+
+
+@pytest.mark.integration
+def test_every_rail_seen_live_gets_the_apps_verdict() -> None:
+    """The 39 rails with a live outcome (s55-t11, t19, t52; s58-t15, t29, t43, t47): the
+    validator flags exactly the ones the app did not draw. EC5F4HNDRB's two need the corpus."""
+    import scripts.probe_rail_limit as prl
+
+    known = prl.known_rails(_CORPUS)
+    flagged = {
+        code: {v.location.rail_index for v in _drop_rule(validate(c, _unlimited_inventory()))}
+        for code, c in _live_rail_courses().items()
+    }
+    wrong = [(k.source, k.index, k.drawn) for k in known
+             if (k.index in flagged[k.source.split()[0]]) is k.drawn]
+    assert wrong == []
+    assert len(known) == (39 if (_CORPUS / "EC5F4HNDRB.course").exists() else 37)
+    assert sum(not k.drawn for k in known) == 14  # 5 on s55's boards, 9 on s58-t21's
 
 
 # --- s55-t43: rail ends on level pieces and towers, transparent levels, pillar stackers ---
@@ -2789,21 +2860,19 @@ def test_a_rail_onto_a_level_piece_past_its_limit_is_an_error() -> None:
 
 def test_the_corpus_rails_one_past_onto_a_level_are_within_the_limit() -> None:
     """s55-t39 and t52: the six app-saved rails one past their limit onto a level are inside
-    it once a level tile stands 1 above its layer_height (s55-t61). The validator read 15
-    rails in 13 courses past their limit before it, and reads these 5 in 4 after: the four
-    between baseplate pieces 21 or 22 apart (s55-t39), and ANR3TFLSJG's 0-to-28, which no
-    level touches. None is new.
+    it once a level tile stands 1 above its layer_height (s55-t61). s57-t9: PIY8D8HQN4's
+    rail 129, onto a SMALL_LAYER, is a seventh.
 
-    s57-t9: since s57-t4 the parser reads PIY8D8HQN4 (TileKind 94+). Its rail 129, onto a
-    SMALL_LAYER one past by the old reading, is a seventh the raise clears; its nine flagged
-    rails join baseplate root tiles 16 to 29 past, the same population as the five."""
-    corpus = Path.home() / "Claude" / "Projects" / "traxgen-corpus" / "raw"
-    if not corpus.is_dir():
+    Under the drop limit the validator flagged 14 rails in 5 courses, all joining baseplate
+    root tiles 16 to 29 past it. Under the length rule (s58-t58) it flags 2: PIY8D8HQN4's
+    rails 86, (3, 27), and 95, (2, 34), the two drops the app refused live on `5WJPCP7SHX`
+    (s58-t43). The other 12, EC5F4HNDRB's two drawn live among them, fit a longer rail."""
+    if not _CORPUS.is_dir():
         pytest.skip("corpus not present")
     from traxgen.parser import parse_course
 
     flagged = set()
-    for path in sorted(corpus.glob("*.course")):
+    for path in sorted(_CORPUS.glob("*.course")):
         try:
             course = parse_course(path.read_bytes())
         except Exception:
@@ -2813,9 +2882,7 @@ def test_the_corpus_rails_one_past_onto_a_level_are_within_the_limit() -> None:
     one_past = {("2JCPSXVBWQ", 15), ("6RLIRZ87RW", 6), ("JLC8D7D7SJ", 67), ("KLISZQMOG4", 96),
                 ("O9XUC98I8I", 13), ("Q39WQRO8WX", 26), ("PIY8D8HQN4", 129)}
     assert not flagged & one_past
-    assert flagged == {("9AEECDMMIK", 2), ("EC5F4HNDRB", 5), ("EC5F4HNDRB", 14),
-                       ("KLISZQMOG4", 127), ("ANR3TFLSJG", 28),
-                       *(("PIY8D8HQN4", i) for i in (53, 73, 86, 95, 97, 108, 123, 146, 161))}
+    assert flagged == {("PIY8D8HQN4", 86), ("PIY8D8HQN4", 95)}
 
 
 def test_a_rail_end_naming_the_baseplate_is_read_at_the_baseplate_piece() -> None:

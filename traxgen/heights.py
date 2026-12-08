@@ -14,10 +14,14 @@ STACKER_SMALL are never tree nodes: they are the height a tile stands on
 `node_heights` is the one home for this arithmetic. It keeps each tile's layer,
 cell and tree node, which the validator needs to resolve a rail end by retainer;
 `tile_heights` is its world-cell view.
+
+`LengthRule` is what those heights decide for a STRAIGHT rail: whether the app
+draws it, from the length between its two ports (s58-t21, s58-t47).
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterator
 from dataclasses import dataclass
 
@@ -100,3 +104,51 @@ def tile_heights(course: Course) -> Iterator[tuple[TileKind, Cell, int]]:
     """Every tile's kind, world cell and height in small stackers above the baseplate."""
     for n in node_heights(course):
         yield n.kind, n.world_cell, n.height
+
+
+# --- Which STRAIGHT rails the app draws (s58-t21, s58-t47) ---------------------------
+#
+# A STRAIGHT rail comes in three lengths: short, medium and long, one, two and three
+# cells flat. The app draws one wherever the straight-line distance between its two
+# ports fits one of them. Ports sit on facing cell edges, so a rail whose ends are
+# `cells` apart spans `cells - 1` cells flat. A drop cap cannot fit what the app does:
+# over 2 cells it draws drops 21, 22 and 35 and not 6 or 34, and over 3 cells 28 and
+# not 8 or 27 (s58-t47). This rule fits all 39 rails seen live.
+#
+# The live rails allow RAIL_CELL from 12.075 to 12.647 (s58-t47). RAIL_CELL 12.1 with
+# RAIL_STRETCH 1.08 is s58-t21's point with only the cell moved. The edge board
+# `9JFXHJKODZ` decides it: if it draws (2, 36) and (3, 29), the cell is 12.5 with
+# RAIL_STRETCH 1.01 and RAIL_COMPRESS 0.63 instead.
+RAIL_CELL = 12.1  # a cell's width, in small stackers
+RAIL_STRETCH = 1.08  # how much longer than its flat length a rail may reach
+RAIL_COMPRESS = 0.0  # how much shorter
+RAIL_SPANS = (1, 2, 3)  # short, medium, long: cells spanned flat, port to port
+_EPS = 1e-6  # float noise: a vertical cannon's port puts a rail at 20.9999998
+
+
+@dataclass(frozen=True, slots=True)
+class LengthRule:
+    """A STRAIGHT rail is drawn when its port-to-port length lies from `span * cell -
+    compress` to `span * cell + stretch` for a span of 1, 2 or 3 (short, medium, long)."""
+
+    cell: float
+    stretch: float
+    compress: float = 0.0
+
+    def port_length(self, cells: int, drop: float) -> float:
+        """Port to port, in small stackers, for ends `cells` apart and `drop` apart in height."""
+        return math.hypot((cells - 1) * self.cell, drop)
+
+    def nearest(self, cells: int, drop: float) -> tuple[int, float]:
+        """The span (1, 2, 3) whose length is nearest the rail's, and the rail's length minus it."""
+        length = self.port_length(cells, drop)
+        span = min(RAIL_SPANS, key=lambda k: abs(length - k * self.cell))
+        return span, length - span * self.cell
+
+    def draws(self, cells: int, drop: float) -> bool:
+        """True if the app draws a STRAIGHT rail with ends `cells` apart and `drop` apart."""
+        _, off = self.nearest(cells, drop)
+        return -self.compress - _EPS <= off <= self.stretch + _EPS
+
+
+STRAIGHT_RAIL = LengthRule(cell=RAIL_CELL, stretch=RAIL_STRETCH, compress=RAIL_COMPRESS)

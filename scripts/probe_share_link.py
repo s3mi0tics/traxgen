@@ -58,8 +58,7 @@ def watch(ctx: AdbContext, folder, label: str) -> list[str]:
 
 
 def main(codes: list[str]) -> int:
-    from scripts.emulator import session
-    from scripts.sweep_starter_rotation import menu_arrival_record
+    from scripts.emulator import menu_arrival_record, session
 
     OUT.mkdir(parents=True, exist_ok=True)
     record: dict[str, object] = {}

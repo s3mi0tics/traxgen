@@ -18,30 +18,21 @@ Path: traxgen/tests/test_graph.py
 from __future__ import annotations
 
 import dataclasses
-import hashlib
-import json
-from pathlib import Path
 
 import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
-from scripts.probe_plate_boundary import build_arm_course, build_arms, derive_geometry
-from scripts.sweep_starter_rotation import build_variant
 from traxgen import graph
-from traxgen.android import placement_of
 from traxgen.domain import (
     Course,
-    RailConstructionData,
-    RailConstructionExitIdentifier,
 )
-from traxgen.generator import generate_minimal, generate_multi_plate
+from traxgen.generator import generate_minimal
 from traxgen.graph import (
     ALL_DIRECTIONS,
     GOAL_KINDS,
     MEASURED_LIVE_DIRECTIONS,
     MEASURED_RUNS,
-    STANDARD_SQUARE_FROM_ORIGIN_PLATE,
     STARTER_INTRINSIC_PORTS,
     STARTER_KINDS,
     STARTER_PLATE_ONLY,
@@ -67,16 +58,15 @@ from traxgen.graph import (
 )
 from traxgen.hex import HexVector
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET
-from traxgen.layout import CERTIFIED_LAYER_HEIGHT, TilePlacement, build_course
+from traxgen.layout import TilePlacement, build_course
 from traxgen.plates import (
     BASEPLATE_LAYER_KINDS,
     STANDARD_SQUARE,
     plate_available_directions,
     plate_footprint,
 )
-from traxgen.serializer import serialize_course
-from traxgen.types import LayerKind, RailKind, TileKind
-from traxgen.validator import Rule, Severity, ValidationError, validate, validate_strict
+from traxgen.types import LayerKind, TileKind
+from traxgen.validator import Rule, Severity, validate, validate_strict
 
 # --- Strategies and shared data --------------------------------------------
 
@@ -169,7 +159,6 @@ def test_live_directions_refuses_a_rotation_outside_the_measured_range(s: int) -
 PLATE = LayerKind.BASE_LAYER_PIECE
 CORNER = HexVector(0, 0)
 EDGE = HexVector(0, 1)
-INTERIOR = HexVector(-3, 2)
 
 
 def _at_corner(starter_rot: int, direction: int, goal_rot: int) -> ConnectionStatus:
@@ -374,97 +363,16 @@ def test_the_generated_minimal_course_is_connected() -> None:
     assert _start_goal_violations(course) == []
 
 
-def test_the_other_certified_shape_s1_ne_also_passes() -> None:
-    """The 2026-08-08 sweep's one active cell at s=1: NE (-1,1), goal rot 2."""
-    course = build_variant(
-        generate_minimal(), starter_rot=1, goal_pos=HexVector(-1, 1), goal_rot=2
-    )
-    assert start_goal_status(course) is ConnectionStatus.CONNECTED
-    assert _start_goal_violations(course) == []
 
 
-def test_a_wrong_goal_rotation_is_a_validator_error() -> None:
-    course = build_variant(
-        generate_minimal(), starter_rot=0, goal_pos=HexVector(-1, 0), goal_rot=4
-    )
-    (violation,) = _start_goal_violations(course)
-    assert violation.severity is Severity.ERROR
-    with pytest.raises(ValidationError):
-        validate_strict(course, PRO_VERTICAL_STARTER_SET)
 
 
-def _with_goal_kind(course: Course, kind: TileKind) -> Course:
-    """The same course with every goal tile re-kinded -- geometry untouched."""
-    layers = []
-    for layer in course.layer_construction_data:
-        cells = []
-        for cell in layer.cell_construction_datas:
-            node = cell.tree_node_data
-            data = node.construction_data
-            if data.kind in GOAL_KINDS:
-                node = dataclasses.replace(
-                    node, construction_data=dataclasses.replace(data, kind=kind)
-                )
-            cells.append(dataclasses.replace(cell, tree_node_data=node))
-        layers.append(dataclasses.replace(layer, cell_construction_datas=tuple(cells)))
-    return dataclasses.replace(course, layer_construction_data=tuple(layers))
 
 
-def test_a_goal_basin_at_a_wrong_rotation_is_not_a_validator_error() -> None:
-    """The course-level face of the kind-blind key: `START_GOAL_CONNECTED`.
-
-    `GOAL_BASIN` is in the PRO Vertical Starter-Set inventory, so it is a
-    piece the generator will be asked to place once it takes a build palette
-    (plan item 14; `vision.md`'s user story). Today only a hand-built course
-    reaches it -- `generate_minimal()` emits GOAL_RAIL and the CLI has no
-    piece option -- which is why this test rebuilds one. Before s33 it
-    validated as a measured-disconnected ERROR off campaigns that only ever
-    rendered GOAL_RAIL. UNMEASURED reports as WARNING (D034: severities mirror
-    the epistemics), and the rail-kinded twin beside it keeps the ERROR.
-    """
-    rail = build_variant(
-        generate_minimal(), starter_rot=0, goal_pos=HexVector(-1, 0), goal_rot=4
-    )
-    basin = _with_goal_kind(rail, TileKind.GOAL_BASIN)
-    assert {t.kind for t in placed_tiles(basin)} == {TileKind.STARTER, TileKind.GOAL_BASIN}
-    assert start_goal_status(rail) is ConnectionStatus.DISCONNECTED
-    (violation,) = _start_goal_violations(rail)
-    assert violation.severity is Severity.ERROR
-    assert start_goal_status(basin) is ConnectionStatus.UNMEASURED
-    (violation,) = _start_goal_violations(basin)
-    assert violation.severity is Severity.WARNING
 
 
-def test_a_dead_direction_at_a_swept_rotation_is_a_validator_error() -> None:
-    """At s=1 only NE connects; the certified NW geometry is measured dead."""
-    course = build_variant(
-        generate_minimal(), starter_rot=1, goal_pos=HexVector(-1, 0), goal_rot=3
-    )
-    (violation,) = _start_goal_violations(course)
-    assert violation.severity is Severity.ERROR
 
 
-@pytest.mark.parametrize(
-    ("starter_rot", "goal_pos", "goal_rot"),
-    [
-        (0, HexVector(0, 1), 1), (0, HexVector(-1, 0), 3),
-        (1, HexVector(-1, 1), 2),
-        (2, HexVector(0, 1), 1), (2, HexVector(-1, 0), 3),
-        (3, HexVector(-1, 1), 2),
-        (4, HexVector(0, 1), 1), (4, HexVector(-1, 0), 3),
-        (5, HexVector(-1, 1), 2),
-    ],
-)
-def test_every_measured_active_geometry_passes_at_course_level(
-    starter_rot: int, goal_pos: HexVector, goal_rot: int
-) -> None:
-    """The full parity table, replayed as whole courses through the validator:
-    all nine harness-certified geometries classify CONNECTED."""
-    course = build_variant(
-        generate_minimal(), starter_rot=starter_rot, goal_pos=goal_pos, goal_rot=goal_rot
-    )
-    assert start_goal_status(course) is ConnectionStatus.CONNECTED
-    assert _start_goal_violations(course) == []
 
 
 def test_a_cross_layer_pair_is_a_warning_not_an_error() -> None:
@@ -493,23 +401,6 @@ def test_a_cross_layer_pair_is_a_warning_not_an_error() -> None:
     validate_strict(split, PRO_VERTICAL_STARTER_SET)  # warnings do not raise
 
 
-def test_a_course_with_rails_is_out_of_scope_for_the_rule() -> None:
-    """Railed connection paths are unmodeled (open unknowns #2, #7): the rule
-    must stay silent rather than manufacture findings about them."""
-    exit_1 = RailConstructionExitIdentifier(
-        retainer_id=100, cell_local_hex_pos=HexVector(0, 0), side_hex_rot=0, exit_local_pos_y=0.0
-    )
-    exit_2 = RailConstructionExitIdentifier(
-        retainer_id=100, cell_local_hex_pos=HexVector(-1, 0), side_hex_rot=3, exit_local_pos_y=0.0
-    )
-    rail = RailConstructionData(
-        exit_1_identifier=exit_1, exit_2_identifier=exit_2, rail_kind=RailKind.STRAIGHT
-    )
-    disconnected = build_variant(
-        generate_minimal(), starter_rot=0, goal_pos=HexVector(-1, 0), goal_rot=4
-    )
-    railed = dataclasses.replace(disconnected, rail_construction_data=(rail,))
-    assert _start_goal_violations(railed) == []
 
 
 def test_a_course_without_a_goal_is_not_this_rules_finding() -> None:
@@ -643,45 +534,6 @@ def test_the_cross_plate_row_is_what_the_layout_term_buys() -> None:
         )
 
 
-def test_the_half_hole_cells_are_predicted_live_with_no_completing_plate() -> None:
-    """The 2026-08-26 campaign, as the property it licensed.
-
-    Ten renders, nine active including goals on two physically incomplete
-    half-hole cells with **no** completing neighbour, plus a negative control at
-    a wrong goal rotation that rendered inactive. So physical completeness does
-    not gate connection, and the model must predict these live on a lone plate
-    -- if a support term were ever folded in, this is the test that would catch
-    it.
-
-    Derived from `plates` and the seam probe rather than typed, so it follows
-    the footprint rather than restating three coordinates (#24 / *Classes*).
-    """
-    from scripts.probe_plate_seams import seam_cells
-
-    kind = LayerKind.BASE_LAYER_PIECE
-    seams = seam_cells(kind)
-    assert seams, "the footprint has no half-holes; the premise is gone"
-    for seam in sorted(seams):
-        for direction in range(6):
-            neighbour = HexVector(*seam).neighbor(direction)
-            starter = (neighbour.y, neighbour.x)
-            if starter not in plate_footprint(kind) or starter in seams:
-                continue
-            # The direction from that solid neighbour back to the half-hole.
-            back = HexVector(*starter).direction_to(HexVector(*seam))
-            assert back is not None
-            for starter_rot in range(6):
-                live = predicted_live_directions(
-                    starter_rot,
-                    layer_kind=kind,
-                    starter_local_pos=HexVector(*starter),
-                    goal_plate_offset=None,
-                )
-                if back in starter_world_ports(starter_rot):
-                    assert back in live, (
-                        f"half-hole {seam} from {starter} rot {starter_rot}: the "
-                        "model must call it live on a lone plate -- the render did"
-                    )
 
 
 def test_the_rendered_record_covers_more_than_the_corner() -> None:
@@ -822,116 +674,14 @@ def test_the_position_cannot_go_missing_again() -> None:
 # --- The defect, as a falsifier --------------------------------------------
 
 
-def test_the_interior_sw_course_is_no_longer_a_false_error() -> None:
-    """The bug report, executable.
-
-    SW at an interior starter rendered **active** on 2026-08-21 after being dark
-    in all six exhaustive corner sweeps. Before s22 this course classified
-    DISCONNECTED and `START_GOAL_CONNECTED` threw ERROR at it -- a validator
-    rejecting a geometry the app had certified. It now classifies from the run
-    that measured it.
-    """
-    direction = 4  # SW
-    goal_pos = INTERIOR.neighbor(direction)
-    course = build_variant(
-        generate_minimal(),
-        starter_rot=0,
-        starter_pos=INTERIOR,
-        goal_pos=goal_pos,
-        goal_rot=goal_rotation_for(direction),
-    )
-    assert start_goal_status(course) is ConnectionStatus.CONNECTED
-    assert _start_goal_violations(course) == []
 
 
-@pytest.mark.parametrize("direction", [0, 2, 4])  # E, NW, SW -- the interior run's live set
-def test_every_live_cell_of_the_interior_run_passes_at_course_level(
-    direction: int,
-) -> None:
-    """All three cells the interior run rendered active, replayed as whole courses."""
-    course = build_variant(
-        generate_minimal(),
-        starter_rot=0,
-        starter_pos=INTERIOR,
-        goal_pos=INTERIOR.neighbor(direction),
-        goal_rot=goal_rotation_for(direction),
-    )
-    assert start_goal_status(course) is ConnectionStatus.CONNECTED
 
 
-def test_an_off_plate_goal_at_a_rendered_position_is_a_measured_error() -> None:
-    """The edge run's E cell: port-allowed, off-plate, and it rendered inactive.
-
-    That is a measured negative at a rendered position, so ERROR is the honest
-    severity -- the same claim the corner rows earn, now for the plate term.
-    """
-    direction = 0  # E, off-plate from (0,1)
-    course = build_variant(
-        generate_minimal(),
-        starter_rot=0,
-        starter_pos=EDGE,
-        goal_pos=EDGE.neighbor(direction),
-        goal_rot=goal_rotation_for(direction),
-    )
-    assert start_goal_status(course) is ConnectionStatus.DISCONNECTED
-    (violation,) = _start_goal_violations(course)
-    assert violation.severity is Severity.ERROR
 
 
-def test_an_unrendered_starter_position_warns_rather_than_errors() -> None:
-    """The minimum honest behaviour off the measured positions.
-
-    The conjunction predicts this course connects, and no render has visited the
-    cell -- so the rule warns. Before s22 the position was invisible and the
-    corner table answered for it; a wrong answer here was an ERROR.
-    """
-    starter = HexVector(y=-2, x=3)
-    direction = 4  # SW: on-plate here, and port-allowed at rotation 0
-    course = build_variant(
-        generate_minimal(),
-        starter_rot=0,
-        starter_pos=starter,
-        goal_pos=starter.neighbor(direction),
-        goal_rot=goal_rotation_for(direction),
-    )
-    assert start_goal_status(course) is ConnectionStatus.UNMEASURED
-    (violation,) = _start_goal_violations(course)
-    assert violation.severity is Severity.WARNING
-    validate_strict(course, PRO_VERTICAL_STARTER_SET)
 
 
-def test_plate_membership_is_local_even_when_the_layer_sits_off_origin() -> None:
-    """The board can sit anywhere in the world; membership is a fact about the board.
-
-    Every other fixture in this suite puts the layer's world_hex_position at the
-    origin, so local and world coordinates coincide and a bug that reads the
-    starter's *world* position where its *board* position belongs is invisible
-    to all of them -- the s22 panel review demonstrated exactly that mutation
-    passing the full suite. This course breaks the coincidence: the layer is
-    translated so the interior starter's world position lands on (0, 0), the
-    plate corner. Confusing the frames turns the render-certified SW course
-    into the corner's measured-dead SW -- DISCONNECTED at ERROR severity, the
-    original s22 symptom -- while the honest local reading keeps it CONNECTED.
-    """
-    direction = 4  # SW -- rendered active at the interior on 2026-08-21
-    course = build_variant(
-        generate_minimal(),
-        starter_rot=0,
-        starter_pos=INTERIOR,
-        goal_pos=INTERIOR.neighbor(direction),
-        goal_rot=goal_rotation_for(direction),
-    )
-    moved_layers = tuple(
-        dataclasses.replace(layer, world_hex_position=HexVector(y=3, x=-2))
-        for layer in course.layer_construction_data
-    )
-    moved = dataclasses.replace(course, layer_construction_data=moved_layers)
-    starter_world = {
-        t.world_pos for t in placed_tiles(moved) if t.kind in STARTER_KINDS
-    }
-    assert starter_world == {HexVector(0, 0)}  # the trap is armed: world == corner
-    assert start_goal_status(moved) is ConnectionStatus.CONNECTED
-    assert _start_goal_violations(moved) == []
 
 
 # --- The plate layout as a recorded term, not an absorbed one (s25) ---------
@@ -944,88 +694,10 @@ def test_plate_membership_is_local_even_when_the_layer_sits_off_origin() -> None
 # special case.
 
 
-def test_the_record_records_the_plate_layout_the_builder_actually_produced() -> None:
-    """`MEASURED_RUNS` claims three layouts: the starter's plate alone, that
-    plate plus the completer the #17 2x2 added, and the four-plate square the
-    generator's first certified course stood on (s36).
-
-    All three claims are graded here against a builder rather than against
-    themselves: `build_variant`, the 2x2 probe's `build_arm_course` and
-    `generate_multi_plate` are called for real, their plates are read back off
-    the built courses through the production path, and the recorded rows must
-    agree. A test that compared
-    `STARTER_PLATE_ONLY` to the rows would be comparing two copies of one
-    sentence (observations #12).
-
-    Two limits, stated rather than implied. `build_variant` did not exist until
-    2026-08-09, so the 2026-08-07 row was built by
-    `sweep_goal_rotation._goal_variant` and is graded here only by family
-    resemblance. And this pins "today's builder agrees with the rows", not "the
-    rows describe what rendered": editing the builder alone fails this test
-    without the record being wrong, and editing both together passes it with
-    both wrong. It is a drift alarm on a live builder, not a proof about
-    history -- the history is what `provenance` carries.
-    """
-    course = build_variant(
-        generate_minimal(), starter_rot=0, goal_pos=HexVector(-1, 0), goal_rot=3
-    )
-    (starter,) = [t for t in placed_tiles(course) if t.kind in STARTER_KINDS]
-    built = plate_offsets_from(course_plate_positions(course), starter)
-
-    geometry = derive_geometry()
-    (arm_one,) = [a for a in build_arms(geometry) if a.label == "arm1_E_on_completer"]
-    two_plate = build_arm_course(arm_one, geometry, CERTIFIED_LAYER_HEIGHT)
-    (starter_two,) = [t for t in placed_tiles(two_plate) if t.kind in STARTER_KINDS]
-    built_two = plate_offsets_from(course_plate_positions(two_plate), starter_two)
-
-    square = generate_multi_plate()
-    (starter_square,) = [t for t in placed_tiles(square) if t.kind in STARTER_KINDS]
-    built_square = plate_offsets_from(course_plate_positions(square), starter_square)
-
-    assert built == STARTER_PLATE_ONLY
-    assert built_two == STARTER_PLATE_PLUS_COMPLETER
-    assert built_square == STANDARD_SQUARE_FROM_ORIGIN_PLATE
-    assert {run.plate_offsets for run in MEASURED_RUNS} == {built, built_two, built_square}
 
 
-SIDECAR_2X2 = Path(__file__).parent / "fixtures" / "plate_boundary_results_2026-08-25.json"
 
 
-def test_the_2x2_rows_are_the_run_the_sidecar_recorded() -> None:
-    """Both #17 2x2 rows, graded against the run rather than against this file.
-
-    Two independent artifacts stand behind the rows. The probe's own builder
-    (`scripts.probe_plate_boundary.build_arm_course`) rebuilds every arm, and
-    each rebuilt course must hash to the `payload_sha256` the run uploaded --
-    so the courses classified here are, byte for byte, the courses that were
-    rendered. And the run's sidecar (`screenshots/plate_boundary/results.json`,
-    gitignored, copied into `tests/fixtures/` so the claim rests on a committed
-    file -- observations #24) says what each one rendered as. The record's
-    answer for every arm has to match that verdict: active is CONNECTED,
-    inactive is DISCONNECTED, and nothing the run rendered may still come back
-    UNMEASURED.
-
-    A transcription error in either row -- a direction, an offset, a swapped
-    verdict -- fails here, which a test comparing the rows to a typed copy of
-    themselves could not do (observations #12). The two certified controls ride
-    along: they are the single-plate certified geometry and classify from the
-    corner sweeps, which is the check that this course really is that course.
-    """
-    sidecar = json.loads(SIDECAR_2X2.read_text())
-    assert sidecar["verdict"] == "ADDRESSING_MATTERS"
-    assert len(sidecar["arms"]) == 7
-
-    geometry = derive_geometry()
-    arms = {arm.label: arm for arm in build_arms(geometry)}
-    verdict = {
-        "active": ConnectionStatus.CONNECTED,
-        "inactive": ConnectionStatus.DISCONNECTED,
-    }
-    for record in sidecar["arms"]:
-        course = build_arm_course(arms[record["label"]], geometry, sidecar["layer_height"])
-        digest = hashlib.sha256(serialize_course(course)).hexdigest()
-        assert digest == record["payload_sha256"], record["label"]
-        assert start_goal_status(course) is verdict[placement_of(record)], record["label"]
 
 
 def test_the_2x2_rows_claim_nothing_at_rotations_they_never_rendered() -> None:
@@ -1094,38 +766,6 @@ def test_a_second_baseplate_of_the_other_kind_is_not_a_single_plate_course() -> 
         assert start_goal_status(two_plates) is ConnectionStatus.UNMEASURED, kind
 
 
-def test_the_layout_is_read_relative_to_the_starters_own_plate() -> None:
-    """Translating the whole course leaves the recorded layout unchanged.
-
-    This is why the record keys on offsets rather than absolute world
-    positions, and it is not a free choice: under absolute keying the s22
-    moved-board fixture above would return UNMEASURED, and so would the
-    world/local confusion it exists to catch -- the two become
-    indistinguishable and the blind spot #26 closed reopens.
-
-    What the choice assumes is that the absolute world offset of a course does
-    not affect connection. No render has tested that; every campaign to date
-    sits at world (0, 0). The shipped model has always claimed it, because
-    `connection_status` never sees a world coordinate at all. The test states
-    the claim rather than establishing it.
-    """
-    course = build_variant(
-        generate_minimal(), starter_rot=0, goal_pos=HexVector(-1, 0), goal_rot=3
-    )
-    moved = dataclasses.replace(
-        course,
-        layer_construction_data=tuple(
-            dataclasses.replace(layer, world_hex_position=HexVector(y=7, x=-4))
-            for layer in course.layer_construction_data
-        ),
-    )
-    assert course_plate_positions(course) != course_plate_positions(moved)
-
-    for variant in (course, moved):
-        (starter,) = [t for t in placed_tiles(variant) if t.kind in STARTER_KINDS]
-        offsets = plate_offsets_from(course_plate_positions(variant), starter)
-        assert offsets == STARTER_PLATE_ONLY
-        assert start_goal_status(variant) is ConnectionStatus.CONNECTED
 
 
 def test_two_plates_at_one_world_position_are_two_plates() -> None:

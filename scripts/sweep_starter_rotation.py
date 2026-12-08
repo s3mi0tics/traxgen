@@ -115,15 +115,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from scripts.emulator import start_campaign
 from traxgen.android import (
-    AdbContext,
     AndroidAutomationError,
-    MenuArrival,
     assert_emulator_ready,
     placement_of,
-    read_app_version,
     render_course,
-    reset_to_main_menu,
     resolve_context,
 )
 from traxgen.domain import Course
@@ -446,69 +443,6 @@ def _load_resume(path: Path, cells: list[StarterCell]) -> int:
             cell.code = got.get("code")
             restored += 1
     return restored
-
-
-# --- Campaign start (plan item 16) -------------------------------------------
-#
-# Every campaign used to reset the app and then sleep `SETTLE_SECONDS` (35s)
-# before its first tap, or reset and throw the wait's numbers away. The sleep
-# was a guess, too short after a cold boot (s32), and blind to a wrong screen.
-# `reset_to_main_menu` has waited for the main menu itself since s32 (D072), so
-# the sleep was only ever extra time. This is the one start every campaign in
-# the sweep and probe families now shares, so a fourth copy of it is not
-# written. Its proper home is `scripts/emulator.py`, beside `session()`; it
-# lives here because this task's scope did not reach that file (s57-t19).
-
-
-def menu_arrival_record(arrival: MenuArrival) -> dict[str, object]:
-    """A menu arrival as plain JSON values, with the line stderr printed.
-
-    The same shape `render_course.py` writes, so one reader fits both sidecars.
-    """
-    return {
-        "elapsed": arrival.elapsed,
-        "polls": arrival.polls,
-        "distance": arrival.distance,
-        "unreadable": list(arrival.unreadable),
-        "line": arrival.line(),
-    }
-
-
-def start_campaign(ctx: AdbContext, meta: dict, frame_dir: Path) -> bool:
-    """Read the app version once, then relaunch the app and wait for its main menu.
-
-    Writes into `meta`, which the caller writes as its sidecar:
-
-    * `app_version`, and `app_version_error` when the reading is None. A failed
-      read is recorded, never raised: the campaign can still run, and the
-      sidecar says why the version is missing.
-    * `menu_arrivals`, the wait's `MenuArrival` appended as a record.
-    * `menu_wait_error` when the wait fails, with any notes the error carries.
-
-    Returns False when the wait failed. The caller then renders nothing: a run
-    that never reached the main menu taps on whatever screen it found (D072).
-    A wait that times out leaves its last frame in `frame_dir`.
-    """
-    try:
-        version = read_app_version(ctx)
-    except Exception as exc:  # the sidecar must survive a device that does not answer
-        meta["app_version"] = None
-        meta["app_version_error"] = f"{type(exc).__name__}: {exc}"
-    else:
-        meta["app_version"] = version
-        if version is None:
-            meta["app_version_error"] = "dumpsys package carried no versionName"
-    print("relaunching the app and waiting for the main menu...", file=sys.stderr)
-    try:
-        arrival = reset_to_main_menu(ctx, timeout_frame_dir=frame_dir)
-    except AndroidAutomationError as exc:
-        notes = list(getattr(exc, "__notes__", ()))
-        meta["menu_wait_error"] = "; ".join([f"{type(exc).__name__}: {exc}", *notes])
-        print(f"main-menu wait FAILED: {meta['menu_wait_error']}", file=sys.stderr)
-        return False
-    print(arrival.line(), file=sys.stderr)
-    meta.setdefault("menu_arrivals", []).append(menu_arrival_record(arrival))
-    return True
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:

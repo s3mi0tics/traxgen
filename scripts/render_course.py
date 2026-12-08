@@ -67,6 +67,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from scripts.chime import chime
+from scripts.emulator import menu_arrival_record
 from traxgen.android import (
     DEFAULT_SCREENSHOT_DIR,
     AdbContext,
@@ -161,17 +162,6 @@ def _error_record(exc: BaseException) -> dict[str, object]:
         if value is not None:
             record[key] = str(value) if isinstance(value, Path) else value
     return record
-
-
-def _arrival_record(arrival: MenuArrival) -> dict[str, object]:
-    """A menu arrival as plain JSON values, with the line stderr printed."""
-    return {
-        "elapsed": arrival.elapsed,
-        "polls": arrival.polls,
-        "distance": arrival.distance,
-        "unreadable": list(arrival.unreadable),
-        "line": arrival.line(),
-    }
 
 
 def _trail_of(result: RenderResult, course: Course | None) -> TrailReading | None:
@@ -466,7 +456,7 @@ def _render(args: argparse.Namespace, code: str, record: RunRecord) -> int:
 
     def on_menu(arrival: MenuArrival) -> None:
         print(arrival.line(), file=sys.stderr)
-        record.menu_arrivals.append(_arrival_record(arrival))
+        record.menu_arrivals.append(menu_arrival_record(arrival))
 
     def on_fail(attempt: int, exc: AndroidAutomationError) -> None:
         record.failed_attempts.append({"attempt": attempt, **_error_record(exc)})

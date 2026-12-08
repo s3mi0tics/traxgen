@@ -87,13 +87,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from scripts.emulator import start_campaign
 from scripts.sweep_starter_rotation import (
     DIR_E,
     DIR_NW,
     DIR_W,
     build_variant,
     direction_position,
-    start_campaign,
 )
 from traxgen.android import (
     AndroidAutomationError,

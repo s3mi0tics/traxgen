@@ -66,8 +66,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+from scripts.emulator import menu_arrival_record, start_campaign
 from scripts.probe_plate_seams import find_tiling_delta
-from scripts.sweep_starter_rotation import menu_arrival_record, start_campaign
 from traxgen.android import (
     AdbContext,
     AndroidAutomationError,

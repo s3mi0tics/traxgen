@@ -1,8 +1,8 @@
 # s58-t64 — the night runner records load before every boot
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** (written at close)
+**In one paragraph:** The night runner now records the Mac's three load averages before every boot, beside swap and memory free. It only records them. A failed read is null and old night.json files still load.
 
 ## Open (written before the work)
 
@@ -19,10 +19,10 @@
 
 ## Close
 
-- **What happened:**
-- **What changed:**
-- **Evidence:**
-- **Decisions made inside the task:**
-- **For the record:**
-- **Friction:**
-- **Next:**
+- **What happened:** I added the load averages to the night runner. It reads them before each boot, next to swap and memory free. Nothing uses them to stop the night.
+- **What changed:** `scripts/night.py` has `read_load_avg()`, a `load_avg` field on every round, and the same reading in the stop record. `tests/test_night.py` has five new tests and one edited test.
+- **Evidence:** 111 affected tests pass; ruff clean. task_check: `s58-t64: in scope -- 3 files changed since open commit 70786cf, all declared`
+- **Decisions made inside the task:** The reading is a list of three numbers (1, 5, 15 minutes), rounded to 2 places, from `os.getloadavg()`. A failed read stores null. Old night.json files load because the field defaults to null.
+- **For the record:** Every round in night.json now carries `load_avg` [1, 5, 15 min], read before its boot. It is recorded only; no stop rule uses it. A rule needs more nights of readings first.
+- **Friction:** None.
+- **Next:** After a night or two, compare `load_avg` on dead boots with good ones, then decide on a rule.

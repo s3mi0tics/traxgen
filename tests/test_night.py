@@ -262,6 +262,7 @@ def _night(tmp_path: Path, rounds: list[dict] | None, fake: FakeDeliver, *,
            clock: Clock | None = None, extra: tuple[str, ...] = (),
            memory_free: Callable[[], float | None] = lambda: 59.0,
            probe: FakeProbe | None = None, judge: FakeJudge | None = None,
+           load_avg: Callable[[], list[float] | None] = lambda: [27.0, 40.5, 12.0],
            ) -> tuple[int, dict, list[str]]:
     """main() over a plan with the fakes; returns (exit, night.json, printed lines)."""
     lines: list[str] = []
@@ -270,7 +271,7 @@ def _night(tmp_path: Path, rounds: list[dict] | None, fake: FakeDeliver, *,
         argv = ["--plan", str(_plan(tmp_path, rounds)), *argv]
     rc = night.main(argv, deliver=fake, probe=probe or FakeProbe([]),
                     judge=judge or FakeJudge([]), swap_mb=swap, memory_free=memory_free,
-                    now=clock or Clock(), night_root=tmp_path / "night",
+                    load_avg=load_avg, now=clock or Clock(), night_root=tmp_path / "night",
                     deliver_root=tmp_path / "deliver", out=lines.append)
     return rc, _night_json(tmp_path), lines
 
@@ -453,6 +454,47 @@ def test_memory_that_cannot_be_read_is_null_and_the_night_goes_on(tmp_path: Path
     assert [r["swap_mb"] for r in data["rounds"]] == [1024.0, 1024.0]
 
 
+def test_every_round_and_the_stop_record_carry_the_load_averages(tmp_path: Path) -> None:
+    fake = FakeDeliver([played(), played()])
+    rc, data, _ = _night(tmp_path, [ROUND8, ROUND8], fake)
+    assert rc == 0
+    assert [r["load_avg"] for r in data["rounds"]] == [[27.0, 40.5, 12.0]] * 2
+
+
+def test_the_stop_record_carries_the_load_averages(tmp_path: Path) -> None:
+    rc, data, _ = _night(tmp_path, [ROUND8], FakeDeliver([played()]), swap=lambda: 6144.0)
+    assert rc == 3
+    assert data["stopped"]["before"]["load_avg"] == [27.0, 40.5, 12.0]
+
+
+def test_load_that_cannot_be_read_is_null_and_decides_nothing(tmp_path: Path) -> None:
+    def broken() -> list[float] | None:
+        raise OSError("no load average")
+
+    fake = FakeDeliver([played(), played()])
+    rc, data, _ = _night(tmp_path, [ROUND8, ROUND8], fake, load_avg=broken)
+    assert rc == 0
+    assert [r["load_avg"] for r in data["rounds"]] == [None, None]
+
+
+def test_a_huge_load_does_not_stop_the_night(tmp_path: Path) -> None:
+    fake = FakeDeliver([played()])
+    rc, data, _ = _night(tmp_path, [ROUND8], fake, load_avg=lambda: [59.0, 59.0, 59.0])
+    assert rc == 0
+    assert data["rounds"][0]["load_avg"] == [59.0, 59.0, 59.0]
+
+
+def test_read_load_avg_gives_three_numbers_or_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(night.os, "getloadavg", lambda: (1.234, 2.0, 3.0))
+    assert night.read_load_avg() == [1.23, 2.0, 3.0]
+
+    def broken() -> tuple[float, float, float]:
+        raise OSError
+
+    monkeypatch.setattr(night.os, "getloadavg", broken)
+    assert night.read_load_avg() is None
+
+
 def test_an_old_night_json_without_the_readings_resumes(tmp_path: Path) -> None:
     readings = iter([1.0, 6000.0])
     _night(tmp_path, [ROUND8, ROUND8], FakeDeliver([played()]), swap=lambda: next(readings))
@@ -460,11 +502,12 @@ def test_an_old_night_json_without_the_readings_resumes(tmp_path: Path) -> None:
     path = folder / "night.json"
     data = json.loads(path.read_text())
     for r in data["rounds"]:
-        for key in ("swap_mb", "memory_free_pct", "read_at"):
+        for key in ("swap_mb", "memory_free_pct", "read_at", "load_avg"):
             del r[key]
     path.write_text(json.dumps(data))
     loaded = night.Night.load(folder)
     assert loaded.rounds[0].swap_mb is None
+    assert loaded.rounds[0].load_avg is None
     rc = night.main(["--resume", str(folder)], deliver=FakeDeliver([played()]),
                     swap_mb=lambda: 7.0, memory_free=lambda: 40.0,
                     now=Clock(START + timedelta(hours=1)),

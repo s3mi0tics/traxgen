@@ -456,3 +456,12 @@ TASK-OPEN s57-t21 base=1465794 scope=scripts/deliver.py,tests/test_deliver.py,sc
 TASK-CLOSED s57-t21 DONE
 CLOSED s57
 STEP-BLOCKED close 6/8 push not available here
+OPENED s58 2026-12-07
+TASK-OPEN s58-t1 base=ef1a7ac scope=allostatik/knowledge/task_reports/
+TASK-OPEN s58-t2 base=ef1a7ac scope=scripts/night.py,tests/test_night.py,scripts/deliver.py,tests/test_deliver.py
+TASK-OPEN s58-t3 base=ef1a7ac scope=scripts/night_tokens.py,tests/test_night_tokens.py,tests/fixtures/transcripts/
+TASK-OPEN s58-t4 base=ef1a7ac scope=scripts/probe_level_miss.py,tests/test_probe_level_miss.py
+TASK-OPEN s58-t5 base=ef1a7ac scope=scripts/close_check.py,tests/test_close_check.py
+TASK-OPEN s58-t6 base=ef1a7ac scope=allostatik/knowledge/docs/hidden-goal-miss-proposal.md,scripts/eval_hidden_miss.py,tests/test_eval_hidden_miss.py
+TASK-OPEN s58-t7 base=ef1a7ac scope=scripts/emulator.py,scripts/render_course.py,scripts/sweep_starter_rotation.py,scripts/probe_half_hole.py,scripts/probe_plate_boundary.py,scripts/probe_plate_membership.py,scripts/probe_share_link.py,scripts/sweep_goal_rotation.py,scripts/sweep_parity_model.py,tests/test_graph.py,tests/test_sweep_starter_rotation.py,tests/test_probe_plate_boundary.py,tests/test_emulator_session.py,tests/test_render_course_script.py
+TASK-OPEN s58-t8 base=ef1a7ac scope=scripts/piece_timing.py,tests/test_piece_timing.py

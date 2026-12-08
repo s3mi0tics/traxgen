@@ -449,6 +449,47 @@ def test_no_controls_skips_the_grader(
     assert json.loads((run / "deliver.json").read_text())["grader"] == "skipped"
 
 
+# --- what the night runner reads (s58-t2) -------------------------------------------
+
+
+def test_uploads_json_lists_every_upload_even_when_the_boot_dies(
+    six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The night counts uploads from deliver's own record; a run that dies in its boot
+    writes no played.json, so uploads.json is the only record of what it uploaded."""
+    monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u, **kw: six[:3])
+    codes = iter(["AAAAAAAAA1", "AAAAAAAAA2", "AAAAAAAAA3"])
+
+    def boot_dies(plan):
+        raise RuntimeError("device checks failed after cold boot")
+
+    out = tmp_path / "round"
+    with pytest.raises(RuntimeError):
+        deliver.main(["--count", "2", "--out", str(out)], upload=lambda d: next(codes),
+                     play_all=boot_dies, out_root=tmp_path / "unused")
+    record = json.loads((out / "uploads.json").read_text())
+    assert record["candidates"] == 3
+    assert [u["code"] for u in record["uploaded"]] == ["AAAAAAAAA1", "AAAAAAAAA2",
+                                                       "AAAAAAAAA3"]
+    assert [u["sha256"] for u in record["uploaded"]] == [c.sha256 for c in six[:3]]
+    assert not (out / "played.json").exists()
+    assert not (tmp_path / "unused").exists()
+
+
+def test_grader_problems_are_recorded_per_check(
+    six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A wrong control and a sound miss: the night tells a grader alarm from a dead
+    boot by which check ran and failed, so each check carries its own problems."""
+    rc, _out, manifest = _deliver(six, tmp_path, monkeypatch,
+                                  miss_trail=TrailReading(False, "out"),
+                                  control_png=b"a loading screen")
+    assert rc == 5
+    assert manifest["control"]["error"] is None
+    assert manifest["control"]["problems"][0].startswith("control KN6F459ZR3: screenshot md5")
+    assert manifest["planted_miss"]["problems"] == []
+
+
 # --- --cover aims the picks at placements no handed-out course holds (s57-t18) ------
 
 COVER_PIECES = "STARTER=1,GOAL_RAIL=1,CURVE=2"

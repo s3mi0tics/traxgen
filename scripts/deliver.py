@@ -43,9 +43,11 @@ finished. If either check fails, nothing is handed out: deliver.json says
 `grader: failed: ...` and the exit is 5. `--no-controls` skips both, for debugging;
 its deliver.json says `grader: skipped`.
 
-Output: screenshots/deliver/<stamp>/ with each course, its frames, played.json (codes
-and runs, written before judging), deliver.json (with the verdicts and the grader)
-and grader/<code>/ for the control's and the planted miss's frames.
+Output: screenshots/deliver/<stamp>/ (or `--out`) with each course, its frames,
+uploads.json (rewritten after every upload, so a run that dies in its boot still says
+what it uploaded; s58-t2), played.json (codes and runs, written before judging),
+deliver.json (with the verdicts and the grader, each grader check's `problems` beside
+it) and grader/<code>/ for the control's and the planted miss's frames.
 The last stdout lines are the delivered share codes, one per line, a verified code
 alone and an unverified one followed by `unverified valid`. Exit 0 when at
 least `--count` were delivered, 3 when fewer, 5 when the grader failed its own check
@@ -362,6 +364,7 @@ def play_and_judge(
     out.mkdir(parents=True, exist_ok=True)
     rows: list[dict[str, object]] = []
     plan: list[tuple[str, Path]] = []
+    uploaded: list[dict[str, object]] = []
     miss = None
     if controls:
         miss = planted_miss()
@@ -373,6 +376,10 @@ def play_and_judge(
     for c in cands:
         (out / f"{c.name}.course").write_bytes(c.data)
         code = upload(c.data)
+        # Rewritten per upload: the night runner counts uploads from it (s58-t2).
+        uploaded.append({"name": c.name, "code": code, "sha256": c.sha256})
+        (out / "uploads.json").write_text(json.dumps(
+            {"candidates": len(cands), "uploaded": uploaded}, indent=2) + "\n")
         folder = out / code
         folder.mkdir(exist_ok=True)
         plan.append((code, folder))
@@ -394,17 +401,19 @@ def play_and_judge(
         (control_code, control_dir), (miss_code, miss_dir) = graded
         control_record = records.get(control_code, {"error": "not played"})
         miss_record = records.get(miss_code, {"error": "not played"})
-        problems = grade_control(control_dir, control_record)
+        control_problems = grade_control(control_dir, control_record)
         miss_problems, miss_verdict = grade_planted_miss(miss, miss_dir, miss_record)
-        problems += miss_problems
+        problems = control_problems + miss_problems
         grader = {
             "grader": "failed: " + "; ".join(problems) if problems else "ok",
             "control": {"code": control_code, "folder": str(control_dir.relative_to(out)),
                         "placement": control_record.get("placement"),
-                        "error": control_record.get("error")},
+                        "error": control_record.get("error"),
+                        "problems": control_problems},
             "planted_miss": {"code": miss_code, "file": "planted_miss.course",
                              "sha256": miss.sha256,
-                             "folder": str(miss_dir.relative_to(out)), **miss_verdict},
+                             "folder": str(miss_dir.relative_to(out)), **miss_verdict,
+                             "problems": miss_problems},
         }
     for row, c, (code, folder) in zip(rows, cands, plan, strict=True):
         record = records.get(code, {"error": "not played"})
@@ -485,13 +494,8 @@ def print_dry_run(cands: Sequence[Candidate], plan: CoverPlan | None) -> None:
               + ", ".join(sorted(label(p) for p in plan.pool.refused)))
 
 
-def main(
-    argv: list[str] | None = None,
-    *,
-    upload: Uploader | None = None,
-    play_all: Callable[[list[tuple[str, Path]]], dict[str, dict[str, object]]] | None = None,
-    out_root: Path = OUT,
-) -> int:
+def build_parser() -> argparse.ArgumentParser:
+    """deliver's command line; the night runner checks its rounds against it (s58-t2)."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--set", default="vertical-starter", choices=sorted(SETS))
     parser.add_argument("--pieces", default=None, help="the build palette, KIND=N,...")
@@ -522,6 +526,20 @@ def main(
     parser.add_argument("--dry-run", action="store_true",
                         help="print the picks (and with --cover what each covers); "
                              "no upload, no emulator")
+    parser.add_argument("--out", type=Path, default=None,
+                        help="this run's folder (default: screenshots/deliver/<stamp>); "
+                             "the night runner names it before the run starts")
+    return parser
+
+
+def main(
+    argv: list[str] | None = None,
+    *,
+    upload: Uploader | None = None,
+    play_all: Callable[[list[tuple[str, Path]]], dict[str, dict[str, object]]] | None = None,
+    out_root: Path = OUT,
+) -> int:
+    parser = build_parser()
     args = parser.parse_args(argv)
     inventory = SETS[args.set]
     if args.pieces is not None:
@@ -559,7 +577,7 @@ def main(
         def upload(data: bytes) -> str:
             return upload_course_with_retry(data)[0]
 
-    out = out_root / time.strftime("%Y%m%d-%H%M%S")
+    out = args.out or out_root / time.strftime("%Y%m%d-%H%M%S")
     rows, grader = play_and_judge(cands, out, upload=upload,
                                   play_all=play_all or play_in_one_boot,
                                   controls=not args.no_controls)

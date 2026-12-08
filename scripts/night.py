@@ -398,7 +398,8 @@ def estimate_seconds(rnd: Round, done: Sequence[RoundResult]) -> float:
 
 
 def stop_before(rnd: Round, done: Sequence[RoundResult], now: datetime, until: datetime,
-                swap_mb: Callable[[], float]) -> tuple[Stop, str] | None:
+                swap_mb: Callable[[], float], *,
+                swap_limit_mb: float = SWAP_LIMIT_MB) -> tuple[Stop, str] | None:
     """A rule that keeps this round from starting: window, upload cap, swap."""
     need = estimate_seconds(rnd, done)
     if now + timedelta(seconds=need) > until:
@@ -412,8 +413,9 @@ def stop_before(rnd: Round, done: Sequence[RoundResult], now: datetime, until: d
         swap = swap_mb()
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         return Stop.SWAP, f"swap unreadable before the boot: {exc}"
-    if swap > SWAP_LIMIT_MB:
-        return Stop.SWAP, f"swap used {swap / 1024:.2f} GB before the boot"
+    if swap > swap_limit_mb:
+        return Stop.SWAP, (f"swap used {swap / 1024:.2f} GB before the boot, "
+                           f"limit {swap_limit_mb / 1024:g} GB")
     return None
 
 
@@ -448,6 +450,8 @@ class Night:
     running: dict[str, object] | None = None
     resumes: list[dict[str, object]] = field(default_factory=list)
     stopped: dict[str, str] | None = None
+    # D132's 5 GB unless Colby grants a night another (s58: 10 GB, one night; s58-t27).
+    swap_limit_mb: float = SWAP_LIMIT_MB
 
     @property
     def path(self) -> Path:
@@ -462,7 +466,7 @@ class Night:
             "plan": [{**asdict(r), "args": list(r.args)} for r in self.plan.rounds],
             "upload_cap": UPLOAD_CAP,
             "uploads": sum(r.uploads for r in self.rounds),
-            "swap_limit_mb": SWAP_LIMIT_MB,
+            "swap_limit_mb": self.swap_limit_mb,
             "handed_out": [{**h, "round": r.index} for r in self.rounds for h in r.handed_out],
             "rounds": [asdict(r) for r in self.rounds],
             "running": self.running,
@@ -485,7 +489,8 @@ class Night:
         rounds = [RoundResult(**{**r, "outcome": Outcome(r["outcome"])})
                   for r in data["rounds"]]
         return cls(folder, plan, datetime.fromisoformat(data["until"]), data["started"],
-                   rounds, data.get("running"), data.get("resumes", []), data.get("stopped"))
+                   rounds, data.get("running"), data.get("resumes", []), data.get("stopped"),
+                   data.get("swap_limit_mb", SWAP_LIMIT_MB))
 
 
 def window_end(hhmm: str, start: datetime) -> datetime:
@@ -547,7 +552,8 @@ def run_night(night: Night, *, since: int, deliver: DeliverRunner,
         if rnd is None:
             stop = Stop.PLAN_DONE, f"{i} rounds"
             break
-        stop = stop_before(rnd, night.rounds, now(), night.until, swap_mb)
+        stop = stop_before(rnd, night.rounds, now(), night.until, swap_mb,
+                           swap_limit_mb=night.swap_limit_mb)
         if stop is not None:
             break
         started = now()
@@ -599,7 +605,7 @@ def dry_run(night: Night, start: datetime, command: str, out: Callable[[str], No
     out(f"{i - first} round(s) fit by estimate before {night.until:%Y-%m-%d %H:%M} "
         f"({len(night.plan.rounds)} in the plan, {kind}); up to {uploads} of "
         f"{UPLOAD_CAP} uploads; swap is read before each boot, limit "
-        f"{SWAP_LIMIT_MB / 1024:.0f} GB")
+        f"{night.swap_limit_mb / 1024:g} GB")
     out("run it with:")
     out(f"  {command}")
 
@@ -632,6 +638,9 @@ def main(
                         help="seed for random palettes (default: the night's stamp)")
     parser.add_argument("--resume", type=Path, default=None,
                         help="a night folder: carry on from its night.json")
+    parser.add_argument("--swap-limit-gb", type=float, default=None,
+                        help="swap limit before a boot (default: D132's 5 GB; another value "
+                             "only when Colby grants that night an exception); kept in night.json")
     parser.add_argument("--dry-run", action="store_true",
                         help="print the schedule and the command; run nothing")
     args = parser.parse_args(argv)
@@ -654,6 +663,10 @@ def main(
             parser.error(f"--plan: {exc}")
         night = Night(night_root / start.strftime("%Y%m%d-%H%M%S"), plan,
                       window_end(args.until, start), start.isoformat(timespec="seconds"))
+    if args.swap_limit_gb is not None:
+        if args.swap_limit_gb <= 0:
+            parser.error("--swap-limit-gb must be positive")
+        night.swap_limit_mb = args.swap_limit_gb * 1024
     if args.dry_run:
         dry_run(night, start, night_command(argv), out)
         return 0

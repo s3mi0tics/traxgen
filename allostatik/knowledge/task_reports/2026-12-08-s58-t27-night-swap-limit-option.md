@@ -1,8 +1,8 @@
 # s58-t27 — the night runner's swap limit as an option
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** (written at close)
+**In one paragraph:** `scripts.night --swap-limit-gb N` sets the swap limit the before-boot check uses, writes it to `night.json` as `swap_limit_mb`, and keeps it on `--resume`; the default stays D132's 5 GB and the stop message now names the limit. Colby granted 10 GB for s58 only, awake at about 00:00, after the first block stopped on 5.87 GB.
 
 ## Open (written before the work)
 
@@ -19,10 +19,10 @@
 
 ## Close
 
-- **What happened:**
-- **What changed:**
-- **Evidence:**
-- **Decisions made inside the task:**
-- **For the record:**
-- **Friction:**
-- **Next:**
+- **What happened:** a `swap_limit_mb` field on `Night`, a keyword on `stop_before`, and the flag in `main`; four tests: 6 GB boots under 10, the default stops at 6 GB and names the limit, 10.0 GB still stops under 10, a resume keeps 10. Breaking the check back to the constant fails 2 of them.
+- **What changed:** `scripts/night.py`, `tests/test_night.py`.
+- **Evidence:** `s58-t27: in scope -- 2 files changed since open commit 3f83b35, all declared`; `tests/test_night.py` 52 passed; mutation (check reads the constant) 2 failed; dry run prints `limit 10 GB`.
+- **Decisions made inside the task:** the limit belongs to the night, not the plan, so a resume cannot fall back to 5 GB silently.
+- **For the record:** decisions.md should carry the one-night exception (s58, 10 GB, Colby's word), not a change to D132; s58-t24's evidence is for the rule itself.
+- **Friction:** none.
+- **Next:** night block B with `--swap-limit-gb 10`.

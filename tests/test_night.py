@@ -287,6 +287,48 @@ def test_swap_at_5_gb_is_not_over_it(tmp_path: Path) -> None:
     assert data["stopped"]["reason"] == "plan finished"
 
 
+def test_a_granted_swap_limit_lets_6_gb_boot_and_is_recorded(tmp_path: Path) -> None:
+    """Colby's one-night exception for s58: 10 GB (s58-t27)."""
+    fake = FakeDeliver([played()])
+    rc, data, _ = _night(tmp_path, [ROUND8], fake, swap=lambda: 6144.0,
+                         extra=("--swap-limit-gb", "10"))
+    assert rc == 0
+    assert len(fake.calls) == 1
+    assert data["swap_limit_mb"] == 10240
+    assert data["stopped"]["reason"] == "plan finished"
+
+
+def test_the_default_limit_is_d132s_5_gb_and_the_stop_names_it(tmp_path: Path) -> None:
+    fake = FakeDeliver([played()])
+    rc, data, _ = _night(tmp_path, [ROUND8], fake, swap=lambda: 6144.0)
+    assert rc == 3
+    assert data["swap_limit_mb"] == 5120
+    assert data["stopped"]["detail"].endswith("limit 5 GB")
+
+
+def test_a_granted_limit_still_stops_above_it(tmp_path: Path) -> None:
+    fake = FakeDeliver([played()])
+    rc, _data, _ = _night(tmp_path, [ROUND8], fake, swap=lambda: 10241.0,
+                          extra=("--swap-limit-gb", "10"))
+    assert rc == 3
+    assert fake.calls == []
+
+
+def test_a_resume_keeps_the_granted_limit(tmp_path: Path) -> None:
+    readings = iter([1000.0, 11000.0])
+    fake = FakeDeliver([played(), played()])
+    rc, data, _ = _night(tmp_path, [ROUND8, ROUND8], fake, swap=lambda: next(readings),
+                         extra=("--swap-limit-gb", "10"))
+    assert rc == 3
+    folder = next((tmp_path / "night").iterdir())
+    rc = night.main(["--resume", str(folder)], deliver=FakeDeliver([played()]),
+                    swap_mb=lambda: 7000.0, now=Clock(START + timedelta(hours=1)),
+                    night_root=tmp_path / "night", deliver_root=tmp_path / "deliver",
+                    out=lambda line: None)
+    assert rc == 0
+    assert _night_json(tmp_path)["swap_limit_mb"] == 10240
+
+
 def test_swap_is_read_before_every_round(tmp_path: Path) -> None:
     readings = iter([1000.0, 6000.0])
     fake = FakeDeliver([played(), played()])

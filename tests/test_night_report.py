@@ -1,0 +1,175 @@
+# tests/test_night_report.py
+"""The morning summary, on fixture folders (s58-t25). No device, no search.
+
+A fixture is the files a night leaves: night.json beside deliver folders. The wanted
+placements are injected, so the 35 s search never runs here.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from scripts import night_report
+from traxgen.types import TileKind
+
+ROW_TILES = [["STARTER", [0, 0], 0], ["GOAL_RAIL", [0, 1], 3]]
+
+
+def deliver_folder(
+    root: Path, name: str, codes: list[str], unverified: tuple[str, ...] = ()
+) -> Path:
+    folder = root / "deliver" / name
+    folder.mkdir(parents=True)
+    rows = [{"name": f"c{i}", "code": c, "tiles": ROW_TILES} for i, c in enumerate(codes)]
+    (folder / "deliver.json").write_text(json.dumps(
+        {"palette": "p", "grader": "ok", "rows": rows, "delivered": codes,
+         "unverified": list(unverified)}))
+    return folder
+
+
+def round_entry(i: int, name: str, folder: Path, handed: list[tuple[str, str]], **kw) -> dict:
+    base = {"index": i, "name": name, "folder": str(folder), "seconds": 600.0,
+            "exit_code": 0, "outcome": "played", "detail": "ok", "uploads": 4,
+            "handed_out": [{"code": c, "label": lab} for c, lab in handed],
+            "min_handed_out": 2, "min_verified": 0, "met": True, "plays": 6}
+    return base | kw
+
+
+def night_folder(root: Path, rounds: list[dict], stopped: dict | None) -> Path:
+    folder = root / "night" / "20261207-231939"
+    folder.mkdir(parents=True)
+    (folder / "night.json").write_text(json.dumps({
+        "started": "2026-12-07T23:19:39", "until": "2026-12-08T02:30", "upload_cap": 750,
+        "uploads": sum(r["uploads"] for r in rounds), "rounds": rounds,
+        "handed_out": [{**h, "round": r["index"]} for r in rounds for h in r["handed_out"]],
+        "stopped": stopped}))
+    return folder
+
+
+def run(night: Path, tmp_path: Path, *extra: str, project_dir: Path | None = None) -> list[str]:
+    lines: list[str] = []
+    wanted = {(TileKind.STARTER, "rotation", 0), (TileKind.GOAL_RAIL, "rotation", 3),
+              (TileKind.CURVE, "rotation", 0)}
+    # Injected wanted set: bypass the search by calling build directly.
+    also = [Path(p) for p in extra]
+    lines += night_report.build(night, also, wanted=lambda: wanted,
+                                project_dir=project_dir or tmp_path / "no-transcripts")
+    return lines
+
+
+STOP = {"reason": "swap over 5 GB before a boot", "detail": "swap used 5.87 GB",
+        "at": "2026-12-07T23:35:06"}
+
+
+def test_summary_counts_codes_once_verified_first(tmp_path: Path) -> None:
+    f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA", "BBBBBBBBBB"], unverified=("AAAAAAAAAA",))
+    f2 = deliver_folder(tmp_path, "r2", ["BBBBBBBBBB", "CCCCCCCCCC"])  # B again
+    also = deliver_folder(tmp_path, "pre", ["DDDDDDDDDD", "CCCCCCCCCC"])  # C again
+    rounds = [
+        round_entry(1, "cover", f1,
+                    [("AAAAAAAAAA", "unverified valid"), ("BBBBBBBBBB", "verified")]),
+        round_entry(2, "plain", f2, [("BBBBBBBBBB", "verified"), ("CCCCCCCCCC", "verified")]),
+    ]
+    night = night_folder(tmp_path, rounds, STOP)
+    text = "\n".join(run(night, tmp_path, str(also)))
+    code_lines = [ln for ln in text.splitlines() if ln[:10].isupper() and ln[10:12] == "  "]
+    assert [ln[:10] for ln in code_lines] == [
+        "BBBBBBBBBB", "CCCCCCCCCC", "DDDDDDDDDD", "AAAAAAAAAA"]
+    assert "codes: 4 (3 verified, 1 unverified valid)" in text
+    # 4 + 4 from the rounds' own counts, 2 from the also folder's two rows.
+    assert "uploads: 10 (cap 750)" in text
+    assert "boots: 3 (0 dead)" in text
+    assert "stopped: swap over 5 GB before a boot: swap used 5.87 GB" in text
+    assert "coverage: 1 of 3 placements missing (2 of 3 wanted held)" in text
+
+
+def test_round_without_deliver_json_does_not_crash(tmp_path: Path) -> None:
+    gone = tmp_path / "deliver" / "gone"
+    gone.mkdir(parents=True)  # a folder with no deliver.json
+    rounds = [round_entry(1, "cover", gone, [("AAAAAAAAAA", "verified")], outcome="dead boot",
+                          handed_out=[], met=None, uploads=3)]
+    night = night_folder(tmp_path, rounds, STOP)
+    text = "\n".join(run(night, tmp_path))
+    assert "codes: 0 (0 verified, 0 unverified valid)" in text
+    assert "boots: 1 (1 dead)" in text
+    assert "dead boot" in text
+
+
+def test_missing_round_folder_falls_back_to_the_same_name_beside_night(tmp_path: Path) -> None:
+    real = deliver_folder(tmp_path, "20261207-231939", ["AAAAAAAAAA"])
+    recorded = tmp_path / "elsewhere" / "deliver" / real.name  # does not exist
+    rounds = [round_entry(1, "cover", recorded, [("AAAAAAAAAA", "verified")])]
+    night = night_folder(tmp_path, rounds, STOP)
+    assert night_report.resolve_folder(str(recorded), night) == real
+    text = "\n".join(run(night, tmp_path))
+    assert "AAAAAAAAAA  verified" in text
+
+
+def test_coverage_met_when_every_wanted_placement_is_held(tmp_path: Path) -> None:
+    f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA"])
+    night = night_folder(tmp_path, [round_entry(1, "c", f1, [("AAAAAAAAAA", "verified")])], STOP)
+    lines = night_report.build(
+        night, [], wanted=lambda: {(TileKind.STARTER, "rotation", 0),
+                                   (TileKind.GOAL_RAIL, "rotation", 3)},
+        project_dir=tmp_path / "none")
+    assert "coverage: MET (2 of 2 wanted held)" in lines
+
+
+def transcript(project: Path, when: str, out_tokens: int, mid: str) -> None:
+    project.mkdir(parents=True, exist_ok=True)
+    line = {"type": "assistant", "timestamp": when,
+            "message": {"id": mid, "model": "m", "usage": {
+                "input_tokens": 1, "output_tokens": out_tokens,
+                "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}}}
+    with (project / "t.jsonl").open("a") as fh:
+        fh.write(json.dumps(line) + "\n")
+
+
+def test_tokens_only_count_the_nights_window(tmp_path: Path) -> None:
+    f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA"])
+    night = night_folder(tmp_path, [round_entry(1, "c", f1, [("AAAAAAAAAA", "verified")])], STOP)
+    project = tmp_path / "proj"
+    # Local-time naive stamps in night.json; transcripts are UTC. Build matching stamps.
+    from datetime import datetime
+    start = datetime.fromisoformat("2026-12-07T23:19:39").astimezone()
+    inside = datetime.fromisoformat("2026-12-07T23:25:00").astimezone()
+    before = datetime.fromisoformat("2026-12-07T20:00:00").astimezone()
+    after = datetime.fromisoformat("2026-12-08T01:00:00").astimezone()
+    assert start < inside
+    transcript(project, inside.isoformat(), 111, "in")
+    transcript(project, before.isoformat(), 5000, "before")
+    transcript(project, after.isoformat(), 7000, "after")
+    text = "\n".join(run(night, tmp_path, project_dir=project))
+    assert "111" in text
+    assert "5,000" not in text and "7,000" not in text
+
+
+def test_tokens_not_measured_without_transcripts(tmp_path: Path) -> None:
+    f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA"])
+    night = night_folder(tmp_path, [round_entry(1, "c", f1, [("AAAAAAAAAA", "verified")])], STOP)
+    text = "\n".join(run(night, tmp_path))
+    assert "tokens: not measured" in text
+
+
+def test_a_night_still_running_says_so(tmp_path: Path) -> None:
+    f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA"])
+    night = night_folder(tmp_path, [round_entry(1, "c", f1, [("AAAAAAAAAA", "verified")])], None)
+    text = "\n".join(run(night, tmp_path))
+    assert "stopped: not recorded" in text
+
+
+def test_main_refuses_a_folder_without_night_json(tmp_path: Path) -> None:
+    assert night_report.main([str(tmp_path)]) == 2
+
+
+@pytest.mark.parametrize("flag", ["--no-coverage"])
+def test_main_runs_end_to_end_without_the_search(tmp_path: Path, flag: str) -> None:
+    f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA"])
+    night = night_folder(tmp_path, [round_entry(1, "c", f1, [("AAAAAAAAAA", "verified")])], STOP)
+    lines: list[str] = []
+    assert night_report.main([str(night), flag], project_dir=tmp_path / "none",
+                             out=lines.append) == 0
+    assert any(ln.startswith("coverage: ") and "not searched" in ln for ln in lines)

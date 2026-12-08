@@ -35,7 +35,7 @@ def no_sleep(_: float) -> None:
 
 
 def test_nothing_required():
-    transport, calls = make_server(set())
+    transport, _calls = make_server(set())
     rows, note = run_probe(b"x" * 10, transport, sleep=no_sleep)
     assert note == "ok"
     assert len(rows) == 6  # full, four removals, full
@@ -44,7 +44,7 @@ def test_nothing_required():
 
 
 def test_required_header_is_retried_once_then_called_required():
-    transport, calls = make_server({"Content-Type"})
+    transport, _calls = make_server({"Content-Type"})
     rows, note = run_probe(b"x" * 10, transport, sleep=no_sleep)
     assert note == "ok"
     ct = [r for r in rows if r.dropped == "Content-Type"]
@@ -65,14 +65,14 @@ def test_each_request_drops_exactly_one_header():
 
 
 def test_rate_limit_stops_the_probe():
-    transport, calls = make_server(set(), rate_limit_after=2)
+    transport, _calls = make_server(set(), rate_limit_after=2)
     rows, note = run_probe(b"x" * 10, transport, sleep=no_sleep)
     assert "rate limited" in note
     assert len(rows) == 3
 
 
 def test_upload_count_stays_under_the_cap():
-    transport, calls = make_server({"Content-Type", "x-unity-version", "user-agent", "accept"})
+    transport, _calls = make_server({"Content-Type", "x-unity-version", "user-agent", "accept"})
     rows, _ = run_probe(b"x" * 10, transport, sleep=no_sleep)
     assert len(rows) <= MAX_UPLOADS
 

@@ -1,8 +1,8 @@
 # s58-t38 — lint: unused variables in s58-t36's test
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** (written at close)
+**In one paragraph:** The four unused `calls` in s58-t36's test are now `_calls`, and `ruff check .` passes on main again.
 
 ## Open (written before the work)
 
@@ -19,10 +19,10 @@
 
 ## Close
 
-- **What happened:**
-- **What changed:**
-- **Evidence:**
-- **Decisions made inside the task:**
-- **For the record:**
-- **Friction:**
-- **Next:**
+- **What happened:** renamed at lines 38, 47, 68 and 75.
+- **What changed:** `tests/test_probe_upload_headers.py`.
+- **Evidence:** `s58-t38: in scope -- 1 files changed since open commit 552abe7, all declared`; ruff `All checks passed!`; 6 passed.
+- **Decisions made inside the task:** none.
+- **For the record:** agents ran ruff only on their own files tonight; the main session's `ruff check .` after merges catches the rest.
+- **Friction:** none.
+- **Next:** none.

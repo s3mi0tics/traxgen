@@ -437,3 +437,32 @@ def test_plan_serves_the_trail_fit_on_saved_runs(saved: Path,
     assert "fitted + chosen x3" in out
     assert "1 trail: goal drawn under a level" in out
     assert "GMLEHTJNTT" not in out
+
+
+# --- manifests that keep courses under boards, pairs or one object (s58-t57) ------
+
+def test_course_index_reads_boards_pairs_and_single_object_manifests(tmp_path: Path) -> None:
+    import hashlib
+
+    from scripts.piece_timing import course_index
+
+    def put(sub: str, name: str, body: bytes) -> str:
+        (tmp_path / sub).mkdir(exist_ok=True)
+        (tmp_path / sub / name).write_bytes(body)
+        return hashlib.sha256(body).hexdigest()
+
+    (tmp_path / "b").mkdir()
+    sha = put("b", "one.course", b"one")
+    (tmp_path / "b" / "boards.json").write_text(json.dumps({"boards": [
+        {"code": "BOARDONE01", "file": "one.course", "sha256": sha},
+        {"code": "BOARDBAD01", "file": "one.course", "sha256": "0" * 64}]}))
+    sw, sn = put("p", "with.course", b"with"), put("p", "without.course", b"without")
+    (tmp_path / "p" / "pairs.json").write_text(json.dumps({"pairs": [{
+        "with": {"code": "PAIRWITH01", "file": "with.course", "sha256": sw},
+        "without": {"code": "PAIRNONE01", "file": "without.course", "sha256": sn}}]}))
+    so = put("s", "board.course", b"single")
+    (tmp_path / "s" / "board.json").write_text(json.dumps({"code": "SINGLEONE1", "sha256": so}))
+    got = course_index(tmp_path)
+    assert {k: v[0] for k, v in got.items()} == {
+        "BOARDONE01": b"one", "PAIRWITH01": b"with", "PAIRNONE01": b"without",
+        "SINGLEONE1": b"single"}  # BOARDBAD01 fails its hash, so is left out

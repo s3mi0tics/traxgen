@@ -21,13 +21,22 @@ from scripts.piece_timing import (
     PIECE,
     RAIL,
     RAIL_CELL,
+    RAIL_CLIMB,
+    RAIL_DROP,
+    Candidate,
     Observation,
+    _eigen,
+    candidates,
     coarse,
     collect,
     columns_for,
+    design,
+    expected_errors,
     fit,
     leave_one_out,
     main,
+    make_plan,
+    replay_command,
     route_terms,
     walk_routes,
 )
@@ -215,3 +224,144 @@ def test_main_runs_on_the_saved_runs(capsys: pytest.CaptureFixture[str]) -> None
     assert main([]) == 0
     out = capsys.readouterr().out
     assert "leave-one-out" in out and "rail cell" in out
+
+
+# --- the replay plan (s58-t8) -----------------------------------------------------
+#
+# A *design* is the table of what each run's route holds, one row per run. The fit
+# can give a piece kind its own time only if no column of that table is a mix of
+# the others. These tests check the arithmetic that measures that, then pin which
+# courses the plan picks on a small made-up record.
+
+def test_eigen_gives_back_a_known_spectrum() -> None:
+    a = [[2.0, 1.0, 0.0], [1.0, 2.0, 0.0], [0.0, 0.0, 5.0]]
+    values, v = _eigen(a)
+    assert sorted(values) == pytest.approx([1.0, 3.0, 5.0])
+    for i in range(3):  # V diag(values) V^T rebuilds the matrix
+        for j in range(3):
+            assert sum(v[i][k] * values[k] * v[j][k] for k in range(3)) == pytest.approx(a[i][j])
+
+
+def _o(code: str, **terms: float) -> Observation:
+    return Observation(code, code, 0.0, {BASE: 1.0, **terms})
+
+
+def test_design_reads_rank_and_conditioning() -> None:
+    apart = [_o("a", CURVE=1), _o("b", CROSS=1)]
+    d = design(apart, [BASE, "CURVE", "CROSS"])
+    assert (d.rank, d.columns) == (2, 3)  # base = CURVE + CROSS in every row
+    assert math.isinf(d.condition) and d.smallest == 0.0
+    d = design(apart, ["CURVE", "CROSS"])
+    assert (d.rank, d.smallest, d.condition) == (2, pytest.approx(1.0), pytest.approx(1.0))
+
+
+def test_expected_errors_match_the_textbook_line_fit() -> None:
+    """y = a + b x, each y known to 1: se(b) = 1/sqrt(Sxx), se(a) = sqrt(1/n + mean^2/Sxx)."""
+    xs = [1, 2, 4, 5]
+    obs = [_o(str(x), CURVE=x) for x in xs]
+    mean = sum(xs) / 4
+    sxx = sum((x - mean) ** 2 for x in xs)
+    se = expected_errors(obs, [BASE, "CURVE"], noise=1.0)
+    assert se["CURVE"] == pytest.approx(1 / math.sqrt(sxx))
+    assert se[BASE] == pytest.approx(math.sqrt(1 / 4 + mean**2 / sxx))
+
+
+def test_two_kinds_that_always_come_together_have_no_separate_error() -> None:
+    together = [_o("a", DROP=1, CATCH=1), _o("b", DROP=1, CATCH=1, CURVE=1), _o("c", CURVE=2)]
+    cols = [BASE, "CURVE", "DROP", "CATCH"]
+    se = expected_errors(together, cols)
+    assert se["DROP"] is None and se["CATCH"] is None and se["CURVE"] is not None
+    se = expected_errors([*together, _o("d", CATCH=1, CURVE=1)], cols)
+    assert se["DROP"] is not None and se["CATCH"] is not None
+
+
+# What the fit holds today, in miniature: every route three pieces long, so the base
+# and the per-piece times cannot be told apart; a CATCH only ever under a DROP; no
+# funnel, no rail.
+FITTED = [_o(f"F{i}", GOAL_RAIL=1, **t) for i, t in enumerate([
+    {"CURVE": 3}, {"CROSS": 3}, {"CURVE": 2, "CROSS": 1}, {"CURVE": 1, "CROSS": 2},
+    {"DROP": 1, "CATCH": 1, "CURVE": 1}, {"DROP": 1, "CATCH": 1, "CROSS": 1}])]
+
+
+def _c(code: str, handed_out: bool = True, **terms: float) -> Candidate:
+    return Candidate(code, {BASE: 1.0, "GOAL_RAIL": 1.0, **terms}, f"{code}.course", handed_out, 0)
+
+
+POOL = [
+    _c("SAME3", CURVE=3),             # a shape the fit already has
+    _c("SHORT1", CURVE=1),            # one piece
+    _c("LONG5", CURVE=5),             # five
+    _c("FUNNEL", THREE_ENTRANCE_FUNNEL=1, CATCH=1),
+    _c("CATCHUP", handed_out=False, CURVE=1, CATCH=1),  # a catch with no drop piece over it
+    _c("RAILDROP", CURVE=2, **{RAIL: 1, RAIL_CELL: 2, RAIL_DROP: 3}),
+    _c("RAILFLAT", CURVE=2, **{RAIL: 1, RAIL_CELL: 3}),
+    _c("RAILLONG", CURVE=1, **{RAIL: 1, RAIL_CELL: 4}),
+]
+
+
+def test_the_plan_picks_courses_that_pull_the_kinds_apart() -> None:
+    plan = make_plan(FITTED, POOL, count=7, plays=3)
+    picked = [p.candidate.code for p in plan.picks]
+    assert picked == ["RAILDROP", "FUNNEL", "RAILLONG", "CATCHUP", "LONG5", "RAILFLAT", "SHORT1"]
+    assert "SAME3" not in picked  # a short and a long route beat a third 3-piece one
+    designs = dict(plan.designs)
+    assert designs["runs already fitted"].rank < len(plan.columns)
+    assert designs["fitted + chosen x3"].rank == len(plan.columns)  # every kind on its own
+    assert plan.aliases.keys() == {"GOAL_RAIL", RAIL_CLIMB}  # a goal ends every route; no climb
+    now, after = dict(plan.errors)["now"], dict(plan.errors)["+ chosen x3"]
+    for term in (BASE, "THREE_ENTRANCE_FUNNEL", "CATCH"):
+        assert now[term] is None and after[term] is not None, term
+    assert replay_command(plan) == ("uv run python -m scripts.probe_finish_frames --link --runs 3 "
+                                    + " ".join(picked))
+
+
+def _g9oi_bytes() -> bytes:
+    from traxgen.serializer import serialize_course
+
+    return serialize_course(course_of(G9OI, plate_offsets=STANDARD_SQUARE))
+
+
+def _deliver_row(code: str, name: str, verdict: str) -> dict[str, object]:
+    return {"code": code, "file": name, "verdict": verdict,
+            "tiles": [[k.name, [cell.y, cell.x], r] for k, cell, r in G9OI.tiles],
+            "rails": [{"from": i, "direction": d, "drop": h} for i, d, h in G9OI.rails]}
+
+
+def test_candidates_are_courses_on_disk_known_to_finish(tmp_path: Path) -> None:
+    """Never a code without its course file, or one a saved run saw miss."""
+    stamp = tmp_path / "deliver" / "s1"
+    stamp.mkdir(parents=True)
+    (stamp / "c1.course").write_bytes(_g9oi_bytes())
+    (stamp / "deliver.json").write_text(json.dumps({"delivered": ["AAAAAAAAAA"], "rows": [
+        _deliver_row("AAAAAAAAAA", "c1.course", "finished"),     # handed out, finished
+        _deliver_row("BBBBBBBBBB", "gone.course", "finished"),   # its course file is missing
+        _deliver_row("CCCCCCCCCC", "c1.course", "not_finished"),  # a run missed
+        _deliver_row("DDDDDDDDDD", "c1.course", "finished"),     # never played: no frames
+    ]}))
+    for code in ("AAAAAAAAAA", "BBBBBBBBBB", "CCCCCCCCCC"):
+        _stop_run(stamp / code, tap=0.2, end=5.0)
+    pool, left = candidates(tmp_path, [])
+    assert [c.code for c in pool] == ["AAAAAAAAAA"]
+    assert pool[0].handed_out and pool[0].terms["CURVE"] == 3
+    assert left == {"a saved run did not finish": 1, "no saved run finished": 1}
+    assert candidates(tmp_path, [], handed_out_only=True)[0] == pool
+
+
+def test_a_replayed_run_reaches_the_fit(tmp_path: Path) -> None:
+    """The replay writes finish_frames/<code>/run_<k>/frames.json with the tap clock; the
+    fit times it and finds its course through the manifest that made it, judged by burst."""
+    boards = tmp_path / "boards"
+    boards.mkdir()
+    (boards / "b.course").write_bytes(_g9oi_bytes())
+    (boards / "boards.json").write_text(json.dumps([{"code": "RRRRRRRRRR", "file": "b.course"}]))
+    _stop_run(tmp_path / "finish_frames" / "RRRRRRRRRR" / "run_1", tap=0.3, end=4.0)
+    got = collect(tmp_path)
+    assert [(o.code, o.terms["CURVE"]) for o in got.observations] == [("RRRRRRRRRR", 3.0)]
+
+
+@pytest.mark.skipif(not (SCREENS / "deliver").is_dir(), reason="no saved runs in this checkout")
+def test_plan_runs_on_the_saved_runs(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["--plan"]) == 0
+    out = capsys.readouterr().out
+    assert "scripts.probe_finish_frames --link --runs 3 " in out
+    assert "fitted + chosen x3" in out

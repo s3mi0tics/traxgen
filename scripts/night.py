@@ -421,6 +421,15 @@ def read_memory_free_pct() -> float | None:
         return None
 
 
+def read_load_avg() -> list[float] | None:
+    """The 1-, 5- and 15-minute load averages; None if they cannot be read. Recorded
+    only: no stop rule uses it yet (s58-t64), so this never raises."""
+    try:
+        return [round(x, 2) for x in os.getloadavg()]
+    except (OSError, AttributeError):
+        return None
+
+
 def run_module(argv: list[str], log: Path, results: Path | None = None) -> int:
     """`python -m <argv>` from the repo root: its output into `log`, or its stdout into
     `results` when given."""
@@ -568,6 +577,7 @@ class RoundResult:
     swap_mb: float | None = None
     memory_free_pct: float | None = None
     read_at: str | None = None
+    load_avg: list[float] | None = None  # [1, 5, 15] min, read before the boot (s58-t64)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -758,6 +768,7 @@ def finish_round(night: Night, i: int, rnd: Round, started: datetime, now: datet
         "seconds": round((now - started).total_seconds(), 1), "exit_code": exit_code,
         "plays": rnd.plays, "swap_mb": before.get("swap_mb"),
         "memory_free_pct": before.get("memory_free_pct"), "read_at": before.get("read_at"),
+        "load_avg": before.get("load_avg"),
     }
     result: Result
     match rnd:
@@ -815,7 +826,8 @@ def recording(swap_mb: Callable[[], float], into: dict[str, object]) -> Callable
 def run_night(night: Night, *, since: int, deliver: DeliverRunner, probe: ProbeRunner,
               judge: JudgeRunner, swap_mb: Callable[[], float], now: Callable[[], datetime],
               deliver_root: Path, out: Callable[[str], None],
-              memory_free: Callable[[], float | None] = lambda: None) -> Stop:
+              memory_free: Callable[[], float | None] = lambda: None,
+              load_avg: Callable[[], list[float] | None] = lambda: None) -> Stop:
     """Rounds until a stop rule; `since` is the first round the after-round rules
     count (a resume restarts them)."""
     i = len(night.rounds)
@@ -829,12 +841,17 @@ def run_night(night: Night, *, since: int, deliver: DeliverRunner, probe: ProbeR
             stop = Stop.PLAN_DONE, f"{i} rounds"
             break
         before: dict[str, object] = {"swap_mb": None, "memory_free_pct": None,
+                                     "load_avg": None,
                                      "read_at": now().isoformat(timespec="seconds")}
 
         try:
             before["memory_free_pct"] = memory_free()
         except Exception:  # only swap decides a stop
             before["memory_free_pct"] = None
+        try:
+            before["load_avg"] = load_avg()
+        except Exception:  # recorded only, decides nothing
+            before["load_avg"] = None
         stop = stop_before(rnd, night.rounds, now(), night.until,
                            recording(swap_mb, before),
                            swap_limit_mb=night.swap_limit_mb)
@@ -921,6 +938,7 @@ def main(
     judge: JudgeRunner = run_module,
     swap_mb: Callable[[], float] = read_swap_mb,
     memory_free: Callable[[], float | None] = read_memory_free_pct,
+    load_avg: Callable[[], list[float] | None] = read_load_avg,
     now: Callable[[], datetime] = datetime.now,
     night_root: Path = NIGHT_ROOT,
     deliver_root: Path = DELIVER_ROOT,
@@ -981,7 +999,8 @@ def main(
     out(f"night: {night.path} until {night.until:%Y-%m-%d %H:%M}")
     stop = run_night(night, since=len(night.rounds) if args.resume else 0, deliver=deliver,
                      probe=probe, judge=judge, swap_mb=swap_mb, now=now,
-                     deliver_root=deliver_root, out=out, memory_free=memory_free)
+                     deliver_root=deliver_root, out=out, memory_free=memory_free,
+                     load_avg=load_avg)
     return EXIT_CODES[stop]
 
 

@@ -1,8 +1,8 @@
 # s58-t59 — the night runner reads every grader check
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** (written at close)
+**In one paragraph:** The night runner now reads every planted grader check in `deliver.json`, not just two. A planted miss that was handed out stops the night as a grader alarm, whatever its name.
 
 ## Open (written before the work)
 
@@ -19,10 +19,10 @@
 
 ## Close
 
-- **What happened:**
-- **What changed:**
-- **Evidence:**
-- **Decisions made inside the task:**
-- **For the record:**
-- **Friction:**
-- **Next:**
+- **What happened:** The alarm check now reads the control and every `planted_*` key in `deliver.json`. A planted check that ran and has problems is an alarm. One that never ran ("no run") is a dead boot.
+- **What changed:** `grader_alarm` in `scripts/night.py`; five new tests in `tests/test_night.py`.
+- **Evidence:** 106 passed (affected tests, base 32fbc08); ruff clean. task_check: `s58-t59: in scope -- 3 files changed since open commit 32fbc08, all declared`
+- **Decisions made inside the task:** A `planted_*` value that is not a dict, or has no `problems`, counts as an alarm (unsure is a stop). `planted_miss` is still required, so older manifests behave as before.
+- **For the record:** The night runner is right whether or not s58-t20 merges. Tests: third check handed out (alarm), never played (dead boot), rejected (pass), malformed (alarm), today's two unchanged.
+- **Friction:** None.
+- **Next:** Colby decides whether s58-t20 merges.

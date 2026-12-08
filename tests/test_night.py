@@ -561,6 +561,39 @@ def test_a_manifest_without_per_check_problems_is_an_alarm() -> None:
                                "planted_miss": {"verdict": "no run"}})
 
 
+def _grader(**extra: object) -> dict:
+    return {"grader": "failed: x", "control": CONTROL_OK, "planted_miss": MISS_OK, **extra}
+
+
+def test_a_third_planted_check_that_was_handed_out_is_an_alarm() -> None:
+    level = {"code": "LV", "verdict": "finished", "problems": ["handed out"]}
+    assert night.grader_alarm(_grader(planted_level_miss=level))
+
+
+def test_a_third_planted_check_that_never_played_is_a_dead_boot() -> None:
+    level = {"code": "LV", "verdict": "no run", "problems": ["never played"]}
+    assert not night.grader_alarm(_grader(planted_level_miss=level))
+
+
+def test_a_third_planted_check_that_was_rejected_passes() -> None:
+    level = {"code": "LV", "verdict": "not_finished", "problems": []}
+    assert not night.grader_alarm(_grader(planted_level_miss=level))
+
+
+def test_a_planted_check_without_problems_or_not_a_dict_is_an_alarm() -> None:
+    assert night.grader_alarm(_grader(planted_level_miss={"verdict": "no run"}))
+    assert night.grader_alarm(_grader(planted_level_miss="odd"))
+
+
+def test_todays_two_checks_read_as_before() -> None:
+    wrong_control = {"code": "K", "error": None, "problems": ["bad hash"]}
+    assert night.grader_alarm({"grader": "failed: x", "control": wrong_control,
+                               "planted_miss": MISS_OK})
+    assert not night.grader_alarm({"grader": "failed: x",
+                                   "control": {"error": "x", "problems": ["x"]},
+                                   "planted_miss": {"verdict": "no run", "problems": ["x"]}})
+
+
 # --- the declared outcome --------------------------------------------------------------
 
 

@@ -514,7 +514,8 @@ def test_a_link_render_reports_both_polled_steps_in_order(tmp_path: Path) -> Non
         ("link-dialog", "matched"),
         ("the course after loaded_track_hex", "settled"),
     ]
-    assert steps[0].polls == 2 and steps[1].polls == FRAME_STABILITY_REQUIRED_SAMPLES
+    # the course wait asks one sample more and keeps it (s58-t63)
+    assert steps[0].polls == 2 and steps[1].polls == FRAME_STABILITY_REQUIRED_SAMPLES + 1
 
 
 # --- the play clock (s58-t49) --------------------------------------------------

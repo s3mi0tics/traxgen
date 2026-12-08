@@ -29,6 +29,9 @@ does not finish. Pieces side by side join only at the same height; side by
 side at different heights reads UNMEASURED. Anything else in a course --
 another piece, a stacked cell, a pillar, a wall, a raised layer, another rail
 kind, a rail end on a pillar or above a piece's ground port -- reads UNMEASURED.
+
+Since s58-t16, a baseplate at layer_height -0.2, as the app saves it, is the
+ground, and only a drop piece on a pillar's top cell is refused.
 """
 
 from __future__ import annotations
@@ -42,7 +45,7 @@ from traxgen.domain import Course
 from traxgen.graph import STARTER_INTRINSIC_PORTS, PlacedTile, course_plate_positions, placed_tiles
 from traxgen.heights import tile_heights
 from traxgen.hex import HexVector
-from traxgen.plates import half_hole_cells, is_on_plate
+from traxgen.plates import BASEPLATE_LAYER_KINDS, half_hole_cells, is_on_plate
 from traxgen.types import LayerKind, RailKind, TileKind
 
 # The plate that completes a half-hole sits at this offset from the half-hole's
@@ -100,6 +103,10 @@ DOWN = 6
 CATCH_EXIT = 2
 CATCH_SIDE_ENTRANCES = frozenset({5, 3})
 LEVEL_KINDS = frozenset({LayerKind.LARGE_LAYER})
+# A baseplate's layer_height: traxgen writes 0.0 and the app saves -0.2, and `heights`
+# reads both as the ground. s58-t10: 5,052 app-saved baseplates at -0.2, none at
+# another height. A baseplate at any other height reads UNMEASURED.
+BASEPLATE_HEIGHTS: tuple[float, ...] = (0.0, -0.2)
 
 # The CANNON: in by side 2, out by side 5 (D114). The rail out of its side 5 may
 # climb: a lone marble went up 6 small stackers over 3 cells, and flat over 2
@@ -352,7 +359,11 @@ def check_course(course: Course, rules: Mapping[TileKind, PieceRule] = PIECE_RUL
     tops = {
         (p.upper_layer_id, p.upper_cell_local_position) for p in course.pillar_construction_data
     }
-    on_top = [t for t in tiles if (t.layer_id, t.local_pos) in tops]
+    # Only a drop piece keeps the refusal: s55-t37's empty board had a DROP there.
+    # Saved courses put other pieces on pillar tops all the time and drop pieces almost
+    # never (s58-t10: CURVE 2,045 of 8,753 level tiles; DROP 0 of 153, funnel 0 of 63,
+    # SPIRAL 10 of 362). No render has played a non-drop piece there.
+    on_top = [t for t in tiles if (t.layer_id, t.local_pos) in tops and t.kind in DROP_ENTRANCES]
     if on_top:
         return TrackVerdict(
             TrackStatus.UNMEASURED,
@@ -491,7 +502,11 @@ def _unmodelled(course: Course) -> str | None:
     if any(w.balcony_construction_datas for w in course.wall_construction_data):
         return "course has balconies"
     for layer in course.layer_construction_data:
-        if layer.layer_height != 0.0 and layer.layer_id not in levels:
+        if layer.layer_kind in BASEPLATE_LAYER_KINDS:
+            if not any(abs(layer.layer_height - h) < 1e-6 for h in BASEPLATE_HEIGHTS):
+                return (f"baseplate {layer.layer_id} at layer_height {layer.layer_height:.2f}: "
+                        "only 0 and -0.2 are seen")
+        elif layer.layer_height != 0.0 and layer.layer_id not in levels:
             return f"layer {layer.layer_id} is raised and not a level"
         for cell in layer.cell_construction_datas:
             if cell.tree_node_data.children:

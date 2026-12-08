@@ -908,3 +908,98 @@ def test_a_rail_end_resolves_to_the_tile_on_the_layer_it_names() -> None:
     assert base is not None
     verdict = check_course(dataclasses.replace(course, rail_construction_data=(wrong,)))
     assert verdict.status is TrackStatus.UNMEASURED and "CATCH" in verdict.reason
+
+
+# --- courses as the app saves them (s58-t16, from s58-t10) --------------------------
+
+from traxgen.parser import parse_course  # noqa: E402
+from traxgen.plates import BASEPLATE_LAYER_KINDS  # noqa: E402
+
+
+def _baseplates_at(course: Course, height: float) -> Course:
+    """`course` with every baseplate at `height`, through the file's float32 and back."""
+    layers = tuple(
+        dataclasses.replace(layer, layer_height=height)
+        if layer.layer_kind in BASEPLATE_LAYER_KINDS else layer
+        for layer in course.layer_construction_data
+    )
+    moved = dataclasses.replace(course, layer_construction_data=layers)
+    return parse_course(serialize_course(moved))
+
+
+def _app_shaped_courses() -> dict[str, Course]:
+    [level] = [t for t in height_pieces.TESTS if t.name == "drop_side2_adjacent"]
+    [rail] = [t for t in height_pieces.TESTS if t.name == "drop_side2_rail"]
+    return {
+        "phase 1": course_of((TileKind.STARTER, (0, 0), 0), (TileKind.GOAL_RAIL, (-1, 0), 3)),
+        "dead end": course_of((TileKind.STARTER, (0, 0), 0), (TileKind.CURVE, (-1, 0), 5)),
+        "level": height_pieces.build(level)[1],
+        "rail rises": height_pieces.build(rail)[1],
+    }
+
+
+@pytest.mark.parametrize("name", ["phase 1", "dead end", "level", "rail rises"])
+def test_a_baseplate_the_app_saved_at_minus_0_2_is_the_ground(name: str) -> None:
+    """The app saves every baseplate at layer_height -0.2 (s58-t10: 5,052 of them); the
+    checker reads it as traxgen's 0.0, VALID, INVALID and all, as `heights` already did."""
+    course = _app_shaped_courses()[name]
+    saved = _baseplates_at(course, -0.2)
+    heights = {la.layer_height for la in saved.layer_construction_data
+               if la.layer_kind in BASEPLATE_LAYER_KINDS}
+    assert heights and all(h != -0.2 and abs(h + 0.2) < 1e-6 for h in heights)  # float32
+    assert check_course(saved) == check_course(course)
+    assert check_course(course).status is not TrackStatus.UNMEASURED
+
+
+def test_a_baseplate_at_any_other_height_is_unmeasured() -> None:
+    course = _app_shaped_courses()["phase 1"]
+    verdict = check_course(_baseplates_at(course, 0.36))
+    assert verdict.status is TrackStatus.UNMEASURED
+    assert verdict.reason.endswith("at layer_height 0.36: only 0 and -0.2 are seen")
+
+
+def _level_route_with(kind: TileKind | None) -> Course:
+    """The first level route (a launch pad and a drop piece on the level, its CATCH below,
+    a goal on the ground), plus a lone `kind` on a pillar's top cell of the level. Pillar
+    tops are two cells from the level's centre, as are the pad's neighbours, so the extra
+    tile touches no route piece."""
+    from itertools import islice
+
+    from traxgen.boards import STANDARD_SQUARE
+    from traxgen.domain import (
+        CellConstructionData,
+        TileTowerConstructionData,
+        TileTowerTreeNodeData,
+    )
+    from traxgen.inventory import PRO_VERTICAL_STARTER_SET
+    from traxgen.route_search import LEVEL_ID, LEVEL_PILLARS, _candidates, _plates
+    from traxgen.route_search import course_of as route_course
+
+    found = _candidates(PRO_VERTICAL_STARTER_SET, _plates(STANDARD_SQUARE), 1, False, 1, 0, True)
+    [route] = islice((r for r in found if r.level is not None and r.level_tiles == (0, 1)), 1)
+    course = route_course(route, plate_offsets=STANDARD_SQUARE)
+    if kind is None:
+        return course
+    extra = CellConstructionData(HexVector(*LEVEL_PILLARS[0]), TileTowerTreeNodeData(
+        0, TileTowerConstructionData(kind=kind, height_in_small_stacker=0, hex_rotation=0)))
+    layers = tuple(
+        dataclasses.replace(la, cell_construction_datas=(*la.cell_construction_datas, extra))
+        if la.layer_id == LEVEL_ID else la
+        for la in course.layer_construction_data
+    )
+    return dataclasses.replace(course, layer_construction_data=layers)
+
+
+def test_a_piece_on_a_pillar_top_other_than_a_drop_piece_is_walked() -> None:
+    """Saved courses put CURVEs on pillar tops in 23% of level tiles (s58-t10); only a drop
+    piece, which drops into the pillar's own cell, keeps the s55-t38 refusal."""
+    assert check_course(_level_route_with(None)).status is TrackStatus.VALID
+    assert check_course(_level_route_with(TileKind.CURVE)).status is TrackStatus.VALID
+
+
+@pytest.mark.parametrize(
+    "kind", [TileKind.DROP, TileKind.SPIRAL, TileKind.THREE_ENTRANCE_FUNNEL])
+def test_a_drop_piece_on_a_pillar_top_is_still_unmeasured(kind: TileKind) -> None:
+    verdict = check_course(_level_route_with(kind))
+    assert verdict.status is TrackStatus.UNMEASURED
+    assert verdict.reason.startswith(f"a {kind.name} on the level cell above a pillar")

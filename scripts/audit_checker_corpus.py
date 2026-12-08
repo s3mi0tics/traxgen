@@ -3,26 +3,24 @@
 
     uv run python -m scripts.audit_checker_corpus               # totals, ladder, INVALIDs
     uv run python -m scripts.audit_checker_corpus --root DIR    # another corpus folder
+    uv run python -m scripts.audit_checker_corpus --generated   # deliver's courses, rungs 1-2
 
 People save courses that work, so a course the rules call INVALID is a place a rule
 may be wrong, or a saved course that does not finish. Zero renders.
 
-`track_graph.check_course` runs on every v3-v5 corpus course, then on a ladder of
-readings, each adding one change to the one before, so each rung shows what one
-change would let the checker read:
+`track_graph.check_course` runs on every v3-v5 corpus course, on a ladder of
+readings, each rung after ``as is`` adding one change to the one before:
 
-1. ``as is``: the checker unchanged.
-2. ``baseplates at 0``: an app-saved baseplate's layer_height of -0.2 read as 0, as
-   `heights` already reads it. The checker refuses a layer at any height other than
-   0 that is not a level, and the app saves every baseplate at -0.2.
+1. ``before s58-t16``: the checker as it was before s58-t16 lifted two refusals (an
+   app-saved baseplate at layer_height -0.2, any tile on a pillar's top cell), which
+   s58-t10 found shut the checker out of every app-saved course. The two refusals
+   are made first, then `check_course` runs; that gives the old verdict exactly.
+2. ``as is``: the checker unchanged.
 3. ``unruled pieces stop``: a piece with no rule catches the marble wherever it
    enters, so a route ends there. What is left are dead ends among measured pieces.
 4. ``small levels``: a SMALL_LAYER read as a LARGE_LAYER (#46; D131 assumes it).
-5. ``pillar tops``: a tile other than a drop piece may stand on a pillar's top cell.
-   The corpus holds them in hundreds of courses; drop pieces almost never (this
-   script's pillar-top table).
 
-Rungs 2 to 5 are what-ifs for reading more of the corpus, never claims about it.
+Rungs 3 and 4 are what-ifs for reading more of the corpus, never claims about it.
 A duplicate is a file whose GUID an earlier file carries (GUID 0 is no GUID and
 never a duplicate); the totals count each course once. SkyTrax (v7) files parse to
 another type that the checker does not read; v2 files are refused by the parser.
@@ -46,13 +44,14 @@ import dataclasses
 import re
 import struct
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from scripts.probe_corpus_rails import CORPUS, load_corpus
 from traxgen.domain import Course
 from traxgen.graph import PlacedTile, course_plate_positions, placed_tiles
+from traxgen.parser import parse_course
 from traxgen.plates import BASEPLATE_LAYER_KINDS
 from traxgen.track_graph import (
     DROP_ENTRANCES,
@@ -87,58 +86,60 @@ STOP_RULES: Mapping[TileKind, PieceRule] = {
 
 # --- readings of a course: each rung of the ladder -----------------------------------
 
-def grounded(course: Course) -> Course:
-    """Baseplates at layer_height 0, as `heights.layer_base` reads them."""
-    return _layers(course, lambda layer: dataclasses.replace(layer, layer_height=0.0)
-                   if layer.layer_kind in BASEPLATE_LAYER_KINDS else layer)
+def before_fixes(course: Course) -> str | None:
+    """The refusal the checker made before s58-t16 and makes no longer, or None.
+
+    Before s58-t16 the checker refused any baseplate whose layer_height is not 0.0
+    (the app saves -0.2) and any tile on a pillar's top cell (now only drop pieces).
+    Made ahead of `check_course`, these give its old verdict: where neither fires, the
+    old and new checker walk the same course the same way."""
+    for layer in course.layer_construction_data:
+        if layer.layer_kind in BASEPLATE_LAYER_KINDS and layer.layer_height != 0.0:
+            return f"layer {layer.layer_id} is raised and not a level"
+    tops = {(p.upper_layer_id, p.upper_cell_local_position)
+            for p in course.pillar_construction_data}
+    on_top = [t for t in placed_tiles(course) if (t.layer_id, t.local_pos) in tops]
+    if on_top:
+        return (f"a {on_top[0].kind.name} on the level cell above a pillar: the app drew such "
+                "a board empty (s55-t37)")
+    return None
 
 
 def small_as_large(course: Course) -> Course:
     """Every SMALL_LAYER read as a LARGE_LAYER (#46)."""
     large = LayerKind.LARGE_LAYER
-    return _layers(course, lambda layer: dataclasses.replace(layer, layer_kind=large)
-                   if layer.layer_kind is LayerKind.SMALL_LAYER else layer)
-
-
-def pillar_tops_allowed(course: Course) -> Course:
-    """Pillars under a tile that is not a drop piece removed. The checker reads pillars only
-    to refuse courses, so this lifts the pillar-top refusal for those tiles and nothing else."""
-    tops = {(t.layer_id, t.local_pos) for t in placed_tiles(course) if t.kind not in DROP_ENTRANCES}
-    pillars = tuple(p for p in course.pillar_construction_data
-                    if (p.upper_layer_id, p.upper_cell_local_position) not in tops)
-    return dataclasses.replace(course, pillar_construction_data=pillars)
-
-
-def _layers(course: Course, change: Callable) -> Course:
-    return dataclasses.replace(
-        course, layer_construction_data=tuple(change(la) for la in course.layer_construction_data)
-    )
-
-
-@dataclass(frozen=True)
-class Rung:
-    """One reading: a change to the course, and the rules to check it with."""
-
-    name: str
-    read: Callable[[Course], Course]
-    rules: Mapping[TileKind, PieceRule]
-
-
-def _then(first: Callable[[Course], Course], second: Callable[[Course], Course]):
-    return lambda course: second(first(course))
+    layers = tuple(dataclasses.replace(layer, layer_kind=large)
+                   if layer.layer_kind is LayerKind.SMALL_LAYER else layer
+                   for layer in course.layer_construction_data)
+    return dataclasses.replace(course, layer_construction_data=layers)
 
 
 def _as_is(course: Course) -> Course:
     return course
 
 
-_SMALL = _then(grounded, small_as_large)
+@dataclass(frozen=True)
+class Rung:
+    """One reading: a change to the course, the rules to check it with, and a refusal
+    made before the check, if any."""
+
+    name: str
+    read: Callable[[Course], Course]
+    rules: Mapping[TileKind, PieceRule]
+    refuse: Callable[[Course], str | None] | None = None
+
+    def check(self, course: Course) -> TrackVerdict:
+        reason = self.refuse(course) if self.refuse is not None else None
+        if reason is not None:
+            return TrackVerdict(TrackStatus.UNMEASURED, reason)
+        return check_course(self.read(course), self.rules)
+
+
 LADDER: tuple[Rung, ...] = (
+    Rung("before s58-t16", _as_is, PIECE_RULES, before_fixes),
     Rung("as is", _as_is, PIECE_RULES),
-    Rung("baseplates at 0", grounded, PIECE_RULES),
-    Rung("unruled pieces stop", grounded, STOP_RULES),
-    Rung("small levels", _SMALL, STOP_RULES),
-    Rung("pillar tops", _then(_SMALL, pillar_tops_allowed), STOP_RULES),
+    Rung("unruled pieces stop", _as_is, STOP_RULES),
+    Rung("small levels", small_as_large, STOP_RULES),
 )
 
 
@@ -168,7 +169,7 @@ class Corpus:
 
 def audit(course: Course, ladder: Sequence[Rung] = LADDER) -> tuple[TrackVerdict, ...]:
     """The course's verdict on each rung."""
-    return tuple(check_course(rung.read(course), rung.rules) for rung in ladder)
+    return tuple(rung.check(course) for rung in ladder)
 
 
 def is_generated(course: Course) -> bool:
@@ -367,6 +368,11 @@ def report(corpus: Corpus, ladder: Sequence[Rung] = LADDER) -> str:
         c = Counter(a.verdicts[i].status for a in app)
         lines.append(f"{rung.name:22} {c[TrackStatus.VALID]:6} {c[TrackStatus.INVALID]:8} "
                      f"{c[TrackStatus.UNMEASURED]:11}")
+    if len(ladder) > 1:
+        moved = [a for a in app if a.verdicts[0].status is not a.verdicts[1].status]
+        lines.append(f"'{ladder[0].name}' to '{ladder[1].name}', {len(moved)} changed: " + (
+            ", ".join(f"{a.code} {a.verdicts[0].status.name} -> {a.verdicts[1].status.name}"
+                      for a in moved) or "none"))
     last = len(ladder) - 1
     lines += ["", f"first whole-course refusals on '{ladder[last].name}', most common forms:"]
     refused = [a.verdicts[last].reason for a in app if refused_before_walk(a.verdicts[last])]
@@ -412,10 +418,59 @@ def report(corpus: Corpus, ladder: Sequence[Rung] = LADDER) -> str:
     return "\n".join(lines)
 
 
+# --- what deliver's verdicts rest on ---------------------------------------------------
+
+def generated_courses(max_middle: int = 3) -> Iterator[tuple[str, str, Course]]:
+    """(source, name, course): every search candidate at deliver's default depth (rails,
+    one rail, levels, the standard square), then every labelled run on disk."""
+    from scripts.score_trail_maps import labelled_runs
+    from traxgen.boards import STANDARD_SQUARE
+    from traxgen.inventory import PRO_VERTICAL_STARTER_SET
+    from traxgen.route_search import _candidates, _plates, course_of
+
+    plates = _plates(STANDARD_SQUARE)
+    for route in _candidates(PRO_VERTICAL_STARTER_SET, plates, max_middle, True, 1, 0, True):
+        yield "search", repr(route.tiles), course_of(route, plate_offsets=STANDARD_SQUARE)
+    for run in labelled_runs():
+        yield "labelled", f"{run.source}/{run.name}", parse_course(run.course.read_bytes())
+
+
+def generated_report(
+    courses: Iterable[tuple[str, str, Course]], before: Rung = LADDER[0], after: Rung = LADDER[1]
+) -> str:
+    """Per source, how many courses, how many `before`'s refusal fires on, and every course
+    whose verdict differs between the two rungs.
+
+    The rungs read and rule alike and only `before` refuses, so a course it does not refuse
+    gets one verdict from both, and is not checked: there are millions of search candidates."""
+    assert before.read is after.read and before.rules is after.rules and after.refuse is None
+    assert before.refuse is not None
+    counts: dict[str, Counter] = {}
+    changed = []
+    for source, name, course in courses:
+        tally = counts.setdefault(source, Counter())
+        tally["courses"] += 1
+        if before.refuse(course) is None:
+            continue
+        tally["refused"] += 1
+        new = after.check(course).status
+        if new is not TrackStatus.UNMEASURED:
+            changed.append(f"  {source} {name}: UNMEASURED -> {new.name}")
+    lines = [f"{source}: {t['courses']} courses, '{before.name}' refuses {t['refused']}"
+             for source, t in counts.items()]
+    return "\n".join([*lines, f"{len(changed)} changed from '{before.name}' to '{after.name}'",
+                      *changed])
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=CORPUS)
+    parser.add_argument("--generated", action="store_true",
+                        help="search candidates and labelled runs, first two rungs (minutes)")
     args = parser.parse_args(argv)
+    if args.generated:
+        print(generated_report(generated_courses()))
+        return 0
     print(report(read_corpus(args.root)))
     return 0
 

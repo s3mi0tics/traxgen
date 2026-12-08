@@ -489,3 +489,4 @@ TASK-OPEN s58-t17 base=59eb4c5 scope=scripts/probe_threeway_rail.py,tests/test_p
 TASK-OPEN s58-t18 base=59eb4c5 scope=scripts/race_result.py,tests/test_race_result.py
 TASK-CLOSED s58-t13 DONE
 TASK-OPEN s58-t19 base=cc33f62 scope=allostatik/knowledge/task_reports/
+TASK-CLOSED s58-t15 DONE

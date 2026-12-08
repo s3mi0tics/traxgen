@@ -525,3 +525,4 @@ TASK-OPEN s58-t36 base=7c197a4 scope=scripts/probe_upload_headers.py,tests/test_
 TASK-CLOSED s58-t16 DONE
 TASK-CLOSED s58-t36 DONE
 TASK-CLOSED s58-t35 DONE
+TASK-CLOSED s58-t34 DONE

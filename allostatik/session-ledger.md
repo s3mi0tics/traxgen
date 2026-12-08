@@ -454,3 +454,5 @@ TASK-CLOSED s57-t20 DONE
 TASK-CLOSED s57-t14 DONE
 TASK-OPEN s57-t21 base=1465794 scope=scripts/deliver.py,tests/test_deliver.py,scripts/night_coverage.py,tests/test_night_coverage.py,traxgen/trail.py,tests/test_trail.py,scripts/render_course.py,tests/test_render_course_script.py,tests/test_render_finish.py
 TASK-CLOSED s57-t21 DONE
+CLOSED s57
+STEP-BLOCKED close 6/8 push not available here

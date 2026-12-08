@@ -8,7 +8,7 @@ has been retired, moved or demoted.
 
 `body NNNw` is the length of what this line is not showing. A **[AMENDED]** or
 **[SUPERSEDED]** flag means the body changes or reverses what the title says —
-**those are never safe to act on from this file.** 12 of these decision titles carry one.
+**those are never safe to act on from this file.** 15 of these decision titles carry one.
 
 Look one up by the line address on its own line — exact, and unaffected by any
 punctuation in a title that a literal `grep` would trip over:
@@ -143,23 +143,24 @@ D113 · GOAL_BASIN catches a marble entering by piece side 0, 2 or 4, and a caug
 D114 · The CANNON is one-way: in by piece side 2, ball out by side 5; a marble entering by 5 is held (2026-11-24, s52) → decisions.md:131, body 76w
 D115 · A control course that renders wrong is a failed run, whatever the play button says (2026-11-24, s53) → decisions.md:132, body 71w
 D116 · The finish check also reads light that comes and goes, as a second opinion (2026-11-30, s53) → decisions.md:133, body 92w
-D117 · Where each trail ends decides whether a marble finished; the burst is a labelled guess where the trail can't be read (2026-11-30, s53) → decisions.md:134, body 107w
+D117 · Where each trail ends decides whether a marble finished; the burst is a labelled guess where the trail can't be read (2026-11-30, s53) **[AMENDED 2026-12-07]** → decisions.md:134, body 120w
 D118 · `generate --search` hands out the route search's courses, checked before any is written (2026-11-30, s54) → decisions.md:135, body 170w
 D119 · A goal rail end counts as a finish only when the trail arrives the way the rail catches (2026-11-30, s55) → decisions.md:136, body 95w
 D120 · A finished burst cannot decide an unread trail on a board with several trails (2026-11-30, s55) → decisions.md:137, body 61w
 D121 · A trail's end is found along the trail, each trail belongs to its nearest pad, and pads and goals on stackers are read at their raised screen point (2026-11-30, s55) → decisions.md:138, body 110w
-D122 · `scripts.deliver` is the user story end to end, and hands out only finishes by trail (2026-11-30, s55) → decisions.md:139, body 110w
+D122 · `scripts.deliver` is the user story end to end, and hands out only finishes by trail (2026-11-30, s55) **[AMENDED 2026-12-07]** → decisions.md:139, body 123w
 D123 · A STRAIGHT rail carries a marble down or flat within 5, 7 or 8 small stackers for length 2, 3 or 4; past that the app draws no rail (2026-11-30, s55) → decisions.md:140, body 165w
 D124 · THREEWAY: in by side 1, 2 or 3 out by 5; in by 5 out by 2; sides 0 and 4 take no marble (2026-12-01, s55) → decisions.md:141, body 68w
 D125 · A DROP, SPIRAL or funnel on a transparent level drops the marble into a CATCH 6 below in the same cell; a CATCH lets it out by side 2 (2026-12-01, s55) → decisions.md:142, body 134w
 D126 · The CANNON's rail out of side 5 may climb 6 over 3 cells (2026-12-01, s55) → decisions.md:143, body 77w
 D127 · The route search places every piece the checker knows; rails and levels are opt-in (2026-12-01, s55) → decisions.md:144, body 116w
-D128 · A tile on a transparent level stands one small stacker above its layer's height (2026-12-01, s55) → decisions.md:145, body 92w
+D128 · A tile on a transparent level stands one small stacker above its layer's height (2026-12-01, s55) → decisions.md:145, body 116w
 D129 · The trail reader reads a level course: a CATCH under a drop piece is a second origin (2026-12-01, s55) → decisions.md:146, body 121w
 D130 · `deliver` picks with `route_search.sample_routes`, spread over launch pads and middle kinds (2026-12-01, s55) → decisions.md:147, body 83w
 D131 · The validator counts transparent levels and the stackers under them, and resolves a rail end on the layer it names (2026-12-01, s55) → decisions.md:148, body 88w
 D132 · The unattended loop's five decisions (2026-12-02, s56) → decisions.md:149, body 270w
 D133 · Perpetual mode is parked; app-only perpetual is Phase 3's first step (2026-12-02, s56) → decisions.md:150, body 151w
+D134 · A played course is verified, unverified valid or rejected; deliver hands out the first two (2026-12-07, s57) **[?revised]** → decisions.md:151, body 292w
 
 ## Observations
 
@@ -267,3 +268,10 @@ kind. Promotion means three or more firings across separate sessions.*
 #93 · **A scoring script's coverage is not the suite's.** → observations.md:202, body 61w
 #94 · **Agent worktrees outlive their session, locked to its process.** → observations.md:204, body 46w
 #95 · **Session writes go in before a `TASK-OPEN`.** → observations.md:206, body 48w
+#96 · **The close drops edits to lines that already exist.** → observations.md:210, body 87w
+#97 · **A see-through level hides a trail by degrees.** → observations.md:212, body 60w
+#98 · **Where a piece is drawn is not where a marble stops on it.** → observations.md:214, body 40w
+#99 · **The suite got slow without failing, and a time bound in a test must count CPU time.** → observations.md:216, body 50w
+#100 · **An outlier group with a gap before it is its own population.** → observations.md:218, body 34w
+#101 · **Frame times exist only from s55-t59 on.** → observations.md:220, body 38w
+#102 · **A check designed on one kind of board needs its counter-case before it ships.** → observations.md:222, body 52w

@@ -8,7 +8,7 @@ A separate path runs to `decisions.md`: when an observation hardens into a commi
 
 **Update protocol.** The capture cadence lives in `workflow.md`; this file just holds the results. An entry's first sentence states the claim and what it changes — it is the line an index carries, and the sentence the user approved at the close. At session close: add new candidates, note any that fired again, promote the ones past the threshold, and retire candidates that have gone several sessions without firing.
 
-**Last updated:** 2026-11-02 (s49)
+**Last updated:** 2026-12-07 (s57)
 
 ## Promoted
 
@@ -206,3 +206,19 @@ A separate path runs to `decisions.md`: when an observation hardens into a commi
 95. **Session writes go in before a `TASK-OPEN`.** (candidate, s56) D132 and D133 sat uncommitted in `decisions.md` when s56-t1 opened, and `task_check` counts every changed file since the open commit, so the open had to be redone on top of a session commit. *How to apply:* commit any session-level record write before appending a task's `TASK-OPEN`.
 
 *Re-fired s56:* #53 -- outcomes declared before the scoring caught the swap's failure, and the task stopped rather than tuning the radius until the tests passed. #91 -- the calibration control's lesson again: a tighter fit is not a better reader.
+
+96. **The close drops edits to lines that already exist.** (candidate, s57) s57-t8 read 111 reports from s52-s56: of 246 *For the record* items, 28 never reached the record, 16 of them from s55, and most asked the close to change a stale line rather than add a new one. Plan item 7(a) was queued a second time because of it (s57-t7 redid finished work). *How to apply:* the close builds its working sheet from every report's *For the record* section, with file and line targets checked by grep, instead of folding from memory of the session.
+
+97. **A see-through level hides a trail by degrees.** (candidate, s57) Its frame dims the trail into 25-28 px gaps (`E6YBPSFZ9B`, s57-t2), and over a goal rail beneath it about 20 px of trail can vanish (the spiral finishes, s57-t14). A gap rule fixes the first and not the second. *How to apply:* before a reader rule for a hidden goal, check which of the two a run shows.
+
+98. **Where a piece is drawn is not where a marble stops on it.** (candidate, s57) A goal rail at rotation 1 is drawn about (-3, +14) px from its piece-centre point, while finishes on it end near (0, -13) (s57-t1). A map fitted to drawn pieces locates cells, not finishes. Related to #91.
+
+99. **The suite got slow without failing, and a time bound in a test must count CPU time.** (candidate, s57) The search tests grew the suite to 16.6 minutes while green (s55-t22, t23); under parallel workers a wall-clock bound turns into a flake (s57-t6 saw one, s57-t16 moved the bounds to `time.process_time()`). *How to apply:* the close reports the suite's wall time; bounds in tests count CPU time.
+
+100. **An outlier group with a gap before it is its own population.** (candidate, s57) Corpus rails past their drop limit: 14 rails 16-29 past, none 1-15 past (s55-t71, s57-t9 over 700 courses). *How to apply:* look for the gap before fitting a rule to the outliers.
+
+101. **Frame times exist only from s55-t59 on.** (candidate, s57) 15 of the 18 hidden-goal runs on disk carry no `frame_times` (s57-t20), and 171 runs no tap clock (s57-t13), so any question about frame spacing or run length can use only newer runs. Related to #75.
+
+102. **A check designed on one kind of board needs its counter-case before it ships.** (candidate, s57) On the compact height boards the whole route lies inside one goal's circle, so "the trail head reached the goal" proves nothing there (s57-t21); and on hidden-goal height boards the last frame read 8 of 10 finishes as misses and all 3 misses as finishes. Related to #26 and #87.
+
+*Re-fired s57:* #69 and #85 -- s57-t4's scope missed the corpus-pinned tests an enum addition moves, and s57-t6's missed `traxgen/data/refused_screens/`; both STOPPED cleanly and a follow-up task declared the files (t9, t11). #90 -- a labelled set pointed at files in an agent's scratchpad that was emptied on 2026-12-05: 13 of 29 entries, and the suite crashed instead of skipping until s57-t1 rebuilt them under `screenshots/`. #93 -- the score script and the suite disagreed again until s57-t1 taught the script the suite's level and spiral sets. #94 -- every agent worktree was removed at merge, before the close. #53 -- t1, t14 and t21 each declared outcomes; t1's and t14's failed and the tasks stopped or were not merged rather than tuned. *Spend the named budget* (Colby, s54, s55): 21 tasks, up to seven agents at once, from the open.

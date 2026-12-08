@@ -185,3 +185,43 @@ def test_corpus_the_far_past_rails_are_the_only_rails_past():
     assert pcr.excess_counts(r for _, r in reads) == {16: 3, 17: 6, 20: 1, 21: 3, 29: 1}
     for code, index in pcr.LAST[:4] + pcr.PIY_FAR:
         assert "within the limit: none" in pcr.describe_last(code, by_code[code], index)
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(not pcr.CORPUS.is_dir(), reason="corpus not on this machine")
+def test_pairs_differ_only_in_the_named_rails_and_the_manifest_records_codes(tmp_path):
+    """Each 'with' file is the corpus course; each 'without' is it minus exactly the named
+    rails, and every code the uploader returned is in the manifest (s58-t11)."""
+    import json
+
+    from traxgen.parser import parse_course
+
+    sent: list[bytes] = []
+
+    def fake_upload(data: bytes) -> str:
+        sent.append(data)
+        return f"CODE{len(sent):06d}"
+
+    path = pcr.write_pairs(out_dir=tmp_path, upload=fake_upload)
+    manifest = json.loads(path.read_text())
+    assert len(sent) == 4 and "before_play" in manifest["compare"]
+    for entry in manifest["pairs"]:
+        code, drop = entry["source"], pcr.PAIRS[entry["source"]]
+        original = parse_course((pcr.CORPUS / f"{code}.course").read_bytes())
+        assert entry["reserialised_equals_corpus"] is True
+        assert [r["index"] for r in entry["rails"]] == list(drop)
+        with_c = parse_course((tmp_path / entry["with"]["file"]).read_bytes())
+        without_c = parse_course((tmp_path / entry["without"]["file"]).read_bytes())
+        assert with_c == original
+        assert without_c.rail_construction_data == tuple(
+            r for i, r in enumerate(original.rail_construction_data) if i not in drop)
+        assert without_c == pcr.without_rails(original, drop)
+        assert entry["with"]["code"] and entry["without"]["code"]
+        assert entry["without"]["rail_count"] == entry["with"]["rail_count"] - len(drop)
+
+
+def test_without_rails_refuses_an_index_that_is_not_there():
+    course = pcr.repro_course()
+    with pytest.raises(IndexError):
+        pcr.without_rails(course, [len(course.rail_construction_data)])
+    assert pcr.without_rails(course, []) == course

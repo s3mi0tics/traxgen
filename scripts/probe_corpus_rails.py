@@ -630,11 +630,85 @@ def run_last(courses: Sequence[tuple[str, Course]]) -> None:
           f"small stackers past it: {dict(sorted(counts.items()))}")
 
 
+# --- the rebuild pairs (s58-t11) ---------------------------------------------------
+
+# Each pair is the corpus course as saved ("with") and the same course minus the named
+# rails ("without"): EC5F4HNDRB's two, PIY8D8HQN4's nine. Rail indexes are positions in
+# `rail_construction_data`, the same indexes FAR_PAST uses.
+PAIRS: dict[str, tuple[int, ...]] = {
+    "EC5F4HNDRB": tuple(i for c, i in LAST if c == "EC5F4HNDRB"),
+    "PIY8D8HQN4": tuple(i for _, i in PIY_FAR),
+}
+
+COMPARE = (
+    "Play all four by link with the before-play frame kept. For each course, put "
+    "`<code>_before_play.png` of the with-rails code beside the without-rails one's. "
+    "If they look the same around the named rails' end cells (listed in `rails`), the "
+    "app is not drawing those rails, so a rail far past its limit is saved and not drawn "
+    "(#39). If the with-rails frame shows rails the other lacks, the app draws them and "
+    "the height model is wrong for these ends."
+)
+
+
+def without_rails(course: Course, drop: Iterable[int]) -> Course:
+    """`course` minus the rails at the given indexes; everything else is untouched."""
+    gone = set(drop)
+    missing = gone - set(range(len(course.rail_construction_data)))
+    if missing:
+        raise IndexError(f"no rail at {sorted(missing)}")
+    kept = tuple(r for i, r in enumerate(course.rail_construction_data) if i not in gone)
+    return dataclasses.replace(course, rail_construction_data=kept)
+
+
+def write_pairs(
+    root: Path = CORPUS,
+    out_dir: Path = OUT_DIR,
+    upload: Callable[[bytes], str] | None = None,
+    pairs: dict[str, tuple[int, ...]] | None = None,
+) -> Path:
+    """Write each pair's two courses and `pairs.json`; with `upload`, record each code too."""
+    from traxgen.parser import parse_course
+    from traxgen.serializer import serialize_course
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    manifest: dict[str, object] = {"compare": COMPARE, "pairs": []}
+    for code, drop in (pairs or PAIRS).items():
+        original = (root / f"{code}.course").read_bytes()
+        course = parse_course(original)
+        reads = {r.index: r for r in validator_reads(course)}
+        entry: dict[str, object] = {
+            "source": code,
+            "corpus_sha256": hashlib.sha256(original).hexdigest(),
+            "reserialised_equals_corpus": serialize_course(course) == original,
+            "rails": [
+                {"index": i, "cells": reads[i].cells if i in reads else None,
+                 "heights": reads[i].heights if i in reads else None}
+                for i in drop
+            ],
+        }
+        for label, variant in (("with", course), ("without", without_rails(course, drop))):
+            data = serialize_course(variant)
+            path = out_dir / f"{code}_{label}_rails.course"
+            path.write_bytes(data)
+            entry[label] = {
+                "file": path.name, "sha256": hashlib.sha256(data).hexdigest(),
+                "bytes": len(data), "rail_count": len(variant.rail_construction_data),
+                "code": upload(data) if upload else None,
+            }
+        manifest["pairs"].append(entry)  # type: ignore[union-attr]
+    path = out_dir / "pairs.json"
+    path.write_text(json.dumps(manifest, indent=2) + "\n")
+    return path
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repro", action="store_true", help="write the live repro course only")
     parser.add_argument("--last", action="store_true",
                         help="the rails still past the limit after the level raise")
+    parser.add_argument("--pairs", action="store_true",
+                        help="write the with/without-rails courses for EC5F4HNDRB and PIY8D8HQN4")
+    parser.add_argument("--upload", action="store_true", help="with --pairs: upload (4 courses)")
     parser.add_argument("--drop", type=int, default=REPRO_DROP, help="the repro's drop")
     parser.add_argument("--root", type=Path, default=CORPUS)
     parser.add_argument("--out", type=Path, default=OUT_DIR, help="where --repro writes")
@@ -642,6 +716,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.repro:
         print(f"wrote {write_repro(args.drop, args.out)}")
+        return 0
+    if args.pairs:
+        from traxgen.uploader import upload_course
+
+        print(f"wrote {write_pairs(args.root, args.out, upload_course if args.upload else None)}")
         return 0
     courses = list(load_corpus(args.root))
     if args.last:

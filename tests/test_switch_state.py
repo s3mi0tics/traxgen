@@ -404,12 +404,13 @@ def stem_loop(second_branch_to_goal: bool) -> tuple[Course, dict]:
 
 def test_a_route_back_in_by_the_same_side_follows_the_flipped_lever() -> None:
     """In by side 2, out by 4, round, in by 2 again: the lever has flipped, so out by 0, into
-    the goal. check_course calls the second entry a loop before its switch guard can see it,
-    so it says INVALID here: a gap in D104's guard, which the search does not share."""
+    the goal. check_course holds the circle through the switch as D104's second visit
+    (s58-t56), so check_switches hands it to the search, which follows the lever."""
     course, rules = stem_loop(second_branch_to_goal=True)
-    assert check_course(course, rules).reason == "loop: a route comes back to this doorway"
+    assert is_switch_guard(check_course(course, rules))
     verdict = verdict_of(search(course, rules))  # type: ignore[arg-type]
     assert verdict.status is TrackStatus.VALID
+    assert check_switches(course, rules).status is TrackStatus.VALID
 
 
 def test_a_marble_that_meets_every_lever_as_before_is_a_loop() -> None:

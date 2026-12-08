@@ -481,3 +481,4 @@ TASK-CLOSED s58-t10 DONE
 TASK-CLOSED s58-t6 DONE
 TASK-OPEN s58-t14 base=0362b79 scope=scripts/eval_hidden_miss.py,tests/test_eval_hidden_miss.py
 TASK-CLOSED s58-t14 DONE
+TASK-CLOSED s58-t9 DONE

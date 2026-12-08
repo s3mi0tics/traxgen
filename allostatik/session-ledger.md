@@ -474,3 +474,5 @@ TASK-CLOSED s58-t7 DONE
 TASK-CLOSED s58-t11 DONE
 TASK-CLOSED s58-t4 DONE
 TASK-CLOSED s58-t8 DONE
+TASK-OPEN s58-t12 base=4927e2d scope=traxgen/android.py,tests/test_android_polling.py,tests/test_render_finish.py,tests/test_load_course.py
+TASK-OPEN s58-t13 base=4927e2d scope=scripts/probe_switch_side2.py,tests/test_probe_switch_side2.py,scripts/probe_small_level.py,tests/test_probe_small_level.py

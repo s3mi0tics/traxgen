@@ -553,3 +553,4 @@ TASK-CLOSED s58-t49 DONE
 TASK-CLOSED s58-t47 DONE
 TASK-CLOSED s58-t42 DONE
 TASK-CLOSED s58-t44 DONE
+TASK-OPEN s58-t50 base=345dc36 scope=scripts/race_result.py,tests/test_race_result.py

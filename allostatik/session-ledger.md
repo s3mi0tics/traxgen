@@ -517,3 +517,4 @@ TASK-CLOSED s58-t26 DONE
 TASK-OPEN s58-t31 base=2171f8b scope=scripts/night.py,tests/test_night.py
 TASK-OPEN s58-t32 base=2171f8b scope=traxgen/android.py,scripts/render_course.py,tests/test_render_finish.py,tests/test_render_course_script.py,tests/test_android_polling.py
 TASK-CLOSED s58-t31 DONE
+TASK-OPEN s58-t33 base=aace509 scope=allostatik/knowledge/task_reports/

@@ -557,3 +557,4 @@ TASK-OPEN s58-t50 base=345dc36 scope=scripts/race_result.py,tests/test_race_resu
 TASK-OPEN s58-t51 base=3db79e9 scope=traxgen/route_search.py,tests/test_route_search.py,scripts/race_search.py,tests/test_race_search.py
 TASK-OPEN s58-t52 base=3db79e9 scope=allostatik/knowledge/task_reports/
 TASK-CLOSED s58-t50 DONE
+TASK-CLOSED s58-t48 DONE

@@ -1039,6 +1039,7 @@ def wait_for_stable_frame(
     sample_fn: Callable[[], bytes | None] | None = None,
     sleep_fn: Callable[[float], None] | None = None,
     clock: Callable[[], float] | None = None,
+    on_step: Callable[[PolledStep], None] | None = None,
 ) -> FrameStability:
     """Poll the screen until it stops changing; return the predicate that watched it.
 
@@ -1064,8 +1065,12 @@ def wait_for_stable_frame(
     looks = _MissedLooks(max_no_frame_run, f"the wait for {step} to stop changing")
     last_frame: bytes | None = None
     near_white = 0
+    polls = 0
+    start = clock()
 
     def grab() -> bytes | None:
+        nonlocal polls
+        polls += 1
         if sample_fn is not None:
             raw = sample_fn()
             if not raw:
@@ -1110,6 +1115,7 @@ def wait_for_stable_frame(
             clock=clock,
         )
     except UiConditionTimeout as exc:
+        _report_step(on_step, step, clock() - start, polls, "timeout")
         recent = ", ".join(f"{d:.3f}" for d in stability.differences[-5:]) or "none"
         detail = f"; last differences: {recent}"
         if refuse_near_white:
@@ -1119,6 +1125,10 @@ def wait_for_stable_frame(
         if timeout_frame_dir is not None:
             detail += _save_timeout_frame(last_frame, timeout_frame_dir, stem="stable_wait_timeout")
         raise UiConditionTimeout(f"{exc}{detail}") from exc
+    except FrameUnreadableError:
+        _report_step(on_step, step, clock() - start, polls, "device_silent")
+        raise
+    _report_step(on_step, step, clock() - start, polls, "settled")
     return stability
 
 
@@ -1466,6 +1476,7 @@ def wait_for_screen(
     name: str,
     explain: str,
     frame_stem: str,
+    on_step: Callable[[PolledStep], None] | None = None,
 ) -> MenuArrival:
     """Poll screencaps until one is within `threshold` of `reference`.
 
@@ -1473,6 +1484,8 @@ def wait_for_screen(
     (s58-t12). `name` labels the polls and the wait in its messages, `explain`
     says what a frame that never matched probably was, and `frame_stem` names
     the saved timeout frame. See `wait_for_main_menu` for the failure modes.
+    `on_step`, when given, is told how the wait ended before it returns or
+    raises (s58-t32), so a failed run still names its step.
     """
     clock = clock or ctx.clock
     start = clock()
@@ -1510,6 +1523,7 @@ def wait_for_screen(
             clock=clock,
         )
     except UiConditionTimeout as exc:
+        _report_step(on_step, name, clock() - start, polls, "timeout")
         skipped = f"; {len(unreadable)} of {polls} frames unreadable" if unreadable else ""
         skipped += _save_timeout_frame(last_frame, timeout_frame_dir, stem=frame_stem)
         in_front = read_foreground_package(ctx)
@@ -1529,10 +1543,39 @@ def wait_for_screen(
             f"{exc}; {ctx.package} is in front but the last frame was {last:.3f} from "
             f"{reference.name} (threshold {threshold}) -- {explain}{skipped}"
         ) from exc
+    except FrameUnreadableError:
+        _report_step(on_step, name, clock() - start, polls, "device_silent")
+        raise
     assert last is not None
+    _report_step(on_step, name, clock() - start, polls, "matched")
     return MenuArrival(
         elapsed=clock() - start, polls=polls, distance=last, unreadable=tuple(unreadable)
     )
+
+
+class PolledStep(NamedTuple):
+    """How one polled step ended: its name, seconds waited, polls taken, outcome.
+
+    `outcome` is `matched` (or `settled`), `timeout`, or `device_silent` (the
+    screencaps stopped returning frames). Written to the render's sidecar
+    (s58-t32) so a slow or timed-out step can be seen afterwards.
+    """
+
+    step: str
+    seconds: float
+    polls: int
+    outcome: str
+
+
+def _report_step(
+    on_step: Callable[[PolledStep], None] | None,
+    step: str,
+    seconds: float,
+    polls: int,
+    outcome: str,
+) -> None:
+    if on_step is not None:
+        on_step(PolledStep(step, round(seconds, 3), polls, outcome))
 
 
 def _save_timeout_frame(frame: bytes | None, directory: Path, *, stem: str) -> str:
@@ -1629,6 +1672,7 @@ def load_course(
     expect_disclaimer: bool = True,
     refused_screens: Sequence[RefusedScreen] | None = None,
     refused_screen_distance: float = REFUSED_SCREEN_DISTANCE,
+    on_step: Callable[[PolledStep], None] | None = None,
 ) -> Path:
     """Open a course from the main menu, capture it to `out_path`, refuse a frame with no course.
 
@@ -1663,7 +1707,7 @@ def load_course(
     assert_app_in_foreground(ctx)
 
     if by_link:
-        open_share_link(ctx, code, timeout_frame_dir=out_path.parent)
+        open_share_link(ctx, code, timeout_frame_dir=out_path.parent, on_step=on_step)
     else:
         # Fixed waits still: the IME steps can be polled with `wait_for_node`,
         # but the offline fakes answer no `uiautomator dump`, so wiring it here
@@ -1686,6 +1730,7 @@ def load_course(
         refuse_near_white=True,
         step="the course after loaded_track_hex",
         timeout_frame_dir=out_path.parent,
+        on_step=on_step,
     )
     screencap(ctx, out_path)
 
@@ -1728,6 +1773,7 @@ def render_course(
     by_link: bool = False,
     detect_finish: bool = False,
     course: Course | None = None,
+    on_step: Callable[[PolledStep], None] | None = None,
 ) -> RenderResult:
     """Drive the app: main menu -> render share code -> screenshot [-> play].
 
@@ -1816,6 +1862,7 @@ def render_course(
             expect_disclaimer=expect_disclaimer,
             refused_screens=refused_screens,
             refused_screen_distance=refused_screen_distance,
+            on_step=on_step,
         )
     except RefusedScreenError as exc:
         refusal = exc
@@ -1916,6 +1963,7 @@ def open_share_link(
     *,
     timeout: float = LINK_DIALOG_TIMEOUT,
     timeout_frame_dir: Path | None = None,
+    on_step: Callable[[PolledStep], None] | None = None,
 ) -> MenuArrival:
     """Open a course by share link and wait until its load-confirm dialog is on screen (s41-t4).
 
@@ -1939,6 +1987,7 @@ def open_share_link(
         name="link-dialog",
         explain="the share link did not bring up its confirm dialog",
         frame_stem="link_dialog_timeout",
+        on_step=on_step,
     )
 
 

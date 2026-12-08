@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 import scripts.render_course as script
-from traxgen.android import MenuArrival, RenderResult, WrongForegroundAppError
+from traxgen.android import MenuArrival, PolledStep, RenderResult, WrongForegroundAppError
 
 ARRIVAL = MenuArrival(
     elapsed=47.2,
@@ -515,3 +515,45 @@ def test_without_a_course_file_nothing_can_be_unverified_valid(
 ) -> None:
     finish = label_run_of(tmp_path, monkeypatch, None)
     assert finish["label"] == "rejected" and "no track rules" in finish["label_reason"]
+
+
+# --- polled steps in the sidecar (s58-t32) ------------------------------------
+
+STEP_OK = PolledStep("link-dialog", 1.0, 3, "matched")
+STEP_BAD = PolledStep("the course after loaded_track_hex", 15.0, 31, "timeout")
+
+
+def test_a_pass_writes_its_polled_steps(
+    sidecars_in_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def render(code: str, *, on_step: Callable[[PolledStep], None], **_: object) -> RenderResult:
+        on_step(STEP_OK)
+        return RenderResult(Path("s.png"), None)
+
+    assert run(monkeypatch, render) == 0
+    assert sidecar(sidecars_in_tmp)["polled_steps"] == [
+        {"step": "link-dialog", "seconds": 1.0, "polls": 3, "outcome": "matched"}
+    ]
+
+
+def test_a_timed_out_step_is_named_in_the_sidecar_of_a_failed_run(
+    sidecars_in_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def render(code: str, *, on_step: Callable[[PolledStep], None], **_: object) -> RenderResult:
+        on_step(STEP_OK)
+        on_step(STEP_BAD)
+        raise wrong_app()
+
+    assert run(monkeypatch, render) == 3
+    steps = sidecar(sidecars_in_tmp)["polled_steps"]
+    # `run` resets first, so the render is tried twice and both attempts' steps are kept.
+    assert [s["step"] for s in steps[:2]] == ["link-dialog", "the course after loaded_track_hex"]
+    assert len(steps) == 4
+    assert steps[1]["outcome"] == "timeout" and steps[1]["polls"] == 31
+
+
+def test_a_sidecar_from_before_polled_steps_still_reads() -> None:
+    """Adding a field does not bump the version, and readers default the key."""
+    old = {"code": "ABC1234567", "sidecar_version": 1, "menu_arrivals": []}
+    assert old.get("polled_steps", []) == []
+    assert script.SIDECAR_VERSION == 1

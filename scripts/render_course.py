@@ -73,6 +73,7 @@ from traxgen.android import (
     AdbContext,
     AndroidAutomationError,
     MenuArrival,
+    PolledStep,
     RenderResult,
     check_control,
     read_app_version,
@@ -123,6 +124,10 @@ class RunRecord:
     app_version_error: str | None = None  # why app_version is None, when it is
     menu_arrivals: list[dict[str, object]] = field(default_factory=list)
     failed_attempts: list[dict[str, object]] = field(default_factory=list)
+    # One entry per polled step of the load, in order, each written as it ends,
+    # success or timeout (s58-t32): step, seconds waited, polls, outcome. Sidecars
+    # written before s58-t32 lack the key; read it with `.get("polled_steps", [])`.
+    polled_steps: list[dict[str, object]] = field(default_factory=list)
     screenshot: str | None = None
     play_frames: list[str] | None = None
     play_button: str | None = None
@@ -452,7 +457,11 @@ def _render(args: argparse.Namespace, code: str, record: RunRecord) -> int:
             # Printed as the menu arrives, not with the result: a render that
             # fails after the wait must not take the wait's numbers with it (s37).
             on_menu=on_menu,
+            on_step=on_step,
         )
+
+    def on_step(step: PolledStep) -> None:
+        record.polled_steps.append(step._asdict())
 
     def on_menu(arrival: MenuArrival) -> None:
         print(arrival.line(), file=sys.stderr)

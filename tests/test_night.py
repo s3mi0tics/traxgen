@@ -1,11 +1,12 @@
 # tests/test_night.py
-"""The night runner's stop rules, against a fake deliver (s58-t2).
+"""The night runner's stop rules, against a fake deliver, probe and judge (s58-t2, t53).
 
 No real deliver runs here. `FakeDeliver` stands in for the subprocess: each call
 writes into the folder the runner named (`--out`) the files a real deliver run would
-leave, and returns its exit code. The clock and the swap reader are fakes too, so a
-night of rounds runs in milliseconds. Every plan here is finite, so a test whose rule
-is deleted ends with "plan finished" and fails, rather than running forever.
+leave, and returns its exit code. `FakeProbe` writes the results probe_finish_frames
+prints, and `FakeJudge` a judge's output. The clock and the swap reader are fakes too,
+so a night of rounds runs in milliseconds. Every plan here is finite, so a test whose
+rule is deleted ends with "plan finished" and fails, rather than running forever.
 """
 
 from __future__ import annotations
@@ -171,6 +172,80 @@ def uploads_then_crash(uploads: int, candidates: int) -> Behaviour:
     return run
 
 
+# --- what probe_finish_frames prints, and a judge --------------------------------------
+
+
+class FakeProbe:
+    """Plays the scripted probe rounds in order: each writes the results file the runner
+    names, as the real probe's stdout would, and returns its exit code."""
+
+    def __init__(self, behaviours: list[Behaviour], clock: Clock | None = None,
+                 minutes: float = 0) -> None:
+        self.behaviours = list(behaviours)
+        self.clock = clock
+        self.minutes = minutes
+        self.calls: list[list[str]] = []
+        self.logs: list[Path] = []
+
+    def __call__(self, argv: list[str], log: Path, results: Path) -> int:
+        self.calls.append(argv)
+        self.logs.append(log)
+        if self.clock is not None:
+            self.clock.advance(self.minutes)
+        return self.behaviours.pop(0)(results)
+
+
+class FakeJudge:
+    """Each call writes its scripted text to the output file and returns its code."""
+
+    def __init__(self, behaviours: list[tuple[int, str]]) -> None:
+        self.behaviours = list(behaviours)
+        self.calls: list[list[str]] = []
+
+    def __call__(self, argv: list[str], output: Path) -> int:
+        self.calls.append(argv)
+        code, text = self.behaviours.pop(0)
+        output.write_text(text)
+        return code
+
+
+PROBE = {"name": "rail-edge", "probe": ["ABCDE12345", "FGHIJ67890"], "runs": 2,
+         "judge": "scripts.probe_rail_limit --judge",
+         "declared": "(2, 36) not drawn, (3, 29) drawn"}
+
+
+def _labels(codes: list[str], runs: int) -> list[str]:
+    """The frame folders probe_finish_frames names, in its play order."""
+    return [code if runs == 1 else f"{code}/run_{k}"
+            for k in range(1, runs + 1) for code in codes]
+
+
+def probe_played(codes: list[str] = PROBE["probe"], runs: int = 2,
+                 failed: frozenset[str] = frozenset()) -> Behaviour:
+    """The boot played: each label's record, with `error` where its load failed; exit 3
+    if any did, as the probe does."""
+    def run(results: Path) -> int:
+        records = {label: ({"attempt": 2, "error": "RefusedScreenError: build tutorial"}
+                           if label in failed else
+                           {"attempt": 1, "by_link": True, "finish": "finished", "frames": 9})
+                   for label in _labels(codes, runs)}
+        results.write_text(json.dumps(records, indent=2) + "\n")
+        return 3 if failed else 0
+    return run
+
+
+def probe_no_results() -> Behaviour:
+    """The session never came up: a traceback on stderr, nothing on stdout, exit 1."""
+    def run(results: Path) -> int:
+        results.write_text("")
+        return 1
+    return run
+
+
+def probe_nothing_loaded(codes: list[str] = PROBE["probe"], runs: int = 2) -> Behaviour:
+    return probe_played(codes, runs, failed=frozenset(_labels(codes, runs)))
+
+
 # --- running a night -------------------------------------------------------------------
 
 ROUND8 = {"name": "plain", "args": ["--count", "4", "--candidates", "8"], "min_handed_out": 4}
@@ -185,14 +260,16 @@ def _plan(tmp_path: Path, rounds: list[dict]) -> Path:
 def _night(tmp_path: Path, rounds: list[dict] | None, fake: FakeDeliver, *,
            until: str = FAR, swap: Callable[[], float] = lambda: 1024.0,
            clock: Clock | None = None, extra: tuple[str, ...] = (),
-           memory_free: Callable[[], float | None] = lambda: 59.0
+           memory_free: Callable[[], float | None] = lambda: 59.0,
+           probe: FakeProbe | None = None, judge: FakeJudge | None = None,
            ) -> tuple[int, dict, list[str]]:
     """main() over a plan with the fakes; returns (exit, night.json, printed lines)."""
     lines: list[str] = []
     argv = ["--until", until, *extra]
     if rounds is not None:
         argv = ["--plan", str(_plan(tmp_path, rounds)), *argv]
-    rc = night.main(argv, deliver=fake, swap_mb=swap, memory_free=memory_free,
+    rc = night.main(argv, deliver=fake, probe=probe or FakeProbe([]),
+                    judge=judge or FakeJudge([]), swap_mb=swap, memory_free=memory_free,
                     now=clock or Clock(), night_root=tmp_path / "night",
                     deliver_root=tmp_path / "deliver", out=lines.append)
     return rc, _night_json(tmp_path), lines
@@ -743,3 +820,194 @@ def test_until_is_required(tmp_path: Path) -> None:
 def test_the_window_ends_at_the_next_hh_mm() -> None:
     assert night.window_end("06:30", START) == datetime(2026, 12, 8, 6, 30)
     assert night.window_end("23:15", START) == datetime(2026, 12, 7, 23, 15)
+
+
+# --- probe rounds (s58-t53) ------------------------------------------------------------
+
+
+def test_a_night_runs_a_deliver_round_and_a_probe_round(tmp_path: Path) -> None:
+    readings = iter([1000.0, 2000.0])
+    deliver = FakeDeliver([played()])
+    probe = FakeProbe([probe_played()])
+    judge = FakeJudge([(0, "rail-edge [run_1]\n  (2, 36): not drawn\n")])
+    rc, data, _ = _night(tmp_path, [ROUND8, PROBE], deliver, probe=probe, judge=judge,
+                         swap=lambda: next(readings))
+    assert rc == 0
+    assert data["stopped"]["reason"] == "plan finished"
+    assert _outcomes(data) == ["played", "played"]
+    assert probe.calls == [["--link", "--runs", "2", "ABCDE12345", "FGHIJ67890"]]
+    assert judge.calls == [["scripts.probe_rail_limit", "--judge"]]
+    assert [log.name for log in deliver.logs + probe.logs] == ["round_01.log", "round_02.log"]
+    rnd = data["rounds"][1]
+    assert (rnd["uploads"], rnd["plays"], rnd["loaded"]) == (0, 4, 4)
+    assert rnd["frames"] == [str(night.FRAMES_ROOT / label)
+                             for label in _labels(PROBE["probe"], 2)]
+    assert Path(rnd["results"]).name == "round_02_probe.json"
+    assert rnd["judge_exit"] == 0
+    assert Path(rnd["judge_output"]).read_text().startswith("rail-edge")
+    assert rnd["declared"] == PROBE["declared"]
+    assert (rnd["swap_mb"], rnd["memory_free_pct"]) == (2000.0, 59.0)
+    assert data["uploads"] == 8
+    assert data["plan"][1]["probe"] == PROBE["probe"]
+
+
+def test_a_probe_round_uploads_nothing_so_a_full_cap_lets_it_run(tmp_path: Path) -> None:
+    """750 uploaded: the probe round still runs, and the next deliver round cannot."""
+    round750 = {"name": "all", "args": ["--count", "1", "--candidates", "750"],
+                "min_handed_out": 1}
+    rc, data, _ = _night(tmp_path, [round750, PROBE, ROUND8],
+                         FakeDeliver([played(handed=1, uploads=750)]),
+                         probe=FakeProbe([probe_played()]), judge=FakeJudge([(0, "")]))
+    assert rc == 0
+    assert _outcomes(data) == ["played", "played"]
+    assert data["uploads"] == 750
+    assert data["stopped"]["reason"] == "upload cap"
+
+
+def test_probe_boots_that_load_nothing_are_dead_boots(tmp_path: Path) -> None:
+    """A deliver boot that died, a probe that printed no results, a probe whose every
+    play failed to load: three dead boots in a row, and no judge reads stale frames."""
+    judge = FakeJudge([])
+    rc, data, _ = _night(tmp_path, [ROUND8, PROBE, PROBE, ROUND8],
+                         FakeDeliver([dead_boot(), played()]),
+                         probe=FakeProbe([probe_no_results(), probe_nothing_loaded()]),
+                         judge=judge)
+    assert rc == 4
+    assert data["stopped"]["reason"] == "three dead boots in a row"
+    assert _outcomes(data) == ["dead boot"] * 3
+    assert judge.calls == []
+    assert data["rounds"][1]["detail"] == ("probe exit 1 with no results: its boot played "
+                                           "nothing")
+    assert data["rounds"][2]["detail"] == "nothing loaded: 0 of 4 plays"
+    assert [r["judge_output"] for r in data["rounds"][1:]] == [None, None]
+
+
+def test_a_probe_round_where_some_plays_loaded_is_played_and_judged(tmp_path: Path) -> None:
+    probe = FakeProbe([probe_played(failed=frozenset({"FGHIJ67890/run_1"}))])
+    judge = FakeJudge([(0, "")])
+    rc, data, _ = _night(tmp_path, [PROBE], FakeDeliver([]), probe=probe, judge=judge)
+    assert rc == 0
+    [rnd] = data["rounds"]
+    assert (rnd["outcome"], rnd["exit_code"], rnd["loaded"]) == ("played", 3, 3)
+    assert len(judge.calls) == 1
+
+
+def test_a_failing_judge_is_recorded_and_stops_nothing(tmp_path: Path) -> None:
+    """Two judges in a row exit 1: neither a grader alarm nor a missed outcome."""
+    judge = FakeJudge([(1, "Traceback ...\n"), (1, "Traceback ...\n")])
+    rc, data, lines = _night(tmp_path, [PROBE, PROBE], FakeDeliver([]),
+                             probe=FakeProbe([probe_played(), probe_played()]), judge=judge)
+    assert rc == 0
+    assert data["stopped"]["reason"] == "plan finished"
+    assert _outcomes(data) == ["played", "played"]
+    assert [r["judge_exit"] for r in data["rounds"]] == [1, 1]
+    assert any("judge exit 1" in line for line in lines)
+
+
+def test_a_probe_round_without_a_judge_records_none(tmp_path: Path) -> None:
+    entry = {k: v for k, v in PROBE.items() if k != "judge"}
+    rc, data, _ = _night(tmp_path, [entry], FakeDeliver([]),
+                         probe=FakeProbe([probe_played()]), judge=FakeJudge([]))
+    assert rc == 0
+    [rnd] = data["rounds"]
+    assert (rnd["judge"], rnd["judge_exit"], rnd["judge_output"]) == (None, None, None)
+
+
+def test_a_probe_round_is_never_judged_on_its_outcome(tmp_path: Path) -> None:
+    """Two deliver misses with a probe round between them still stop the night."""
+    rc, data, _ = _night(tmp_path, [ROUND8, PROBE, ROUND8, ROUND8],
+                         FakeDeliver([played(handed=1), played(handed=1), played()]),
+                         probe=FakeProbe([probe_played()]), judge=FakeJudge([(0, "")]))
+    assert rc == 6
+    assert [r.get("met") for r in data["rounds"]] == [False, None, False]
+
+
+def test_swap_over_5_gb_stops_a_probe_round_before_its_boot(tmp_path: Path) -> None:
+    probe = FakeProbe([probe_played()])
+    rc, data, _ = _night(tmp_path, [PROBE], FakeDeliver([]), probe=probe,
+                         swap=lambda: 5121.0)
+    assert rc == 3
+    assert probe.calls == []
+    assert data["rounds"] == []
+
+
+def test_a_probe_rounds_time_scales_with_its_plays(tmp_path: Path) -> None:
+    """20 plays: 2 + 20 minutes, past a 20-minute window."""
+    big = {**PROBE, "probe": PROBE["probe"] * 5}
+    probe = FakeProbe([probe_played()])
+    rc, data, _ = _night(tmp_path, [big], FakeDeliver([]), probe=probe, until="22:20")
+    assert rc == 0
+    assert probe.calls == []
+    assert data["stopped"]["reason"] == "time window"
+    assert "needs about 22 min" in data["stopped"]["detail"]
+
+
+def test_dry_run_shows_a_probe_rounds_plays_and_no_uploads(tmp_path: Path) -> None:
+    lines: list[str] = []
+    plan = _plan(tmp_path, [ROUND8, PROBE])
+    rc = night.main(["--plan", str(plan), "--until", "06:30", "--dry-run"],
+                    deliver=FakeDeliver([]), probe=FakeProbe([]), judge=FakeJudge([]),
+                    now=Clock(), night_root=tmp_path / "night",
+                    deliver_root=tmp_path / "deliver", out=lines.append)
+    assert rc == 0
+    assert lines[1] == ("round 2 rail-edge at 22:12: probe ABCDE12345 FGHIJ67890 x2, then "
+                        "scripts.probe_rail_limit --judge; declared '(2, 36) not drawn, "
+                        "(3, 29) drawn'; 4 plays, no uploads; ~6 min")
+    assert "up to 8 of 750 uploads" in lines[2]
+
+
+def test_a_night_with_probe_rounds_resumes_after_a_crash(tmp_path: Path) -> None:
+    def crash(results: Path) -> int:
+        raise RuntimeError("the runner died mid-probe")
+
+    with pytest.raises(RuntimeError):
+        _night(tmp_path, [PROBE, PROBE, ROUND8], FakeDeliver([]),
+               probe=FakeProbe([probe_played(), crash]), judge=FakeJudge([(0, "")]))
+    folder = next((tmp_path / "night").iterdir())
+    rc = night.main(["--resume", str(folder)], deliver=FakeDeliver([played()]),
+                    probe=FakeProbe([]), judge=FakeJudge([]), swap_mb=lambda: 0.0,
+                    now=Clock(START + timedelta(hours=1)), night_root=tmp_path / "night",
+                    deliver_root=tmp_path / "deliver", out=lambda line: None)
+    assert rc == 0
+    data = _night_json(tmp_path)
+    assert _outcomes(data) == ["played", "interrupted", "played"]
+    assert data["rounds"][0]["judge_exit"] == 0
+    assert data["rounds"][1]["probe"] == PROBE["probe"]
+
+
+def test_an_old_plan_entry_is_a_deliver_round() -> None:
+    assert night.parse_round(ROUND8, "round 1") == night.DeliverRound(
+        "plain", ("--count", "4", "--candidates", "8"), min_handed_out=4)
+
+
+@pytest.mark.parametrize("entry", [
+    {**PROBE, "probe": []},
+    {**PROBE, "probe": "ABCDE12345"},
+    {**PROBE, "probe": ["abcde12345"]},
+    {**PROBE, "probe": ["ABCDE1234"]},
+    {**PROBE, "runs": 0},
+    {**PROBE, "runs": True},
+    {k: v for k, v in PROBE.items() if k != "declared"},
+    {**PROBE, "declared": "  "},
+    {**PROBE, "judge": "scripts.no_such_judge --judge"},
+    {**PROBE, "judge": "os --judge"},
+    {**PROBE, "judge": "scripts.probe_rail_limit --board --upload"},
+    {**PROBE, "args": ["--count", "4"]},
+    {**PROBE, "min_handed_out": 1},
+])
+def test_a_probe_round_the_runner_would_refuse_is_a_usage_error(
+    tmp_path: Path, entry: dict,
+) -> None:
+    with pytest.raises(SystemExit) as exc:
+        _night(tmp_path, [entry], FakeDeliver([]))
+    assert exc.value.code == 2
+
+
+def test_run_module_splits_the_results_from_the_log(tmp_path: Path) -> None:
+    """A real subprocess: stdout to `results` when given, else into the log."""
+    log, results = tmp_path / "x.log", tmp_path / "x.json"
+    assert night.run_module(["platform"], log, results) == 0
+    assert results.read_text().strip()
+    assert log.read_text() == ""
+    assert night.run_module(["platform"], log) == 0
+    assert log.read_text() == results.read_text()

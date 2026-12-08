@@ -564,3 +564,7 @@ TASK-CLOSED s58-t52 DONE
 TASK-CLOSED s58-t53 DONE
 TASK-OPEN s58-t54 base=3a25bb9 scope=scripts/night_report.py,tests/test_night_report.py
 TASK-CLOSED s58-t54 DONE
+TASK-OPEN s58-t55 base=b60d8c4 scope=allostatik/knowledge/docs/s58-decisions-for-colby.md
+TASK-OPEN s58-t56 base=b60d8c4 scope=traxgen/track_graph.py,tests/test_track_graph.py
+TASK-OPEN s58-t57 base=b60d8c4 scope=scripts/piece_timing.py,tests/test_piece_timing.py
+TASK-OPEN s58-t58 base=b60d8c4 scope=traxgen/validator.py,tests/test_validator.py,traxgen/heights.py

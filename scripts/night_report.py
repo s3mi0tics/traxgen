@@ -1,0 +1,202 @@
+# scripts/night_report.py
+"""The morning summary of a night (s58-t25): one screen, from the night's own records.
+
+    uv run python -m scripts.night_report screenshots/night/<stamp>
+    uv run python -m scripts.night_report screenshots/night/<stamp> \\
+        --also screenshots/deliver/<stamp>
+    uv run python -m scripts.night_report <night folder> --no-coverage   # skip the 35 s search
+
+Reads `night.json` and each round's `deliver.json` (a round's recorded folder is tried
+first; if it is gone, the deliver folder of the same name beside the night folder).
+`--also` adds deliver folders run outside the runner. Prints rounds and how each
+ended, the codes (verified first, one per line, each once however many rounds list
+it), coverage of the placements the search can make, uploads, boots, the stop reason,
+and the night's tokens (`night_tokens`, from the window's transcripts).
+
+Read-only: it never boots, uploads or writes.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+from scripts import night_coverage, night_tokens
+from scripts.night import BOOTED, Outcome, count_uploads
+from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
+
+VERIFIED = night_coverage.VERIFIED
+UNVERIFIED = night_coverage.UNVERIFIED
+
+# Same depth `night_coverage` defaults to, so "wanted" means what its table means.
+MAX_MIDDLE = 2
+MAX_RAILS = 1
+
+
+@dataclass
+class Folder:
+    """One deliver folder as the report reads it."""
+
+    path: Path
+    manifest: dict | None
+    uploads: int
+    booted: bool
+    dead: bool = False
+
+
+@dataclass
+class Report:
+    codes: dict[str, str] = field(default_factory=dict)  # code -> label, first seen wins
+    courses: list[night_coverage.HandedOut] = field(default_factory=list)
+    lines: list[str] = field(default_factory=list)
+    uploads: int = 0
+    boots: int = 0
+    dead_boots: int = 0
+
+
+def _json(path: Path) -> object:
+    return json.loads(path.read_text()) if path.is_file() else None
+
+
+def resolve_folder(recorded: str, night_folder: Path) -> Path:
+    """The round's deliver folder: where night.json says, else the same-named folder
+    under screenshots/deliver beside screenshots/night (a worktree's copy is gone)."""
+    path = Path(recorded)
+    if path.is_dir():
+        return path
+    return night_folder.resolve().parent.parent / "deliver" / path.name
+
+
+def read_folder(path: Path) -> Folder:
+    manifest = _json(path / "deliver.json")
+    manifest = manifest if isinstance(manifest, dict) else None
+    return Folder(path, manifest, count_uploads(path), booted=manifest is not None)
+
+
+def add_codes(report: Report, manifest: dict) -> None:
+    """The folder's handed-out codes, each once; a code's label is its first sighting's."""
+    unverified = set(manifest.get("unverified", []))
+    rows = {r.get("code"): r for r in manifest.get("rows", [])}
+    for code in manifest.get("delivered", []):
+        if code in report.codes:
+            continue
+        report.codes[code] = UNVERIFIED if code in unverified else VERIFIED
+        if code in rows:
+            # A row whose route cannot be read still counts as a code.
+            with contextlib.suppress(KeyError, ValueError, TypeError):
+                report.courses.append(night_coverage.HandedOut(
+                    code, "", manifest.get("palette"), night_coverage.route_of(rows[code]),
+                    report.codes[code]))
+
+
+def round_line(r: dict) -> str:
+    handed = r.get("handed_out", [])
+    verified = sum(1 for h in handed if h.get("label") == VERIFIED)
+    met = {True: "met", False: "MISSED", None: "not judged"}[r.get("met")]
+    return (f"  round {r['index']} {r['name']}: {r['outcome']}, {len(handed)} handed out "
+            f"({verified} verified), declared {r['min_handed_out']}: {met}; "
+            f"{r['uploads']} uploads, {r['seconds'] / 60:.0f} min")
+
+
+def tokens_line(night: dict, night_folder: Path, project_dir: Path | None) -> str:
+    """Tokens for the night's window, or why they are not measured."""
+    try:
+        since = datetime.fromisoformat(night["started"]).astimezone()
+        end = (night.get("stopped") or {}).get("at") or night["until"]
+        until = datetime.fromisoformat(end).astimezone()
+    except (KeyError, ValueError):
+        return "tokens: not measured (no usable window in night.json)"
+    folder = project_dir or night_tokens.default_project_dir(night_folder.resolve().parents[2])
+    if not folder.is_dir():
+        return f"tokens: not measured (no transcripts at {folder})"
+    meter = night_tokens.measure(folder, since, until)
+    if not meter.messages:
+        return "tokens: not measured (no messages in the window)"
+    return "tokens, " + f"{since:%H:%M} to {until:%H:%M}:\n" + "\n".join(
+        "  " + ln for ln in night_tokens.format_report(meter).splitlines())
+
+
+def coverage_line(courses: list[night_coverage.HandedOut],
+                  wanted: Callable[[], set[night_coverage.Placement]] | None) -> str:
+    seen: set[night_coverage.Placement] = set()
+    for c in courses:
+        seen |= night_coverage.placements(c.route)
+    if wanted is None:
+        return f"coverage: {len(seen)} placements held (wanted not searched)"
+    want = wanted()
+    gone = want - seen
+    verdict = "MET" if not gone else f"{len(gone)} of {len(want)} placements missing"
+    return f"coverage: {verdict} ({len(want & seen)} of {len(want)} wanted held)"
+
+
+def build(night_folder: Path, also: list[Path], *, wanted: Callable[[], set] | None,
+          project_dir: Path | None = None) -> list[str]:
+    night = json.loads((night_folder / "night.json").read_text())
+    rep = Report()
+    out = [f"night {night_folder.name}: {night['started']} to "
+           f"{(night.get('stopped') or {}).get('at', 'not stopped')}"]
+    out.append("rounds:")
+    folders: list[Folder] = []
+    for r in night["rounds"]:
+        out.append(round_line(r))
+        folders.append(read_folder(resolve_folder(r["folder"], night_folder)))
+        if r["outcome"] in {o.value for o in BOOTED}:
+            rep.boots += 1
+            rep.dead_boots += r["outcome"] == Outcome.DEAD_BOOT.value
+    # Uploads, from the runner's own count (rounds' uploads); folders only for --also.
+    rep.uploads = sum(r["uploads"] for r in night["rounds"])
+    for path in also:
+        folder = read_folder(path)
+        folders.append(folder)
+        n = len(folder.manifest["delivered"]) if folder.manifest else 0
+        out.append(f"  also {path.name}: {n} handed out, {folder.uploads} uploads")
+        rep.uploads += folder.uploads
+        rep.boots += folder.booted
+    for folder in folders:
+        if folder.manifest is not None:
+            add_codes(rep, folder.manifest)
+    # A round's folder that is gone still has its codes in night.json.
+    for h in night.get("handed_out", []):
+        rep.codes.setdefault(h["code"], h["label"])
+
+    ordered = sorted(rep.codes.items(), key=lambda kv: kv[1] != VERIFIED)
+    n_ver = sum(1 for _, lab in ordered if lab == VERIFIED)
+    out.append(f"codes: {len(ordered)} ({n_ver} verified, {len(ordered) - n_ver} unverified valid)")
+    out += [f"{code}  {lab}" for code, lab in ordered]
+    out.append(coverage_line(rep.courses, wanted))
+    out.append(f"uploads: {rep.uploads} (cap {night.get('upload_cap', '?')})")
+    out.append(f"boots: {rep.boots} ({rep.dead_boots} dead)")
+    stopped = night.get("stopped")
+    out.append("stopped: " + (f"{stopped['reason']}: {stopped['detail']}" if stopped
+                              else "not recorded (the night may still be running)"))
+    out.append(tokens_line(night, night_folder, project_dir))
+    return out
+
+
+def main(argv: list[str] | None = None, *, inventory: Inventory = PRO_VERTICAL_STARTER_SET,
+         project_dir: Path | None = None, out: Callable[[str], None] = print) -> int:
+    parser = argparse.ArgumentParser(prog="night_report", description=__doc__.splitlines()[0])
+    parser.add_argument("night", type=Path, help="a screenshots/night/<stamp> folder")
+    parser.add_argument("--also", type=Path, nargs="*", default=[],
+                        help="deliver folders run outside the runner")
+    parser.add_argument("--no-coverage", action="store_true",
+                        help="skip the search for wanted placements (about 35 s)")
+    args = parser.parse_args(argv)
+    if not (args.night / "night.json").is_file():
+        print(f"no night.json in {args.night}", file=sys.stderr)
+        return 2
+    wanted = None if args.no_coverage else (
+        lambda: night_coverage.reachable(inventory, max_middle=MAX_MIDDLE, max_rails=MAX_RAILS))
+    for line in build(args.night, args.also, wanted=wanted, project_dir=project_dir):
+        out(line)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

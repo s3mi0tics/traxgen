@@ -530,3 +530,5 @@ TASK-OPEN s58-t37 base=908910e scope=scripts/probe_race.py,scripts/night_tokens.
 TASK-CLOSED s58-t37 DONE
 TASK-OPEN s58-t38 base=7f382a1 scope=tests/test_probe_upload_headers.py
 TASK-CLOSED s58-t38 DONE
+TASK-OPEN s58-t39 base=337f3bd scope=scripts/affected_tests.py,tests/test_affected_tests.py
+TASK-OPEN s58-t40 base=337f3bd scope=scripts/deliver.py

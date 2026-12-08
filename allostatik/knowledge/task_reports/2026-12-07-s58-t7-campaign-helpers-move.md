@@ -1,8 +1,8 @@
 # s58-t7 — item 16: campaign helpers into emulator.py, test_graph off scripts/
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** (written at close)
+**In one paragraph:** `start_campaign` and the arrival-record helper now live only in `scripts/emulator.py`. Every caller uses them there, and `tests/test_graph.py` no longer imports from `scripts/`.
 
 ## Open (written before the work)
 - **Goal:** Move `start_campaign` and `_arrival_record` into `scripts/emulator.py`, and stop `tests/test_graph.py` importing from `scripts/` (plan item 16's leftovers).
@@ -18,10 +18,10 @@
 
 ## Close
 
-- **What happened:**
-- **What changed:**
-- **Evidence:**
-- **Decisions made inside the task:**
-- **For the record:**
-- **Friction:**
-- **Next:**
+- **What happened:** Moved the two helpers, updated all callers, deleted the old definitions with no shim. Moved 15 script-dependent tests out of `test_graph.py`: 12 to `tests/test_sweep_starter_rotation.py`, 3 to `tests/test_probe_plate_boundary.py`.
+- **What changed:** `scripts/emulator.py` gained `start_campaign` and `menu_arrival_record`. `sweep_starter_rotation.py` and `render_course.py` lost their copies (they were two copies of the same function). Imports updated in the probe and sweep scripts. The four `start_campaign` tests stayed in `test_sweep_starter_rotation.py` and now import from `scripts.emulator`.
+- **Evidence:** Test count 1918 collected before and after. Full suite: 1855 passed, 63 skipped. `grep "from scripts" tests/test_graph.py` prints nothing. `ruff check .` passes. task_check line: `s58-t7: in scope -- 13 files changed since open commit 127e39d, all declared`
+- **Decisions made inside the task:** The two arrival-record functions were identical in shape, so there is one public `menu_arrival_record`. Small test helpers (`EDGE`, `_start_goal_violations`) are copied into the sweep test file, because the remaining graph tests still use them.
+- **For the record:** Plan item 16's leftovers `start_campaign`, `_arrival_record` and `test_graph` importing `scripts/` are done. `start_campaign`'s four tests could move to `test_emulator_session.py` later.
+- **Friction:** None.
+- **Next:** Item 16's remaining bits: campaigns on `by_link=True`, `tap_time` and `frame_times` in `RenderResult`.

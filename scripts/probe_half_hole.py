@@ -58,9 +58,9 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+from scripts.emulator import start_campaign
 from scripts.probe_plate_boundary import render_arm
 from scripts.probe_plate_seams import find_tiling_delta, seam_cells
-from scripts.sweep_starter_rotation import start_campaign
 from traxgen.android import (
     AdbContext,
     AndroidAutomationError,

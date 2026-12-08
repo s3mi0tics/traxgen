@@ -14,6 +14,8 @@ Path: traxgen/tests/test_probe_plate_boundary.py
 
 from __future__ import annotations
 
+import hashlib
+import json
 from pathlib import Path
 
 import pytest
@@ -30,11 +32,28 @@ from scripts.probe_plate_boundary import (
     plate_positions,
     render_arm,
 )
+from scripts.sweep_starter_rotation import build_variant
 from tests.test_android_foreground import LAUNCHER_DUMP, MAIN_MENU_PNG, FakeAdb, ctx_with
-from traxgen.graph import STARTER_PLATE_ONLY, measured_live_directions
-from traxgen.hex import HEX_DIRECTIONS
+from traxgen.android import placement_of
+from traxgen.generator import generate_minimal, generate_multi_plate
+from traxgen.graph import (
+    MEASURED_RUNS,
+    STANDARD_SQUARE_FROM_ORIGIN_PLATE,
+    STARTER_KINDS,
+    STARTER_PLATE_ONLY,
+    STARTER_PLATE_PLUS_COMPLETER,
+    ConnectionStatus,
+    course_plate_positions,
+    measured_live_directions,
+    placed_tiles,
+    plate_offsets_from,
+    predicted_live_directions,
+    start_goal_status,
+    starter_world_ports,
+)
+from traxgen.hex import HEX_DIRECTIONS, HexVector
 from traxgen.layout import CERTIFIED_LAYER_HEIGHT
-from traxgen.plates import MEASURED_FOOTPRINTS
+from traxgen.plates import MEASURED_FOOTPRINTS, plate_footprint
 from traxgen.serializer import serialize_course
 from traxgen.types import LayerKind, TileKind
 
@@ -483,3 +502,131 @@ def test_each_menu_wait_an_arm_ran_is_recorded_on_the_arm(tmp_path) -> None:
     assert arm.render_attempts == 2
     assert len(arm.menu_arrivals) == 2
     assert all(a["line"].startswith("main menu after") for a in arm.menu_arrivals)
+
+
+# --- moved from tests/test_graph.py (s58-t7): they build courses with this script's helpers ---
+
+
+SIDECAR_2X2 = Path(__file__).parent / "fixtures" / "plate_boundary_results_2026-08-25.json"
+
+
+def test_the_half_hole_cells_are_predicted_live_with_no_completing_plate() -> None:
+    """The 2026-08-26 campaign, as the property it licensed.
+
+    Ten renders, nine active including goals on two physically incomplete
+    half-hole cells with **no** completing neighbour, plus a negative control at
+    a wrong goal rotation that rendered inactive. So physical completeness does
+    not gate connection, and the model must predict these live on a lone plate
+    -- if a support term were ever folded in, this is the test that would catch
+    it.
+
+    Derived from `plates` and the seam probe rather than typed, so it follows
+    the footprint rather than restating three coordinates (#24 / *Classes*).
+    """
+    from scripts.probe_plate_seams import seam_cells
+
+    kind = LayerKind.BASE_LAYER_PIECE
+    seams = seam_cells(kind)
+    assert seams, "the footprint has no half-holes; the premise is gone"
+    for seam in sorted(seams):
+        for direction in range(6):
+            neighbour = HexVector(*seam).neighbor(direction)
+            starter = (neighbour.y, neighbour.x)
+            if starter not in plate_footprint(kind) or starter in seams:
+                continue
+            # The direction from that solid neighbour back to the half-hole.
+            back = HexVector(*starter).direction_to(HexVector(*seam))
+            assert back is not None
+            for starter_rot in range(6):
+                live = predicted_live_directions(
+                    starter_rot,
+                    layer_kind=kind,
+                    starter_local_pos=HexVector(*starter),
+                    goal_plate_offset=None,
+                )
+                if back in starter_world_ports(starter_rot):
+                    assert back in live, (
+                        f"half-hole {seam} from {starter} rot {starter_rot}: the "
+                        "model must call it live on a lone plate -- the render did"
+                    )
+
+
+def test_the_record_records_the_plate_layout_the_builder_actually_produced() -> None:
+    """`MEASURED_RUNS` claims three layouts: the starter's plate alone, that
+    plate plus the completer the #17 2x2 added, and the four-plate square the
+    generator's first certified course stood on (s36).
+
+    All three claims are graded here against a builder rather than against
+    themselves: `build_variant`, the 2x2 probe's `build_arm_course` and
+    `generate_multi_plate` are called for real, their plates are read back off
+    the built courses through the production path, and the recorded rows must
+    agree. A test that compared
+    `STARTER_PLATE_ONLY` to the rows would be comparing two copies of one
+    sentence (observations #12).
+
+    Two limits, stated rather than implied. `build_variant` did not exist until
+    2026-08-09, so the 2026-08-07 row was built by
+    `sweep_goal_rotation._goal_variant` and is graded here only by family
+    resemblance. And this pins "today's builder agrees with the rows", not "the
+    rows describe what rendered": editing the builder alone fails this test
+    without the record being wrong, and editing both together passes it with
+    both wrong. It is a drift alarm on a live builder, not a proof about
+    history -- the history is what `provenance` carries.
+    """
+    course = build_variant(
+        generate_minimal(), starter_rot=0, goal_pos=HexVector(-1, 0), goal_rot=3
+    )
+    (starter,) = [t for t in placed_tiles(course) if t.kind in STARTER_KINDS]
+    built = plate_offsets_from(course_plate_positions(course), starter)
+
+    geometry = derive_geometry()
+    (arm_one,) = [a for a in build_arms(geometry) if a.label == "arm1_E_on_completer"]
+    two_plate = build_arm_course(arm_one, geometry, CERTIFIED_LAYER_HEIGHT)
+    (starter_two,) = [t for t in placed_tiles(two_plate) if t.kind in STARTER_KINDS]
+    built_two = plate_offsets_from(course_plate_positions(two_plate), starter_two)
+
+    square = generate_multi_plate()
+    (starter_square,) = [t for t in placed_tiles(square) if t.kind in STARTER_KINDS]
+    built_square = plate_offsets_from(course_plate_positions(square), starter_square)
+
+    assert built == STARTER_PLATE_ONLY
+    assert built_two == STARTER_PLATE_PLUS_COMPLETER
+    assert built_square == STANDARD_SQUARE_FROM_ORIGIN_PLATE
+    assert {run.plate_offsets for run in MEASURED_RUNS} == {built, built_two, built_square}
+
+
+def test_the_2x2_rows_are_the_run_the_sidecar_recorded() -> None:
+    """Both #17 2x2 rows, graded against the run rather than against this file.
+
+    Two independent artifacts stand behind the rows. The probe's own builder
+    (`scripts.probe_plate_boundary.build_arm_course`) rebuilds every arm, and
+    each rebuilt course must hash to the `payload_sha256` the run uploaded --
+    so the courses classified here are, byte for byte, the courses that were
+    rendered. And the run's sidecar (`screenshots/plate_boundary/results.json`,
+    gitignored, copied into `tests/fixtures/` so the claim rests on a committed
+    file -- observations #24) says what each one rendered as. The record's
+    answer for every arm has to match that verdict: active is CONNECTED,
+    inactive is DISCONNECTED, and nothing the run rendered may still come back
+    UNMEASURED.
+
+    A transcription error in either row -- a direction, an offset, a swapped
+    verdict -- fails here, which a test comparing the rows to a typed copy of
+    themselves could not do (observations #12). The two certified controls ride
+    along: they are the single-plate certified geometry and classify from the
+    corner sweeps, which is the check that this course really is that course.
+    """
+    sidecar = json.loads(SIDECAR_2X2.read_text())
+    assert sidecar["verdict"] == "ADDRESSING_MATTERS"
+    assert len(sidecar["arms"]) == 7
+
+    geometry = derive_geometry()
+    arms = {arm.label: arm for arm in build_arms(geometry)}
+    verdict = {
+        "active": ConnectionStatus.CONNECTED,
+        "inactive": ConnectionStatus.DISCONNECTED,
+    }
+    for record in sidecar["arms"]:
+        course = build_arm_course(arms[record["label"]], geometry, sidecar["layer_height"])
+        digest = hashlib.sha256(serialize_course(course)).hexdigest()
+        assert digest == record["payload_sha256"], record["label"]
+        assert start_goal_status(course) is verdict[placement_of(record)], record["label"]

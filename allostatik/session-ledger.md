@@ -484,3 +484,6 @@ TASK-CLOSED s58-t14 DONE
 TASK-CLOSED s58-t9 DONE
 TASK-CLOSED s58-t1 DONE
 TASK-OPEN s58-t15 base=208d7ef scope=allostatik/knowledge/task_reports/
+TASK-OPEN s58-t16 base=59eb4c5 scope=traxgen/track_graph.py,tests/test_track_graph.py,scripts/audit_checker_corpus.py,tests/test_audit_checker_corpus.py
+TASK-OPEN s58-t17 base=59eb4c5 scope=scripts/probe_threeway_rail.py,tests/test_probe_threeway_rail.py,scripts/probe_spiral_height.py,tests/test_probe_spiral_height.py
+TASK-OPEN s58-t18 base=59eb4c5 scope=scripts/race_result.py,tests/test_race_result.py

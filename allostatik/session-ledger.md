@@ -577,3 +577,4 @@ TASK-CLOSED s58-t60 DONE
 TASK-CLOSED s58-t56 DONE
 TASK-OPEN s58-t61 base=91174cb scope=allostatik/knowledge/docs/stacker-towers-in-the-checker.md,scripts/tower_census.py,tests/test_tower_census.py
 TASK-OPEN s58-t62 base=91174cb scope=scripts/analyze_run_times.py,scripts/piece_timing.py,tests/test_analyze_run_times.py,tests/test_piece_timing.py
+TASK-CLOSED s58-t33 DONE

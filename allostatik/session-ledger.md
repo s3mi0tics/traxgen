@@ -466,3 +466,4 @@ TASK-OPEN s58-t6 base=ef1a7ac scope=allostatik/knowledge/docs/hidden-goal-miss-p
 TASK-OPEN s58-t7 base=ef1a7ac scope=scripts/emulator.py,scripts/render_course.py,scripts/sweep_starter_rotation.py,scripts/probe_half_hole.py,scripts/probe_plate_boundary.py,scripts/probe_plate_membership.py,scripts/probe_share_link.py,scripts/sweep_goal_rotation.py,scripts/sweep_parity_model.py,tests/test_graph.py,tests/test_sweep_starter_rotation.py,tests/test_probe_plate_boundary.py,tests/test_emulator_session.py,tests/test_render_course_script.py
 TASK-OPEN s58-t8 base=ef1a7ac scope=scripts/piece_timing.py,tests/test_piece_timing.py
 TASK-CLOSED s58-t3 DONE
+TASK-CLOSED s58-t5 DONE

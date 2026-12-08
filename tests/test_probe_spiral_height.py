@@ -101,19 +101,21 @@ def test_the_goal_is_in_clear_view_of_the_trail_reader() -> None:
         assert len(layout.pads) == 1 and len(layout.goals) == 1
 
 
-def test_as_is_gap6_meets_the_corpus_refusal_and_reads_valid_under_a_gap6_rule(
+def test_before_s58_t42_gap6_met_the_corpus_refusal_and_now_reads_valid(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """s58-t42 let a SPIRAL sit 6 above its CATCH; at 7 only, the corpus' refusal comes back."""
+    old = {**track_graph.LEVEL_DROP_GAPS, TileKind.SPIRAL: frozenset({7})}
     for case, _, course in BUILT.values():
-        verdict = check_course(course)
+        assert check_course(course).status is TrackStatus.VALID
+        with monkeypatch.context() as m:
+            m.setattr(track_graph, "LEVEL_DROP_GAPS", old)
+            verdict = check_course(course)
         if case.gap == 7:
             assert verdict.status is TrackStatus.VALID, verdict
             continue
         assert verdict.status is TrackStatus.UNMEASURED
         assert verdict.reason == "a SPIRAL 6 above its CATCH: only 7 measured"
-        with monkeypatch.context() as m:
-            m.setattr(track_graph, "LEVEL_DROP_GAP", 6)
-            assert check_course(course).status is TrackStatus.VALID
 
 
 def test_main_writes_both_readings_into_the_manifest(

@@ -71,9 +71,16 @@ def test_readings_differ_at_the_tests_own_goal_basin() -> None:
             assert tuple(r["pad"]) == (pad.y, pad.x) and goal != tuple(r["threeway"])
 
 
-def test_as_is_every_probe_meets_the_corpus_refusal_and_the_control_is_valid() -> None:
+def test_before_s58_t42_every_probe_met_the_corpus_refusal_and_now_reads_valid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """s58-t42 put THREEWAY in RAIL_PIECES; without it, the corpus' refusal comes back."""
     for spec, pad in PLACED:
-        verdict = check_course(build([(spec, pad)], "alone"))
+        course = build([(spec, pad)], "alone")
+        assert check_course(course).status is TrackStatus.VALID
+        with monkeypatch.context() as m:
+            m.setattr(track_graph, "RAIL_PIECES", track_graph.RAIL_PIECES - {TileKind.THREEWAY})
+            verdict = check_course(course)
         if spec.name == "control_beside":
             assert verdict.status is TrackStatus.VALID, verdict
         else:
@@ -88,9 +95,7 @@ def test_rule_holds_reads_valid_and_rule_fails_reads_invalid(
     """The holds reading is the checker's walk with a rail joining a THREEWAY; the fails
     reading is its walk with no rail drawn to one. The two must disagree."""
     course = build([(spec, pad)], "alone")
-    with monkeypatch.context() as m:
-        m.setattr(track_graph, "RAIL_PIECES", track_graph.RAIL_PIECES | {TileKind.THREEWAY})
-        holds = check_course(course)
+    holds = check_course(course)  # THREEWAY is in RAIL_PIECES since s58-t42
     with monkeypatch.context() as m:
         m.setattr(track_graph, "RAIL_REFUSED", track_graph.RAIL_REFUSED | {TileKind.THREEWAY})
         fails = check_course(course)

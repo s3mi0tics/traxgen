@@ -1,16 +1,31 @@
-"""How long does a marble spend in each piece? A fit over saved runs (s57-t13).
+"""How long does a marble spend in each piece? A fit over saved runs (s57-t13, s58-t26).
 
-    uv run python -m scripts.piece_timing            # the table
+    uv run python -m scripts.piece_timing            # both fits, side by side
     uv run python -m scripts.piece_timing --runs     # plus each run, actual and predicted
     uv run python -m scripts.piece_timing --plan     # which courses to replay next (s58-t8)
 
 Groundwork for race mode (vision.md): three tracks that take about equal time
 need a time per piece. Offline, over runs already on disk; no renders.
 
+**Two clocks, side by side (s58-t26).** Both count from the play tap. The stop
+square's fit ends a run where the play button's stop square turns back into the
+triangle. That comes 3.7 to 5.6 s after the marble rests in its goal (s58-t18),
+so most of a stop-square duration is the wait after the finish. The trail's fit
+ends a run where the marble's trail stopped moving inside its goal, read by
+`race_result`'s reader on the run's one route (a one-route race). It is known
+to half the frame gap (about 0.3 s), and a route that finishes before the first
+frame (about 0.6 s after the tap, as cannon shots and two-piece routes do) reads
+as 0.3 +- 0.3 s. A goal drawn under a level is out of sight: its trail stops
+above the goal, so such runs are left out and counted. Each fit's held-out
+error is leave one course out, so a replayed course's other plays never help
+predict it.
+
 **The replay plan (`--plan`, s58-t8).** Picks courses already known to finish
 (a saved run finished, by the same rule as the fit, and none missed) so that,
 replayed `--plays` times each, they separate the piece kinds the fit cannot yet
-tell apart. Each pick is the course whose time the runs so far predict least
+tell apart. It serves the trail's fit (s58-t26): it starts from the trail-timed
+runs, and picks only courses whose goal the trail can see, so every replay can
+be timed. Each pick is the course whose time the runs so far predict least
 well (the sequential D-optimal rule), so the picks spread the kinds apart and
 away from the total piece count. It prints the picks and why, how well the
 design separates the terms (rank, smallest singular value and condition number,
@@ -24,8 +39,8 @@ and per rail cell, and the script picks the piece times that make those sums
 come closest to the measured durations (least squares).
 
 **Durations.** Only runs whose frames.json carries s55-t59's clock (`tap_time`,
-`frame_times`) are used: the run is timed from the play tap to the middle of the
-bracket where the stop square turns back into the triangle (s55-t65), so it is
+`frame_times`) are used. The stop square's fit times a run from the play tap to the
+middle of the bracket where the stop square turns back into the triangle (s55-t65), so it is
 known to about half the frame spacing (~0.25 s). Older runs, timed by file
 mtimes, have a start uncertain by ~1.3 s and are left out (s55-t45). The base
 term holds everything every run shares: the tap's latency, the launch pad, the
@@ -47,9 +62,9 @@ combination, and folds that term's time into the others. Pieces that always come
 paired go last in the column order so they are the ones reported folded.
 
 **Uncertainty.** Each estimate's +- is one standard error from the residual
-scatter. Leave-one-out: each run is predicted from a fit to all the others, and
-the error is compared with the simplest guess, the other runs' mean duration. A
-run whose pieces the other runs cannot cover is not predictable and is counted.
+scatter. Held out: each run is predicted from a fit to the other courses' runs,
+and the error is compared with the simplest guess, those runs' mean duration. A
+run whose pieces the other courses cannot cover is not predictable and is counted.
 A coarse fit beside it -- base + time per piece of any kind + time per rail cell --
 says whether knowing the kinds predicts better than knowing only how many.
 
@@ -65,10 +80,12 @@ import statistics
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from enum import StrEnum
 from itertools import pairwise
 from pathlib import Path
 
-from scripts.analyze_run_times import SCREENS, Run, course_index, runs
+from scripts.analyze_run_times import SCREENS, STALL_FACTOR, Run, Timing, course_index, runs
+from scripts.race_result import Outcome, lanes_for, read_run
 from traxgen.domain import Course
 from traxgen.graph import PlacedTile, placed_tiles
 from traxgen.heights import tile_heights
@@ -82,6 +99,7 @@ from traxgen.track_graph import (
     TrackStatus,
     check_course,
 )
+from traxgen.trail import TrailUnreadableError, layout_and_hidden
 from traxgen.types import TileKind
 
 BASE = "base"
@@ -215,8 +233,8 @@ def _upper(r_cols: Sequence[Sequence[float]]) -> list[list[float]]:
 
 
 @dataclass(frozen=True, slots=True)
-class LeaveOneOut:
-    """Each run predicted from a fit to the others; None where it cannot be."""
+class HeldOut:
+    """A run predicted from a fit to the other courses' runs; None where it cannot be."""
 
     label: str
     actual: float
@@ -224,14 +242,22 @@ class LeaveOneOut:
     mean_of_others: float
 
 
-def leave_one_out(observations: Sequence[Observation], columns: Sequence[str]) -> list[LeaveOneOut]:
-    """Refit without each run in turn and predict it."""
+def leave_one_course_out(observations: Sequence[Observation],
+                         columns: Sequence[str]) -> list[HeldOut]:
+    """Refit without each course's runs in turn and predict them.
+
+    Holding out a course, not a run, keeps a replayed course's other plays out of
+    the fit that predicts it, so the error is never measured on training runs.
+    """
+    fits: dict[str, tuple[Fit, float]] = {}
     out = []
-    for i, o in enumerate(observations):
-        rest = [p for j, p in enumerate(observations) if j != i]
-        f = fit(rest, columns)
-        mean = statistics.fmean(p.duration for p in rest) if rest else math.nan
-        out.append(LeaveOneOut(o.label, o.duration, f.predict(o.terms), mean))
+    for o in observations:
+        if o.code not in fits:
+            rest = [p for p in observations if p.code != o.code]
+            mean = statistics.fmean(p.duration for p in rest) if rest else math.nan
+            fits[o.code] = (fit(rest, columns), mean)
+        f, mean = fits[o.code]
+        out.append(HeldOut(o.label, o.duration, f.predict(o.terms), mean))
     return out
 
 
@@ -371,8 +397,70 @@ def trail_verdict(screens: Path, run: Run) -> str | None:
     return None
 
 
-def collect(screens: Path = SCREENS) -> Collected:
-    """Every saved run that can be fitted, and a count of the rest by reason."""
+class Timer(StrEnum):
+    """What ends a run's duration. Both count from the play tap."""
+
+    STOP_SQUARE = "stop square"  # the stop square turns back into the triangle (s57-t13)
+    TRAIL = "trail"              # the trail stops moving inside the goal (s58-t26)
+
+
+def _stop_square_problem(t: Timing) -> str | None:
+    """Why the stop square cannot time this run, or None."""
+    if not t.ran:
+        return "never showed the stop square"
+    if not t.ended or t.after_tap is None:
+        return "never ended within its frames"
+    if t.gapped:
+        return "stop square not contiguous"
+    if t.stalled:
+        return "closing bracket stalled"
+    return None
+
+
+def trail_blind(course: Course) -> str | None:
+    """Why the trail cannot see this course's finish, or None."""
+    try:
+        _, hidden = layout_and_hidden(course)
+    except TrailUnreadableError as e:
+        return f"trail: {e}"
+    if hidden:
+        # The trail stops on the level above the goal: s58-t26's three funnel runs
+        # read 0.25-0.32 s this way, against 7.9-9.6 s by the stop square.
+        return "trail: goal drawn under a level, finish out of sight"
+    return None
+
+
+def trail_time(screens: Path, run: Run, course: Course, route: Walked) -> float | str:
+    """The play tap to the marble resting in its goal, read from its trail, or why not.
+
+    `race_result`'s reader, on one lane: the route's pieces from the launch pad to
+    the goal. The time is the middle of the frame gap in which the trail's far end
+    stopped moving inside the goal. The burst is never read.
+    """
+    blind = trail_blind(course)
+    if blind is not None:
+        return blind
+    cells = [(t.kind, (t.world_pos.y, t.world_pos.x)) for t in route.tiles]
+    read = read_run(screens / run.folder, lanes_for([("route", cells)], course), screens)
+    if read.problem or not read.finishes:
+        return f"trail: {read.problem or 'no frames'}"
+    if read.clock is None or read.clock.start != run.timing.tap:
+        return "trail: not timed from the tap"
+    f = read.finishes[0]
+    match f.outcome:
+        case Outcome.OUTSIDE:
+            return "trail: ends outside its goal"
+        case Outcome.UNREAD:
+            return f"trail: {f.reason}"
+    assert f.time is not None and f.error is not None
+    spacing = run.timing.median_interval
+    if spacing and 2 * f.error > STALL_FACTOR * spacing:
+        return "trail: finish bracket stalled"
+    return f.time
+
+
+def collect(screens: Path = SCREENS, timer: Timer = Timer.STOP_SQUARE) -> Collected:
+    """Every saved run `timer` can time and the route walk can fit; the rest counted by reason."""
     index = course_index(screens)
     out = Collected()
     walked: dict[str, list[Walked] | str] = {}
@@ -381,15 +469,9 @@ def collect(screens: Path = SCREENS) -> Collected:
         reason = None
         if not t.recorded:
             reason = "no tap_time: frame spacing would set the clock (s55-t45)"
-        elif not t.ran:
-            reason = "never showed the stop square"
-        elif not t.ended or t.after_tap is None:
-            reason = "never ended within its frames"
-        elif t.gapped:
-            reason = "stop square not contiguous"
-        elif t.stalled:
-            reason = "closing bracket stalled"
-        elif run.code not in index:
+        elif timer is Timer.STOP_SQUARE:
+            reason = _stop_square_problem(t)
+        if reason is None and run.code not in index:
             reason = "no known course"
         if reason is None:
             verdict = trail_verdict(screens, run) or run.finish
@@ -412,7 +494,15 @@ def collect(screens: Path = SCREENS) -> Collected:
         course = parse_course(index[run.code][0])
         routes = walked[run.code]
         assert not isinstance(routes, str)
-        out.observations.append(Observation(run.folder, run.code, t.after_tap,
+        if timer is Timer.TRAIL:
+            duration = trail_time(screens, run, course, routes[0])
+            if isinstance(duration, str):
+                out.left_out[duration] += 1
+                continue
+        else:
+            assert t.after_tap is not None  # _stop_square_problem saw it ended
+            duration = t.after_tap
+        out.observations.append(Observation(run.folder, run.code, duration,
                                             route_terms(course, routes[0])))
     return out
 
@@ -431,26 +521,46 @@ def _combo(combo: Mapping[str, float]) -> str:
     return s[2:] if s.startswith("+ ") else s
 
 
-def table(observations: Sequence[Observation], f: Fit, thin: int = THIN_COURSES) -> str:
-    lines = [f"  {'term':<22} {'seconds':>8} {'+-':>6} {'runs':>5} {'courses':>8}  note"]
-    for name in f.columns:
-        with_it = [o for o in observations if o.terms.get(name, 0.0)]
-        n_runs, n_courses = len(with_it), len({o.code for o in with_it})
-        if name in f.estimate:
-            se = f.stderr.get(name)
-            note = f"thin: fewer than {thin} courses" if n_courses < thin else ""
-            se_s = "-" if se is None else f"{se:.2f}"
-            lines.append(f"  {name:<22} {f.estimate[name]:>8.2f} {se_s:>6} {n_runs:>5} "
-                         f"{n_courses:>8}  {note}")
-        else:
-            combo = f.aliases.get(name, {})
-            if not n_runs:
-                note = "no run has it"
-            elif name in {k.name for k in GOALS} and BASE in combo:
-                note = "a goal ends every route: its time is in the base"
-            else:
-                note = f"not separable: always = {_combo(combo)}; its time is inside theirs"
-            lines.append(f"  {name:<22} {'-':>8} {'-':>6} {n_runs:>5} {n_courses:>8}  {note}")
+Fitted = tuple[str, Sequence[Observation], Fit]  # a fit's name, its runs, the fit
+
+
+def _row(name: str, observations: Sequence[Observation], f: Fit,
+         thin: int) -> tuple[str, str]:
+    """One term's cells (seconds, +-, runs, courses) in one fit, and its note."""
+    with_it = [o for o in observations if o.terms.get(name, 0.0)]
+    n_runs, n_courses = len(with_it), len({o.code for o in with_it})
+    if name in f.estimate:
+        se = f.stderr.get(name)
+        se_s = "-" if se is None else f"{se:.2f}"
+        note = f"thin: fewer than {thin} courses" if 0 < n_courses < thin else ""
+        return f"{f.estimate[name]:>7.2f} {se_s:>5} {n_runs:>4} {n_courses:>4}", note
+    combo = f.aliases.get(name, {})
+    if not n_runs:
+        note = "no run has it"
+    elif name in {k.name for k in GOALS} and BASE in combo:
+        note = "a goal ends every route: its time is in the base"
+    else:
+        note = f"not separable: always = {_combo(combo)}; its time is inside theirs"
+    return f"{'-':>7} {'-':>5} {n_runs:>4} {n_courses:>4}", note
+
+
+def table(fits: Sequence[Fitted], thin: int = THIN_COURSES) -> str:
+    """Each term's time in each fit, side by side; a note names the fit only where they differ."""
+    names = list(dict.fromkeys(k for _, _, f in fits for k in f.columns))
+    width = 24  # one fit's cells: seconds, +-, runs, courses
+    head = "".join(f"{label:^{width}}" for label, _, _ in fits)
+    sub = "".join(f"{'s':>7} {'+-':>5} {'runs':>4} {'crs':>4} " for _ in fits)
+    lines = [f"  {'':<22} {head}", f"  {'term':<22} {sub} note"]
+    for name in names:
+        cells, notes = [], []
+        for label, obs, f in fits:
+            cell, note = _row(name, obs, f, thin)
+            cells.append(cell + " ")
+            notes.append((label, note))
+        said = {n for _, n in notes if n}
+        note = (said.pop() if len(said) == 1 and all(n for _, n in notes)
+                else "; ".join(f"{label}: {n}" for label, n in notes if n))
+        lines.append(f"  {name:<22} {''.join(cells)} {note}".rstrip())
     return "\n".join(lines)
 
 
@@ -504,7 +614,8 @@ def finish_record(screens: Path = SCREENS) -> tuple[set[str], set[str]]:
 
 def candidates(screens: Path, fitted: Sequence[Observation], *, handed_out_only: bool = False
                ) -> tuple[list[Candidate], Counter[str]]:
-    """Every course on disk known to finish whose one route can be fitted; the rest counted.
+    """Every course on disk known to finish whose one route the trail fit can time; the
+    rest counted.
 
     Handed-out codes come first, so a tie in the plan goes to the product's own courses.
     """
@@ -532,6 +643,8 @@ def candidates(screens: Path, fitted: Sequence[Observation], *, handed_out_only:
                 reason = "several marbles"
             elif routes[0].branches:
                 reason = "route branches"
+            elif (blind := trail_blind(course)) is not None:
+                reason = blind
             else:
                 pool.append(Candidate(code, route_terms(course, routes[0]), source,
                                       code in given, played[code]))
@@ -787,13 +900,84 @@ def format_plan(plan: Plan, pool: Sequence[Candidate], left_out: Counter[str]) -
     return "\n".join(out)
 
 
-def _loo_line(loo: Sequence[LeaveOneOut]) -> str:
-    ok = [e for e in loo if e.predicted is not None]
+def _held_line(held: Sequence[HeldOut]) -> str:
+    ok = [e for e in held if e.predicted is not None]
     err = [e.actual - e.predicted for e in ok if e.predicted is not None]
     mean = [e.actual - e.mean_of_others for e in ok]
     med = statistics.median(abs(e) for e in err) if err else math.nan
-    return (f"{len(ok)} of {len(loo)} runs predictable; rms error {rms(err):.2f} s, "
-            f"median |error| {med:.2f} s; guessing the others' mean instead: rms {rms(mean):.2f} s")
+    return (f"{len(ok)} of {len(held)} runs predictable; rms error {rms(err):.2f} s, "
+            f"median |error| {med:.2f} s; guessing the other courses' mean: rms {rms(mean):.2f} s")
+
+
+COARSE = [BASE, PIECE, RAIL_CELL]
+
+
+def _coarse_line(observations: Sequence[Observation]) -> str:
+    cf = fit([coarse(o) for o in observations], COARSE)
+    return ", ".join(f"{k} {cf.estimate[k]:.2f} +- {cf.stderr.get(k, math.nan):.2f} s"
+                     for k in COARSE if k in cf.estimate) + f"; residual rms {cf.rms:.2f} s"
+
+
+def _waits(stop: Sequence[Observation], trail: Sequence[Observation]) -> list[float]:
+    """Per run timed both ways: how long the stop square outlasts the trail's finish."""
+    finished = {o.label: o.duration for o in trail}
+    return [o.duration - finished[o.label] for o in stop if o.label in finished]
+
+
+def compare(stop: Sequence[Observation], trail: Sequence[Observation]) -> list[str]:
+    """Both fits side by side: the table, each fit's scatter, held-out errors and the wait."""
+    fits: list[Fitted] = [(Timer.STOP_SQUARE.value, stop, fit(stop, columns_for(stop))),
+                          (Timer.TRAIL.value, trail, fit(trail, columns_for(trail)))]
+    out = ["Run time from the play tap, s: base + time per piece + time per rail "
+           "(least squares; +- one standard error)", table(fits), ""]
+    for label, _, f in fits:
+        out.append(f"{label}: {len(f.estimate)} terms from {f.runs} runs ({f.dof} spare); "
+                   f"residual rms {f.rms:.2f} s")
+    out.append("held out, one course at a time (its runs predicted from a fit to the other "
+               "courses'):")
+    labels = {o.label for o in trail}
+    same = [o for o in stop if o.label in labels]
+    # The third row asks whether a difference comes from the clock or from which runs.
+    rows = [*((label, obs) for label, obs, _ in fits),
+            (f"stop square on the trail's {len(same)} runs", same)]
+    for label, obs in rows:
+        held = leave_one_course_out(obs, columns_for(obs))
+        out.append(f"  {label}, by piece kind: {_held_line(held)}")
+        stuck = [e.label for e in held if e.predicted is None]
+        if stuck:
+            out.append(f"    not predictable (a piece no other course separates): "
+                       f"{', '.join(stuck)}")
+        out.append(f"  {label}, by piece count and rail cells: "
+                   f"{_held_line(leave_one_course_out([coarse(o) for o in obs], COARSE))}")
+    for label, obs, _ in fits:
+        out.append(f"coarse fit, {label}: {_coarse_line(obs)}")
+    waits = _waits(stop, trail)
+    if len(waits) > 1:
+        out.append(f"the stop square ends after the trail's finish, on the {len(waits)} runs "
+                   f"timed both ways: mean {statistics.fmean(waits):.2f} s, sd "
+                   f"{statistics.stdev(waits):.2f} s, {min(waits):.2f} to {max(waits):.2f} s")
+    return out
+
+
+def per_run(stop: Sequence[Observation], trail: Sequence[Observation]) -> list[str]:
+    """Each run's duration by both clocks, with each one's held-out prediction."""
+    held = {}
+    for name, obs in ((Timer.STOP_SQUARE, stop), (Timer.TRAIL, trail)):
+        held[name] = {e.label: e for e in leave_one_course_out(obs, columns_for(obs))}
+    terms = {o.label: o.terms for o in (*stop, *trail)}
+    out = ["Per run: each clock's duration, then its held-out prediction, s",
+           f"  {'run':<42} {'stop square':>13} {'trail':>13}"]
+    for label in sorted(terms):
+        cells = []
+        for name in Timer:
+            e = held[name].get(label)
+            if e is None:
+                cells.append(f"{'-':>13}")
+            else:
+                pred = "-" if e.predicted is None else f"{e.predicted:.2f}"
+                cells.append(f"{e.actual:>7.2f} {pred:>5}")
+        out.append(f"  {label:<42} {' '.join(cells)}  {_route_text(terms[label])}")
+    return out
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -807,52 +991,31 @@ def main(argv: Sequence[str] | None = None) -> int:
                     help="with --plan: only codes a deliver run handed out")
     args = ap.parse_args(argv)
 
-    data = collect(args.screens)
-    obs = data.observations
     if args.plan:
+        obs = collect(args.screens, Timer.TRAIL).observations
         pool, left = candidates(args.screens, obs, handed_out_only=args.handed_out_only)
         if not pool:
             print("no course on disk is known to finish")
             return 1
         print(format_plan(make_plan(obs, pool, args.count, args.plays), pool, left))
         return 0
-    print(f"runs fitted: {len(obs)} ({len({o.code for o in obs})} courses); left out:")
-    for reason, n in data.left_out.most_common():
-        print(f"  {n:>4}  {reason}")
-    if not obs:
+    data = {timer: collect(args.screens, timer) for timer in Timer}
+    for timer, d in data.items():
+        obs = d.observations
+        print(f"timed by the {timer.value}: {len(obs)} runs ({len({o.code for o in obs})} "
+              f"courses); left out:")
+        for reason, n in d.left_out.most_common():
+            print(f"  {n:>4}  {reason}")
+    stop, trail = data[Timer.STOP_SQUARE].observations, data[Timer.TRAIL].observations
+    if not stop or not trail:
         print("nothing to fit")
         return 1
-    cols = columns_for(obs)
-    f = fit(obs, cols)
-    print("\nRun duration from the play tap, s: base + time per piece + time per rail "
-          "(least squares; +- one standard error)")
-    print(table(obs, f))
-    print(f"\nterms fitted: {len(f.estimate)} from {f.runs} runs ({f.dof} spare); "
-          f"residual rms {f.rms:.2f} s; each duration is known to about +-0.25 s")
-    loo = leave_one_out(obs, cols)
-    print("leave-one-out (each run predicted from a fit to the others):")
-    print(f"  by piece kind: {_loo_line(loo)}")
-    stuck = [e.label for e in loo if e.predicted is None]
-    if stuck:
-        print(f"    not predictable (a piece no other run separates): {', '.join(stuck)}")
-    simple = [coarse(o) for o in obs]
-    cf = fit(simple, [BASE, PIECE, RAIL_CELL])
-    print("coarse fit: " + ", ".join(
-        f"{k} {cf.estimate[k]:.2f} +- {cf.stderr.get(k, math.nan):.2f} s"
-        for k in (BASE, PIECE, RAIL_CELL) if k in cf.estimate)
-        + f"; residual rms {cf.rms:.2f} s")
-    print(f"  by piece count and rail cells only: "
-          f"{_loo_line(leave_one_out(simple, [BASE, PIECE, RAIL_CELL]))}")
-    if data.several_marbles:
-        print(f"several-marble runs left out: {', '.join(data.several_marbles)}")
+    print("\n" + "\n".join(compare(stop, trail)))
+    several = data[Timer.STOP_SQUARE].several_marbles
+    if several:
+        print(f"several-marble runs left out: {', '.join(several)}")
     if args.runs:
-        print("\nPer run: actual, fitted from all, leave-one-out prediction")
-        for o, e in zip(obs, loo, strict=True):
-            pred = f.predict(o.terms)
-            fit_s = "-" if pred is None else f"{pred:.2f}"
-            loo_s = "-" if e.predicted is None else f"{e.predicted:.2f}"
-            print(f"  {o.label:<40} {o.duration:>5.2f} {fit_s:>5} {loo_s:>5}  "
-                  f"{_route_text(o.terms)}")
+        print("\n" + "\n".join(per_run(stop, trail)))
     return 0
 
 

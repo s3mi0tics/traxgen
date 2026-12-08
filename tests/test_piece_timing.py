@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import math
 import random
+import shutil
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,7 @@ from scripts.piece_timing import (
     RAIL_DROP,
     Candidate,
     Observation,
+    Timer,
     _eigen,
     candidates,
     coarse,
@@ -33,7 +35,7 @@ from scripts.piece_timing import (
     design,
     expected_errors,
     fit,
-    leave_one_out,
+    leave_one_course_out,
     main,
     make_plan,
     replay_command,
@@ -133,13 +135,26 @@ def test_prediction_refuses_a_combination_the_fit_never_saw() -> None:
     assert f.predict({BASE: 1.0, "CATCH": 1}) is None
 
 
-def test_leave_one_out_on_exact_runs_has_no_error_and_flags_a_lone_kind() -> None:
+def test_held_out_exact_runs_have_no_error_and_a_lone_kind_is_flagged() -> None:
     obs = [_obs(i, t) for i, t in enumerate(ROUTES)]
     obs.append(Observation("lone", "LONE", 9.0, {BASE: 1.0, "CANNON": 1}))
-    loo = leave_one_out(obs, columns_for(obs))
-    for e in loo[:-1]:
+    held = leave_one_course_out(obs, columns_for(obs))
+    for e in held[:-1]:
         assert e.predicted == pytest.approx(e.actual, abs=1e-9)
-    assert loo[-1].predicted is None  # no other run has a CANNON
+    assert held[-1].predicted is None  # no other course has a CANNON
+
+
+def test_a_replayed_course_is_held_out_whole() -> None:
+    """Three plays of the only CANNON course: none may be predicted from the other two,
+    or the held-out error would be measured on training runs."""
+    obs = [_obs(i, t) for i, t in enumerate(ROUTES)]
+    obs += [Observation(f"play{k}", "CANNONONLY", 9.0 + 0.1 * k, {BASE: 1.0, "CANNON": 1})
+            for k in range(3)]
+    held = leave_one_course_out(obs, columns_for(obs))
+    assert [e.predicted for e in held[-3:]] == [None, None, None]
+    first = held[0]  # a course played once: its mean of others counts every other run
+    others = [o.duration for o in obs[1:]]
+    assert first.mean_of_others == pytest.approx(sum(others) / len(others))
 
 
 def test_coarse_counts_pieces_and_keeps_rail_cells() -> None:
@@ -219,11 +234,65 @@ def test_collect_fits_tapped_runs_and_counts_the_rest(tmp_path: Path) -> None:
     assert sum(v for k, v in got.left_out.items() if k.startswith("no tap_time")) == 1
 
 
-@pytest.mark.skipif(not (SCREENS / "deliver").is_dir(), reason="no saved runs in this checkout")
-def test_main_runs_on_the_saved_runs(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main([]) == 0
+# --- the trail's clock (s58-t26) --------------------------------------------------
+#
+# Five saved runs, picked by name, linked into a small screens folder so the trail
+# reader (which reads every frame) runs on them alone.
+
+SAVED = {
+    "20261201-061625": ("OA59BR6E6Y", "5RQ7ODFG6K"),  # timed both ways
+    "20261201-065004": ("CIK3YV3KM5",),  # the stop square's closing bracket stalled
+    "20261207-224309": ("GMLEHTJNTT",),  # funnel, its goal drawn under the level
+    "20261207-231939": ("S8Y8J8V68X",),  # its finish lies in a 0.91 s capture gap
+}
+
+
+@pytest.fixture(scope="module")
+def saved(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("screens")
+    for stamp, codes in SAVED.items():
+        src, dst = SCREENS / "deliver" / stamp, root / "deliver" / stamp
+        if not all((src / code / "frames.json").is_file() for code in codes):
+            pytest.skip(f"saved runs of deliver/{stamp} not in this checkout")
+        dst.mkdir(parents=True)
+        for f in [*src.glob("*.json"), *src.glob("*.course")]:
+            shutil.copy(f, dst / f.name)
+        for code in codes:
+            (dst / code).mkdir()
+            for f in (src / code).iterdir():
+                if f.is_file():
+                    (dst / code / f.name).symlink_to(f)
+    return root
+
+
+def test_the_trail_times_a_run_where_its_marble_came_to_rest(saved: Path) -> None:
+    """s58-t18's reader on each run's one route. OA59BR6E6Y and 5RQ7ODFG6K read the same
+    times there, from race.json's lanes; the two runs the trail cannot time are counted."""
+    got = collect(saved, Timer.TRAIL)
+    times = {o.code: o.duration for o in got.observations}
+    assert times == pytest.approx({"OA59BR6E6Y": 0.855, "5RQ7ODFG6K": 1.469, "CIK3YV3KM5": 1.434},
+                                  abs=1e-3)
+    assert got.left_out == {"trail: goal drawn under a level, finish out of sight": 1,
+                            "trail: finish bracket stalled": 1}
+
+
+def test_the_stop_square_ends_seconds_after_the_trail(saved: Path) -> None:
+    got = collect(saved, Timer.STOP_SQUARE)
+    times = {o.code: o.duration for o in got.observations}
+    assert times["OA59BR6E6Y"] == pytest.approx(5.53, abs=0.01)
+    assert times["5RQ7ODFG6K"] == pytest.approx(5.50, abs=0.01)
+    assert "GMLEHTJNTT" in times and "CIK3YV3KM5" not in times
+    assert got.left_out == {"closing bracket stalled": 1}
+
+
+def test_main_prints_both_fits_on_saved_runs(saved: Path,
+                                             capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["--screens", str(saved), "--runs"]) == 0
     out = capsys.readouterr().out
-    assert "leave-one-out" in out and "rail cell" in out
+    assert "timed by the stop square: 4 runs" in out and "timed by the trail: 3 runs" in out
+    assert "held out, one course at a time" in out
+    assert "stop square on the trail's 2 runs" in out
+    assert "on the 2 runs timed both ways" in out
 
 
 # --- the replay plan (s58-t8) -----------------------------------------------------
@@ -359,9 +428,12 @@ def test_a_replayed_run_reaches_the_fit(tmp_path: Path) -> None:
     assert [(o.code, o.terms["CURVE"]) for o in got.observations] == [("RRRRRRRRRR", 3.0)]
 
 
-@pytest.mark.skipif(not (SCREENS / "deliver").is_dir(), reason="no saved runs in this checkout")
-def test_plan_runs_on_the_saved_runs(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["--plan"]) == 0
+def test_plan_serves_the_trail_fit_on_saved_runs(saved: Path,
+                                                 capsys: pytest.CaptureFixture[str]) -> None:
+    """The funnel course finished, but its goal is out of the trail's sight: never a pick."""
+    assert main(["--screens", str(saved), "--plan"]) == 0
     out = capsys.readouterr().out
     assert "scripts.probe_finish_frames --link --runs 3 " in out
     assert "fitted + chosen x3" in out
+    assert "1 trail: goal drawn under a level" in out
+    assert "GMLEHTJNTT" not in out

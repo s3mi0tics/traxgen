@@ -543,3 +543,4 @@ TASK-OPEN s58-t44 base=3516e42 scope=scripts/race_search.py,tests/test_race_sear
 TASK-CLOSED s58-t39 DONE
 TASK-OPEN s58-t45 base=a78509d scope=traxgen/trail.py,tests/test_trail.py
 TASK-OPEN s58-t46 base=a78509d scope=scripts/palette_survey.py,tests/test_palette_survey.py
+TASK-CLOSED s58-t43 DONE

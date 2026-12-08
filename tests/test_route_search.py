@@ -37,10 +37,13 @@ from traxgen.route_search import (
     basin_rotation,
     course_of,
     generate_routes,
+    goal_rotation,
     kind_spread_key,
     order_key,
+    rail_moves,
     sample_routes,
     search,
+    usable_cell,
 )
 from traxgen.serializer import serialize_course
 from traxgen.track_graph import (
@@ -588,3 +591,17 @@ def test_sample_routes_asks_check_only_of_routes_it_considers() -> None:
     assert len(picks) == 4
     assert set(picks) <= set(asked) and not refused & set(picks)
     assert len(asked) == len(set(asked)) < 20  # never asked twice, never of every route
+
+
+def test_the_shared_moves_agree_with_the_rules_they_were_lifted_from() -> None:
+    """`race_search` takes these moves from here, so each is pinned against the rule it states."""
+    plates = tuple(HexVector(y=y, x=x) for y, x in STANDARD_SQUARE)
+    cell = HexVector(y=0, x=0)
+    assert usable_cell(plates, cell) == (is_buildable(plates, cell) and not under_toolbar(cell))
+    assert goal_rotation(TileKind.GOAL_BASIN, 2) == basin_rotation(2)
+    # Rails come by length, then drop, and a cannon's by its own table.
+    moves = rail_moves(plates, HexVector(y=-3, x=0), 0, TileKind.CURVE, frozenset())
+    assert [d for d, _, _ in moves] == [d for ds in RAIL_DROPS.values() for d in ds][: len(moves)]
+    assert all(last in under and len(under) + 1 in RAIL_DROPS for _, last, under in moves)
+    assert not rail_moves(plates, HexVector(y=-3, x=0), 0, TileKind.CURVE,
+                          frozenset({HexVector(y=-3, x=0).neighbor(0)}))

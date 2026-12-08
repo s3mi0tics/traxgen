@@ -26,7 +26,8 @@ placed, and the command names them.
 
 **The search.** From each usable launch pad on the standard square, a random
 walk with backtracking places the measured middle pieces (`MIDDLE_TRACKS`) and
-STRAIGHT rails (`RAIL_DROPS`, `CANNON_RAILS`), as `route_search` does, and keeps
+STRAIGHT rails, by `route_search`'s own moves (`rail_moves`, `goal_rotation`,
+`usable_cell`, `_steps`: a rule changed there reaches both searches), and keeps
 routes whose predicted time lies in the window. Listing every route is not an
 option: one pad has about 25,000 at three middle pieces and one rail, 110,000 at
 two rails, and over 280,000 at four pieces and two rails. A route is kept only
@@ -90,23 +91,23 @@ from scripts.piece_timing import (
     walk_routes,
 )
 from traxgen.boards import STANDARD_SQUARE
-from traxgen.graph import STARTER_INTRINSIC_PORTS, goal_rotation_for
+from traxgen.graph import STARTER_INTRINSIC_PORTS
 from traxgen.hex import HexVector
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
-from traxgen.ring_board import hex_distance, is_buildable, under_toolbar
+from traxgen.ring_board import hex_distance
 from traxgen.route_search import (
-    CANNON_RAILS,
     GOALS,
     MIDDLE_TRACKS,
-    RAIL_DROPS,
     RAIL_LANDINGS,
     RAIL_SOURCES,
     Route,
     _is_valid,
     _plates,
     _steps,
-    basin_rotation,
     course_of,
+    goal_rotation,
+    rail_moves,
+    usable_cell,
 )
 from traxgen.serializer import serialize_course
 from traxgen.trail import TrailUnreadableError, layout_and_hidden
@@ -297,35 +298,17 @@ def walks(
     spent = 0
     kept = 0
 
-    def usable(cell: HexVector) -> bool:
-        return is_buildable(plates, cell) and not under_toolbar(cell)
-
-    def rails_from(cell: HexVector, travel: int, kind: TileKind, used: frozenset[HexVector]
-                   ) -> list[Rail]:
-        """Each rail out of `cell` heading `travel`: (drop, its last cell under, the cells
-        under it). The piece it lands on goes one cell past the last under it."""
-        out = []
-        for length, drops in (CANNON_RAILS if kind is T.CANNON else RAIL_DROPS).items():
-            under = [cell]
-            for _ in range(length - 1):
-                under.append(under[-1].neighbor(travel))
-            if any(c in used or not usable(c) for c in under[1:]):
-                continue
-            out += [(drop, under[-1], frozenset(under[1:])) for drop in drops]
-        return out
-
     def place(last: HexVector, travel: int, tiles: tuple, used: frozenset[HexVector],
               left: Counter[TileKind], rails: tuple, only: frozenset[TileKind] | None
               ) -> Iterator[Route]:
         nonlocal spent, kept
         spent += 1
         nxt = last.neighbor(travel)
-        if spent > nodes or kept >= keep or nxt in used or not usable(nxt):
+        if spent > nodes or kept >= keep or nxt in used or not usable_cell(plates, nxt):
             return
         for goal in goals:
             if only is None or goal in only:
-                turn = goal_rotation_for(travel) if goal is T.GOAL_RAIL else basin_rotation(travel)
-                route = Route((*tiles, (goal, nxt, turn)), rails)
+                route = Route((*tiles, (goal, nxt, goal_rotation(goal, travel))), rails)
                 if low <= time_of(route) <= high:
                     kept += 1
                     yield route
@@ -349,7 +332,7 @@ def walks(
         """On from the piece on `cell`: flat to its neighbour, or by a rail, in random order."""
         ways: list[Rail | None] = [None]
         if kind in RAIL_SOURCES and len(rails) < max_rails:
-            ways += rails_from(cell, travel, kind, used)
+            ways += rail_moves(plates, cell, travel, kind, used)
         rng.shuffle(ways)
         for way in ways:
             if way is None:
@@ -393,7 +376,7 @@ def candidates(m: Model, seed: int = SEED, *, low: float = MIN_FINISH_S,
     if pads is None:
         pads = sorted({p + V(y=y, x=x) for p in plates for y in range(-6, 1) for x in range(6)},
                       key=lambda c: (c.y, c.x))
-        pads = [p for p in pads if is_buildable(plates, p) and not under_toolbar(p)]
+        pads = [p for p in pads if usable_cell(plates, p)]
 
     def time_of(route: Route) -> float:
         terms = terms_of(route)

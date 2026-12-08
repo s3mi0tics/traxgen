@@ -238,6 +238,37 @@ def _steps(tracks: Mapping[int, int | None], travel: int) -> Iterator[tuple[int,
         yield rotation, leave
 
 
+def goal_rotation(goal: TileKind, travel: int) -> int:
+    """The rotation of `goal` that catches a marble travelling `travel`."""
+    return goal_rotation_for(travel) if goal is TileKind.GOAL_RAIL else basin_rotation(travel)
+
+
+def usable_cell(plates: Sequence[HexVector], cell: HexVector) -> bool:
+    """A cell a tile may stand on: buildable (D066) and clear of the toolbar (D100)."""
+    return is_buildable(plates, cell) and not under_toolbar(cell)
+
+
+def rail_moves(
+    plates: Sequence[HexVector],
+    cell: HexVector,
+    travel: int,
+    kind: TileKind,
+    used: frozenset[HexVector],
+) -> list[tuple[int, HexVector, frozenset[HexVector]]]:
+    """Each STRAIGHT rail out of the `kind` piece on `cell` heading `travel`, by length then
+    drop: (drop, the last cell under it, the cells under it). The piece it lands on goes one
+    cell past the last. A cannon's rails are `CANNON_RAILS`, any other piece's `RAIL_DROPS`."""
+    out = []
+    for length, drops in (CANNON_RAILS if kind is TileKind.CANNON else RAIL_DROPS).items():
+        under = [cell]
+        for _ in range(length - 1):
+            under.append(under[-1].neighbor(travel))
+        if any(c in used or not usable_cell(plates, c) for c in under[1:]):
+            continue
+        out += [(drop, under[-1], frozenset(under[1:])) for drop in drops]
+    return out
+
+
 def _candidates(
     inventory: Inventory,
     plates: tuple[HexVector, ...],
@@ -282,7 +313,7 @@ def _starts(
     rail_limit = max_rails if rails else 0
 
     def usable(cell: HexVector) -> bool:
-        return is_buildable(plates, cell) and not under_toolbar(cell)
+        return usable_cell(plates, cell)
 
     def walk(
         cell: HexVector,
@@ -301,9 +332,7 @@ def _starts(
         for goal in goals:
             if only is not None and goal not in only:
                 continue
-            rotation = (
-                goal_rotation_for(travel) if goal is TileKind.GOAL_RAIL else basin_rotation(travel)
-            )
+            rotation = goal_rotation(goal, travel)
             if len(taken) >= min_rails:
                 yield Route((*tiles, (goal, nxt, rotation)), taken, level, on_level)
         if len(tiles) - 1 >= max_middle:
@@ -331,18 +360,11 @@ def _starts(
     ) -> Iterator[Route]:
         if len(taken) >= rail_limit:
             return
-        pairs = CANNON_RAILS if tiles[-1][0] is TileKind.CANNON else RAIL_DROPS
-        for length, drops in pairs.items():
-            under = [start]
-            for _ in range(length - 1):
-                under.append(under[-1].neighbor(travel))
-            if any(c in used or not usable(c) for c in under[1:]):
-                continue
-            for drop in drops:
-                yield from walk(
-                    under[-1], travel, tiles, used | frozenset(under), left,
-                    (*taken, (len(tiles) - 1, travel, drop)), RAIL_LANDINGS,
-                )
+        for drop, last, under in rail_moves(plates, start, travel, tiles[-1][0], used):
+            yield from walk(
+                last, travel, tiles, used | under, left,
+                (*taken, (len(tiles) - 1, travel, drop)), RAIL_LANDINGS,
+            )
 
     def level_routes(centre: HexVector) -> Iterator[Route]:
         """A launch pad one cell out from a level's centre, a drop piece beside it at the

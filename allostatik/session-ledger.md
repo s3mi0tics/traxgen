@@ -537,3 +537,6 @@ TASK-OPEN s58-t41 base=abfc3d2 scope=scripts/probe_hidden_miss.py
 TASK-CLOSED s58-t41 DONE
 TASK-CLOSED s58-t40 DONE
 TASK-CLOSED s58-t29 DONE
+TASK-OPEN s58-t42 base=3516e42 scope=traxgen/track_graph.py,tests/test_track_graph.py
+TASK-OPEN s58-t43 base=3516e42 scope=allostatik/knowledge/task_reports/
+TASK-OPEN s58-t44 base=3516e42 scope=scripts/race_search.py,tests/test_race_search.py

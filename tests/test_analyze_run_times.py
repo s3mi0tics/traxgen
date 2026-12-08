@@ -222,3 +222,28 @@ def test_runs_the_table_uses_have_a_clock() -> None:
     assert all(r.timing.width is not None and r.timing.width > 0 for r in ended)
     stalled = [r.folder for r in ended if r.timing.stalled]
     assert len(stalled) <= max(1, len(ended) // 20), stalled
+
+
+# --- manifests that keep courses under boards, pairs or one object (s58-t57, moved s58-t62) ------
+
+def test_course_index_reads_boards_pairs_and_single_object_manifests(tmp_path: Path) -> None:
+    def put(sub: str, name: str, body: bytes) -> str:
+        (tmp_path / sub).mkdir(exist_ok=True)
+        (tmp_path / sub / name).write_bytes(body)
+        return hashlib.sha256(body).hexdigest()
+
+    (tmp_path / "b").mkdir()
+    sha = put("b", "one.course", b"one")
+    (tmp_path / "b" / "boards.json").write_text(json.dumps({"boards": [
+        {"code": "BOARDONE01", "file": "one.course", "sha256": sha},
+        {"code": "BOARDBAD01", "file": "one.course", "sha256": "0" * 64}]}))
+    sw, sn = put("p", "with.course", b"with"), put("p", "without.course", b"without")
+    (tmp_path / "p" / "pairs.json").write_text(json.dumps({"pairs": [{
+        "with": {"code": "PAIRWITH01", "file": "with.course", "sha256": sw},
+        "without": {"code": "PAIRNONE01", "file": "without.course", "sha256": sn}}]}))
+    so = put("s", "board.course", b"single")
+    (tmp_path / "s" / "board.json").write_text(json.dumps({"code": "SINGLEONE1", "sha256": so}))
+    got = course_index(tmp_path)
+    assert {k: v[0] for k, v in got.items()} == {
+        "BOARDONE01": b"one", "PAIRWITH01": b"with", "PAIRNONE01": b"without",
+        "SINGLEONE1": b"single"}  # BOARDBAD01 fails its hash, so is left out

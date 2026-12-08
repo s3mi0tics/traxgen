@@ -245,27 +245,66 @@ def _entries(doc: object) -> Iterator[dict]:
         yield from _entries(doc.get("rows", []))
 
 
-def course_index(screens: Path = SCREENS) -> dict[str, tuple[bytes, str]]:
-    """Share code -> (course bytes, where it came from), from every manifest found."""
-    found: dict[str, tuple[bytes, str]] = {}
+def _board_entries(doc: object, manifest: Path) -> Iterator[tuple[str, Path, str | None]]:
+    """(code, course file, sha256) for the manifest shapes `_entries` does not read.
+
+    "boards": a list of entries; "pairs": entries nested under "with" and "without";
+    a single top-level object, whose file is named by "file" or sits beside the
+    manifest with the same stem and a .course suffix. Each is a (code, file) record;
+    the sha256, where there is one, is checked by the caller.
+    """
+    if not isinstance(doc, dict):
+        return
+    cands: list[object] = [doc]
+    cands += doc["boards"] if isinstance(doc.get("boards"), list) else []
+    for pair in doc["pairs"] if isinstance(doc.get("pairs"), list) else []:
+        if isinstance(pair, dict):
+            cands += [pair.get("with"), pair.get("without")]
+    for e in cands:
+        if not isinstance(e, dict) or not isinstance(e.get("code"), str):
+            continue
+        name = e.get("file")
+        path = manifest.parent / name if isinstance(name, str) else manifest.with_suffix(".course")
+        yield e["code"], path, e.get("sha256")
+
+
+def _manifests(screens: Path) -> Iterator[tuple[Path, object]]:
     for manifest in sorted(screens.rglob("*.json")):
         if manifest.name in ("frames.json", "played.json"):
             continue
         try:
-            doc = json.loads(manifest.read_text())
+            yield manifest, json.loads(manifest.read_text())
         except (OSError, ValueError):
             continue
+
+
+def course_index(screens: Path = SCREENS) -> dict[str, tuple[bytes, str]]:
+    """Share code -> (course bytes, where it came from), from every manifest found.
+
+    Reads listed manifests (`deliver.json` and kin), then `ring_board/routes.json`
+    rebuilt, then the "boards", "pairs" and single-object shapes (s58-t62). The first
+    course found for a code stands (s58-t52's rule); a course whose bytes do not hash
+    to the manifest's sha256 is never taken.
+    """
+    found: dict[str, tuple[bytes, str]] = {}
+    manifests = list(_manifests(screens))
+
+    def take(code: str, path: Path, want: object) -> None:
+        if code in found or not is_code(code) or not path.is_file():
+            return
+        data = path.read_bytes()
+        if want is None or hashlib.sha256(data).hexdigest() == want:
+            found[code] = (data, str(path.relative_to(screens)))
+
+    for manifest, doc in manifests:
         for e in _entries(doc):
             code, name = e.get("code"), e.get("file")
-            if not isinstance(code, str) or not is_code(code) or not isinstance(name, str):
-                continue
-            path = manifest.parent / name
-            if path.is_file():
-                data = path.read_bytes()
-                want = e.get("sha256")
-                if want is None or hashlib.sha256(data).hexdigest() == want:
-                    found.setdefault(code, (data, str(path.relative_to(screens))))
+            if isinstance(code, str) and isinstance(name, str):
+                take(code, manifest.parent / name, e.get("sha256"))
     found.update({k: v for k, v in _routes(screens).items() if k not in found})
+    for manifest, doc in manifests:
+        for code, path, want in _board_entries(doc, manifest):
+            take(code, path, want)
     return found
 
 

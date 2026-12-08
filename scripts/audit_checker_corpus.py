@@ -1,0 +1,424 @@
+# Path: traxgen/scripts/audit_checker_corpus.py
+"""Do the track rules call courses people saved in the app INVALID? (#102, s58-t10)
+
+    uv run python -m scripts.audit_checker_corpus               # totals, ladder, INVALIDs
+    uv run python -m scripts.audit_checker_corpus --root DIR    # another corpus folder
+
+People save courses that work, so a course the rules call INVALID is a place a rule
+may be wrong, or a saved course that does not finish. Zero renders.
+
+`track_graph.check_course` runs on every v3-v5 corpus course, then on a ladder of
+readings, each adding one change to the one before, so each rung shows what one
+change would let the checker read:
+
+1. ``as is``: the checker unchanged.
+2. ``baseplates at 0``: an app-saved baseplate's layer_height of -0.2 read as 0, as
+   `heights` already reads it. The checker refuses a layer at any height other than
+   0 that is not a level, and the app saves every baseplate at -0.2.
+3. ``unruled pieces stop``: a piece with no rule catches the marble wherever it
+   enters, so a route ends there. What is left are dead ends among measured pieces.
+4. ``small levels``: a SMALL_LAYER read as a LARGE_LAYER (#46; D131 assumes it).
+5. ``pillar tops``: a tile other than a drop piece may stand on a pillar's top cell.
+   The corpus holds them in hundreds of courses; drop pieces almost never (this
+   script's pillar-top table).
+
+Rungs 2 to 5 are what-ifs for reading more of the corpus, never claims about it.
+A duplicate is a file whose GUID an earlier file carries (GUID 0 is no GUID and
+never a duplicate); the totals count each course once. SkyTrax (v7) files parse to
+another type that the checker does not read; v2 files are refused by the parser.
+A course with a baseplate at layer_height 0.0 was written by traxgen, not the app.
+
+Prints the file totals, a table of verdicts per rung, the first reasons the last
+rung still refuses courses for, every INVALID at any rung with the pieces around
+its dead end, the courses no refusal stops with the pieces they hold that have no
+rule, and two tests that reach past the refusals:
+
+- rail ends: every rail end at a ruled piece's ground port, and whether the rule
+  opens that side. A builder joins a rail on purpose, so an end on a closed side
+  is a rule and a saved course disagreeing.
+- pillar tops: per kind, level tiles and how many stand on a pillar's top cell.
+"""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import re
+import struct
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from scripts.probe_corpus_rails import CORPUS, load_corpus
+from traxgen.domain import Course
+from traxgen.graph import PlacedTile, course_plate_positions, placed_tiles
+from traxgen.plates import BASEPLATE_LAYER_KINDS
+from traxgen.track_graph import (
+    DROP_ENTRANCES,
+    PIECE_RULES,
+    RAIL_PORT_Y,
+    Board,
+    PieceRule,
+    Through,
+    TrackStatus,
+    TrackVerdict,
+    check_course,
+)
+from traxgen.types import LayerKind, TileKind
+
+SKYTRAX_VERSION = 7
+GOALS = frozenset({TileKind.GOAL_RAIL, TileKind.GOAL_BASIN, TileKind.FINISH_TRIGGER,
+                   TileKind.FINISH_ARENA, TileKind.KST_FINISH})
+LEVELS = frozenset({LayerKind.LARGE_LAYER, LayerKind.SMALL_LAYER})
+
+
+def stop_rule(tile: PlacedTile, entered: int | None, board: Board) -> Through:
+    """A piece with no rule: entered by any side, the route ends there."""
+    return Through(caught=entered is not None, accepts=entered is not None)
+
+
+# Every kind without a measured rule stops the marble; measured kinds keep their rule.
+STOP_RULES: Mapping[TileKind, PieceRule] = {
+    **{kind: stop_rule for kind in TileKind if kind not in PIECE_RULES},
+    **PIECE_RULES,
+}
+
+
+# --- readings of a course: each rung of the ladder -----------------------------------
+
+def grounded(course: Course) -> Course:
+    """Baseplates at layer_height 0, as `heights.layer_base` reads them."""
+    return _layers(course, lambda layer: dataclasses.replace(layer, layer_height=0.0)
+                   if layer.layer_kind in BASEPLATE_LAYER_KINDS else layer)
+
+
+def small_as_large(course: Course) -> Course:
+    """Every SMALL_LAYER read as a LARGE_LAYER (#46)."""
+    large = LayerKind.LARGE_LAYER
+    return _layers(course, lambda layer: dataclasses.replace(layer, layer_kind=large)
+                   if layer.layer_kind is LayerKind.SMALL_LAYER else layer)
+
+
+def pillar_tops_allowed(course: Course) -> Course:
+    """Pillars under a tile that is not a drop piece removed. The checker reads pillars only
+    to refuse courses, so this lifts the pillar-top refusal for those tiles and nothing else."""
+    tops = {(t.layer_id, t.local_pos) for t in placed_tiles(course) if t.kind not in DROP_ENTRANCES}
+    pillars = tuple(p for p in course.pillar_construction_data
+                    if (p.upper_layer_id, p.upper_cell_local_position) not in tops)
+    return dataclasses.replace(course, pillar_construction_data=pillars)
+
+
+def _layers(course: Course, change: Callable) -> Course:
+    return dataclasses.replace(
+        course, layer_construction_data=tuple(change(la) for la in course.layer_construction_data)
+    )
+
+
+@dataclass(frozen=True)
+class Rung:
+    """One reading: a change to the course, and the rules to check it with."""
+
+    name: str
+    read: Callable[[Course], Course]
+    rules: Mapping[TileKind, PieceRule]
+
+
+def _then(first: Callable[[Course], Course], second: Callable[[Course], Course]):
+    return lambda course: second(first(course))
+
+
+def _as_is(course: Course) -> Course:
+    return course
+
+
+_SMALL = _then(grounded, small_as_large)
+LADDER: tuple[Rung, ...] = (
+    Rung("as is", _as_is, PIECE_RULES),
+    Rung("baseplates at 0", grounded, PIECE_RULES),
+    Rung("unruled pieces stop", grounded, STOP_RULES),
+    Rung("small levels", _SMALL, STOP_RULES),
+    Rung("pillar tops", _then(_SMALL, pillar_tops_allowed), STOP_RULES),
+)
+
+
+# --- the corpus ------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Audited:
+    """One course and its verdict on each rung of LADDER."""
+
+    code: str
+    course: Course
+    verdicts: tuple[TrackVerdict, ...]
+
+
+@dataclass(frozen=True)
+class Corpus:
+    """Every file in the corpus, sorted into what the checker can read and what it cannot."""
+
+    files: int
+    courses: tuple[Audited, ...]  # each course once
+    duplicates: tuple[tuple[str, str], ...]  # (file, the earlier file with its GUID)
+    skytrax: tuple[str, ...]
+    refused: tuple[tuple[str, int], ...]  # (file, save version)
+    generated: tuple[str, ...]  # traxgen's own uploads: a baseplate at 0.0
+    disagreeing: tuple[str, ...]  # duplicates whose verdicts differ from their twin's
+
+
+def audit(course: Course, ladder: Sequence[Rung] = LADDER) -> tuple[TrackVerdict, ...]:
+    """The course's verdict on each rung."""
+    return tuple(check_course(rung.read(course), rung.rules) for rung in ladder)
+
+
+def is_generated(course: Course) -> bool:
+    """traxgen writes baseplates at layer_height 0.0; the app at -0.2."""
+    return any(la.layer_kind in BASEPLATE_LAYER_KINDS and la.layer_height == 0.0
+               for la in course.layer_construction_data)
+
+
+def read_corpus(root: Path = CORPUS, ladder: Sequence[Rung] = LADDER) -> Corpus:
+    """Audit every course under `root`, each GUID once."""
+    paths = sorted(root.glob("*.course"))
+    parsed = dict(load_corpus(root))
+    skytrax, refused = [], []
+    for path in paths:
+        if path.stem not in parsed:
+            version = struct.unpack_from("<I", path.read_bytes(), 16)[0]
+            (skytrax.append(path.stem) if version == SKYTRAX_VERSION
+             else refused.append((path.stem, version)))
+    first: dict[int, Audited] = {}
+    courses: list[Audited] = []
+    duplicates, disagreeing, generated = [], [], []
+    for code, course in parsed.items():
+        entry = Audited(code, course, audit(course, ladder))
+        guid = course.header.guid
+        if guid and guid in first:
+            twin = first[guid]
+            duplicates.append((code, twin.code))
+            if [v.status for v in entry.verdicts] != [v.status for v in twin.verdicts]:
+                disagreeing.append(code)
+            continue
+        if guid:
+            first[guid] = entry
+        if is_generated(course):
+            generated.append(code)
+        courses.append(entry)
+    return Corpus(len(paths), tuple(courses), tuple(duplicates), tuple(skytrax),
+                  tuple(refused), tuple(generated), tuple(disagreeing))
+
+
+# --- reading the verdicts --------------------------------------------------------------
+
+def category(reason: str) -> str:
+    """A reason with its numbers and piece names blanked, so reasons group."""
+    reason = re.sub(r"\(-?\d+, -?\d+\)", "(y, x)", reason)
+    reason = re.sub(r"-?\d+(\.\d+)?", "N", reason)
+    return re.sub(r"\b[A-Z][A-Z0-9_]{2,}\b", "KIND", reason)
+
+
+def refused_before_walk(verdict: TrackVerdict) -> bool:
+    """UNMEASURED for a whole-course reason, decided before any route is walked."""
+    return verdict.status is TrackStatus.UNMEASURED and verdict.at is None
+
+
+def detail(reason: str) -> str:
+    """A reason with cells and layer ids blanked, piece names and heights kept."""
+    reason = re.sub(r"\(-?\d+, -?\d+\)", "(y, x)", reason)
+    return re.sub(r"layer \d+", "layer N", reason)
+
+
+def unruled(course: Course) -> frozenset[TileKind]:
+    return frozenset(t.kind for t in placed_tiles(course)) - PIECE_RULES.keys()
+
+
+def through_gates(
+    courses: Iterable[Audited], rung: int = -1
+) -> list[tuple[Audited, frozenset[TileKind]]]:
+    """Courses no whole-course refusal stops on `rung`, with the pieces they hold that have
+    no rule. With STOP_RULES these are the only courses a new piece rule could make checkable."""
+    return [(a, unruled(a.course)) for a in courses if not refused_before_walk(a.verdicts[rung])]
+
+
+@dataclass(frozen=True)
+class RailEnd:
+    """A rail end at a ground port of a piece with a rule, and whether the rule opens that side."""
+
+    code: str
+    kind: TileKind
+    piece_side: int  # in the piece's own frame
+    open: bool
+
+
+def open_sides(tile: PlacedTile, board: Board) -> frozenset[int]:
+    """World sides the piece's rule lets a marble in or out by."""
+    rule = PIECE_RULES[tile.kind]
+    sides = set(rule(tile, None, board).exits)
+    for side in range(6):
+        through = rule(tile, side, board)
+        if through.accepts:
+            sides.add(side)
+            sides |= through.exits
+    return frozenset(s for s in sides if 0 <= s < 6)
+
+
+def rail_ends(code: str, course: Course) -> list[RailEnd]:
+    """Every rail end, of any rail kind, at a ground port of a lone tile with a rule.
+
+    A rail end names its layer and cell (s55-t38); a cell whose tile stands on others,
+    or an end on a tower, is skipped. Rails are joins a builder made on purpose, so an
+    end on a side the rule calls closed is a place the rule and a saved course disagree."""
+    board = Board(frozenset(course_plate_positions(course)))
+    lone = {}
+    for layer in course.layer_construction_data:
+        for cell in layer.cell_construction_datas:
+            if not cell.tree_node_data.children:
+                lone[(layer.layer_id, cell.local_hex_position)] = cell.tree_node_data
+    tiles = {(t.layer_id, t.local_pos): t for t in placed_tiles(course)
+             if (t.layer_id, t.local_pos) in lone}
+    out = []
+    for rail in course.rail_construction_data:
+        for end in (rail.exit_1_identifier, rail.exit_2_identifier):
+            tile = tiles.get((end.retainer_id, end.cell_local_hex_pos))
+            if tile is None or tile.kind not in PIECE_RULES:
+                continue
+            if abs(end.exit_local_pos_y - RAIL_PORT_Y) > 0.01:
+                continue
+            world = (2 - end.side_hex_rot) % 6  # the format's edge s faces (2 - s) % 6 (s52-t9)
+            out.append(RailEnd(code, tile.kind, (world - tile.hex_rotation) % 6,
+                               world in open_sides(tile, board)))
+    return out
+
+
+def rail_end_table(ends: Iterable[RailEnd]) -> dict[TileKind, tuple[Counter, Counter]]:
+    """Per kind: rail ends by piece side on open sides, and on closed ones."""
+    table: dict[TileKind, tuple[Counter, Counter]] = {}
+    for e in ends:
+        opened, closed = table.setdefault(e.kind, (Counter(), Counter()))
+        (opened if e.open else closed)[e.piece_side] += 1
+    return table
+
+
+def pillar_tops(courses: Iterable[Audited]) -> dict[TileKind, tuple[int, int]]:
+    """Per kind, tiles on level cells and how many of them stand on a pillar's top cell."""
+    on_level: Counter = Counter()
+    on_top: Counter = Counter()
+    for a in courses:
+        tops = {(p.upper_layer_id, p.upper_cell_local_position)
+                for p in a.course.pillar_construction_data}
+        for t in placed_tiles(a.course):
+            if t.layer_kind in LEVELS:
+                on_level[t.kind] += 1
+                on_top[t.kind] += (t.layer_id, t.local_pos) in tops
+    return {k: (on_level[k], on_top[k]) for k in on_level}
+
+
+def describe(a: Audited, rung: int) -> str:
+    """An INVALID course: what it holds, and what stands around its dead end."""
+    course, verdict = a.course, a.verdicts[rung]
+    tiles = list(placed_tiles(course))
+    kinds = Counter(t.kind.name for t in tiles)
+    goals = sum(n for k, n in kinds.items() if TileKind[k] in GOALS)
+    lines = [
+        f"{a.code} '{course.meta_data.title}' v{int(course.header.version)}: {verdict.reason}",
+        f"  {len(tiles)} tiles, {goals} goal(s), {kinds.get('STARTER', 0)} STARTER, "
+        f"{len(course.rail_construction_data)} rails, "
+        f"{len(course.pillar_construction_data)} pillars; "
+        f"{', '.join(f'{k} {n}' for k, n in kinds.most_common())}",
+    ]
+    if verdict.at is not None:
+        at = verdict.at.cell
+        lines.append(f"  at cell ({at.y}, {at.x}) entering by side {verdict.at.side}, "
+                     f"height {verdict.at.height}")
+        for t in tiles:
+            if t.world_pos.distance_to(at) <= 1:
+                where = "here" if t.world_pos == at else f"d{_direction(at, t.world_pos)}"
+                lines.append(f"    {where}: {t.kind.name} r{t.hex_rotation} on {t.layer_kind.name}"
+                             f" layer {t.layer_id}")
+    return "\n".join(lines)
+
+
+def _direction(origin, other) -> int:
+    for side in range(6):
+        if origin.neighbor(side) == other:
+            return side
+    return -1
+
+
+# --- output ----------------------------------------------------------------------------
+
+def report(corpus: Corpus, ladder: Sequence[Rung] = LADDER) -> str:
+    courses = corpus.courses
+    app = [a for a in courses if a.code not in corpus.generated]
+    lines = [
+        f"{corpus.files} files: {len(courses) + len(corpus.duplicates)} parsed, "
+        f"{len(corpus.duplicates)} of them duplicates of "
+        f"{len({twin for _, twin in corpus.duplicates})} courses by GUID "
+        f"({len(corpus.disagreeing)} with verdicts unlike their twin's); "
+        f"{len(corpus.skytrax)} SkyTrax (v7), which the checker does not read; "
+        f"{len(corpus.refused)} refused by the parser "
+        f"(versions {dict(Counter(v for _, v in corpus.refused))})",
+        f"{len(courses)} courses checked: {len(app)} saved by the app, "
+        f"{len(corpus.generated)} made by traxgen ({', '.join(corpus.generated)})",
+        "",
+        f"{'rung':22} {'VALID':>6} {'INVALID':>8} {'UNMEASURED':>11}   (app-saved courses)",
+    ]
+    for i, rung in enumerate(ladder):
+        c = Counter(a.verdicts[i].status for a in app)
+        lines.append(f"{rung.name:22} {c[TrackStatus.VALID]:6} {c[TrackStatus.INVALID]:8} "
+                     f"{c[TrackStatus.UNMEASURED]:11}")
+    last = len(ladder) - 1
+    lines += ["", f"first whole-course refusals on '{ladder[last].name}', most common forms:"]
+    refused = [a.verdicts[last].reason for a in app if refused_before_walk(a.verdicts[last])]
+    for cat, n in Counter(category(r) for r in refused).most_common(15):
+        forms = Counter(detail(r) for r in refused if category(r) == cat).most_common(4)
+        lines.append(f"  {n:4}  {cat}")
+        if len(forms) > 1 or forms[0][0] != cat:
+            lines.append("        " + "; ".join(f"{f} {k}" for f, k in forms))
+    walk = Counter(detail(a.verdicts[last].reason) for a in app
+                   if a.verdicts[last].status is TrackStatus.UNMEASURED and a.verdicts[last].at)
+    lines += [f"  {n:4}  {r} (in the walk)" for r, n in walk.most_common()]
+    for i, rung in enumerate(ladder):
+        invalid = [a for a in app if a.verdicts[i].status is TrackStatus.INVALID]
+        new = [a for a in invalid if i == 0 or a.verdicts[i - 1].status is not TrackStatus.INVALID]
+        if new:
+            lines += ["", f"INVALID from '{rung.name}' on ({len(new)}):"]
+            lines += [describe(a, i) for a in new]
+    lines += ["", f"VALID on '{ladder[last].name}': "
+              f"{', '.join(a.code for a in app if a.verdicts[last].status is TrackStatus.VALID)}"]
+    passing = through_gates(app, last)
+    lines += ["", f"courses no whole-course refusal stops on '{ladder[last].name}' "
+              f"({len(passing)}), with the pieces they hold that have no rule:"]
+    lines += [f"  {a.code} {a.verdicts[last].status.name}: "
+              f"{', '.join(sorted(k.name for k in kinds)) or 'none'}" for a, kinds in passing]
+    held = Counter(k for a in app for k in unruled(a.course))
+    lines += ["", "pieces without a rule, by app-saved courses holding them: "
+              + ", ".join(f"{k.name} {n}" for k, n in held.most_common(12))]
+    ends = [e for a in app for e in rail_ends(a.code, a.course)]
+    lines += ["", f"rail ends at a ruled piece's ground port, {len(ends)} in "
+              f"{len({e.code for e in ends})} app-saved courses: open / closed by the rule, "
+              "closed ones by piece side"]
+    for kind, (opened, closed) in sorted(rail_end_table(ends).items(), key=lambda kv: kv[0].name):
+        lines.append(f"  {kind.name:24} {sum(opened.values()):6} {sum(closed.values()):6}  "
+                     f"{dict(sorted(closed.items()))}")
+    lines += ["", "tiles on level cells, and on a pillar's top cell (app-saved):"]
+    table = pillar_tops(app)
+    for kind, (total, top) in sorted(table.items(), key=lambda kv: -kv[1][0])[:12]:
+        lines.append(f"  {kind.name:24} {total:6} {top:6}  {top / total:.2f}")
+    for kind in DROP_ENTRANCES:
+        total, top = table.get(kind, (0, 0))
+        lines.append(f"  {kind.name:24} {total:6} {top:6}  {top / total if total else 0:.2f}"
+                     "  (drop piece)")
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--root", type=Path, default=CORPUS)
+    args = parser.parse_args(argv)
+    print(report(read_corpus(args.root)))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

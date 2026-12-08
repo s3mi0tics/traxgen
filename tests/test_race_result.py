@@ -10,6 +10,7 @@ Then runs on disk, which skip when the frames are absent: OGIVHBFRK7's run_2
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import math
@@ -25,6 +26,7 @@ from scripts.analyze_run_times import SCREENS
 from scripts.probe_race import ROUTES
 from traxgen.boards import STANDARD_SQUARE
 from traxgen.route_search import course_of
+from traxgen.serializer import serialize_course
 from traxgen.trail import pieces, screen_point, trail_mask
 
 W, H = 2400, 1080
@@ -298,3 +300,50 @@ def test_the_command_reads_a_race_board_and_its_routes_solo_runs(
     assert out.startswith("control 5TL7F4FEKC (control): routes QNDW55SXSO, BMI7FRTGAW, YOOHOJH6DS")
     if (SOLO["5RQ7ODFG6K"][0].parent / "QNDW55SXSO" / "frames.json").exists():
         assert "QNDW55SXSO 1.03 +- 0.30 s (frame 1)" in out
+
+
+def _race_search_manifest(tmp_path: Path, code: str | None) -> Path:
+    """A manifest laid out as `scripts.race_search` writes it (s58-t44): rows with name,
+    kind, file, sha256, routes whose tiles are [kind, [y, x], rotation], a code once
+    uploaded, and no `solo_run` on its routes."""
+    route = ROUTES["5RQ7ODFG6K"].route
+    data = serialize_course(course_of(route, plate_offsets=STANDARD_SQUARE))
+    (tmp_path / "long_1.course").write_bytes(data)
+    row = {
+        "name": "long_1", "kind": "race", "file": "long_1.course",
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "routes": [{"name": "1a",
+                    "tiles": [[k.name, [c.y, c.x], r] for k, c, r in route.tiles]}],
+    }
+    if code:
+        row["code"] = code
+    path = tmp_path / "race_search.json"
+    path.write_text(json.dumps({"task": "s58-t44", "rows": [row]}))
+    return path
+
+
+def test_manifest_reads_a_race_search_row_and_says_how_to_play_an_unplayed_board(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    manifest = _race_search_manifest(tmp_path, "ABCDE12345")
+    assert rr.main(["--manifest", str(manifest), "--screens", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("long_1 ABCDE12345 (race): routes 1a")
+    assert "no runs on disk yet; play it with: uv run python -m scripts.probe_finish_frames " \
+           "--link --runs 3 ABCDE12345" in out
+
+
+def test_manifest_with_a_wrong_hash_is_skipped_by_its_own_name(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    manifest = _race_search_manifest(tmp_path, "ABCDE12345")
+    (tmp_path / "long_1.course").write_bytes(b"changed")
+    assert rr.main(["--manifest", str(manifest), "--screens", str(tmp_path)]) == 0
+    assert "does not match its sha256 in race_search.json; skipped" in capsys.readouterr().out
+
+
+def test_a_missing_manifest_is_named_and_exits_1(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert rr.main(["--manifest", str(tmp_path / "nope.json")]) == 1
+    assert f"no race manifest at {tmp_path / 'nope.json'}" in capsys.readouterr().out

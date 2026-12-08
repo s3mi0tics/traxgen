@@ -581,3 +581,4 @@ TASK-CLOSED s58-t33 DONE
 TASK-OPEN s58-t63 base=629c31e scope=traxgen/android.py,tests/test_android_polling.py,tests/test_render_finish.py,tests/test_load_course.py
 TASK-OPEN s58-t64 base=042626d scope=scripts/night.py,tests/test_night.py
 TASK-CLOSED s58-t62 DONE
+TASK-CLOSED s58-t64 DONE

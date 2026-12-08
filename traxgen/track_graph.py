@@ -8,7 +8,8 @@ in by, and a height step. Arrows run inside a piece (enter by this side, leave
 by that one) and between neighbouring pieces (one's way out is the other's way
 in, on the opposite side). Checking every route is LeetCode 1059, *All Paths
 From Source Lead to Destination*: a reachable way out with nothing behind it is
-a dead end, and reaching a doorway already on the current route is a loop.
+a dead end, and reaching a doorway already on the current route is a loop -- unless
+the circle passes a switch, whose lever has flipped since (D104: UNMEASURED).
 
 **This is a model, in `graph.py`'s sense, not a claim.** It answers for courses
 no render has played. What the app actually did is `graph.MEASURED_FINISHES`;
@@ -536,8 +537,12 @@ def _on_uncompleted_half_hole(tile: PlacedTile, board: Board) -> bool:
     return (plate.y + dy, plate.x + dx) not in board.plate_positions
 
 
+def _second_visit(switch: PlacedTile) -> str:
+    return f"a route reaches {switch.kind.name} a second time, after its lever has flipped"
+
+
 class _Walk:
-    """One depth-first walk; `on_route` holds the doorways of the route being followed."""
+    """One depth-first walk; `on_route` holds the doorways of the route being followed, in order."""
 
     def __init__(
         self,
@@ -556,7 +561,7 @@ class _Walk:
         self.rails = rails or {}
         self.below = below or {}
         self.below_heights = below_heights or {}
-        self.on_route: set[Doorway] = set()
+        self.on_route: dict[Doorway, None] = {}
         self.done: set[Doorway] = set()
 
     def launch(self, starter: PlacedTile) -> TrackVerdict:
@@ -674,6 +679,14 @@ class _Walk:
         if blocked is not None:
             return TrackVerdict(TrackStatus.INVALID, f"dead end: {blocked}", door)
         if door in self.on_route:
+            # A circle through a switch is not a loop: the marble comes back to the switch
+            # with its lever flipped (D103), so it need not go round the same way. That is
+            # D104's second visit (s58-t48 found this check answering first).
+            route = list(self.on_route)
+            for seen in route[route.index(door):]:
+                switch = self.by_cell.get((seen.cell.y, seen.cell.x))
+                if switch is not None and switch.kind in SWITCH_KINDS:
+                    return TrackVerdict(TrackStatus.UNMEASURED, _second_visit(switch), seen)
             return TrackVerdict(
                 TrackStatus.INVALID, "loop: a route comes back to this doorway", door
             )
@@ -691,20 +704,16 @@ class _Walk:
                 door,
             )
         if behind.kind in SWITCH_KINDS and any(d.cell == nxt for d in self.on_route):
-            return TrackVerdict(
-                TrackStatus.UNMEASURED,
-                f"a route reaches {behind.kind.name} a second time, after its lever has flipped",
-                door,
-            )
-        self.on_route.add(door)
+            return TrackVerdict(TrackStatus.UNMEASURED, _second_visit(behind), door)
+        self.on_route[door] = None
         through = self.rules[behind.kind](behind, door.side, self.board)
         if not through.accepts:
-            self.on_route.discard(door)
+            del self.on_route[door]
             return TrackVerdict(
                 TrackStatus.INVALID, f"dead end: {behind.kind.name} has no way in here", door
             )
         verdict = self._leave(behind, through, at=door)
-        self.on_route.discard(door)
+        del self.on_route[door]
         self.done.add(door)
         return verdict
 

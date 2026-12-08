@@ -557,6 +557,71 @@ def test_a_route_back_into_its_own_switch_is_unmeasured() -> None:
     assert verdict.at == Doorway(cell=CENTRE, side=4)
 
 
+def conveyor(route: dict[HexVector, HexVector]):
+    """Test piece: hands the marble on to the next cell in `route`, whatever side it came in by."""
+    def rule(tile: PlacedTile, entered: int | None, board: Board) -> Through:
+        side = tile.world_pos.direction_to(route[tile.world_pos])
+        assert side is not None
+        return Through(exits=frozenset({side}))
+    return rule
+
+
+SECOND_VISIT = "a route reaches SWITCH_LEFT a second time"
+
+
+def test_a_route_back_in_by_the_side_it_first_took_is_unmeasured_not_a_loop() -> None:
+    """s58-t48's case. The pad feeds a merging piece on the switch's side 2; out by 4, round
+    to the merge, and in by side 2 again. The lever has flipped, so the marble would leave
+    by 0 into the goal: not a loop. D104 reads a second visit UNMEASURED."""
+    merge = RING[2]
+    route = {merge: CENTRE, RING[4]: RING[3], RING[3]: merge}
+    course = course_of(
+        (TileKind.STARTER, (-4, 1), 0),
+        (TileKind.SWITCH_LEFT, (CENTRE.y, CENTRE.x), 0),
+        (TileKind.GOAL_RAIL, (RING[0].y, RING[0].x), goal_rotation_for(0)),
+        *((TileKind.VOLCANO, (c.y, c.x), 0) for c in route),
+    )
+    verdict = check_course(course, rules={**PIECE_RULES, TileKind.VOLCANO: conveyor(route)})
+    assert verdict.status is TrackStatus.UNMEASURED, verdict
+    assert verdict.reason.startswith(SECOND_VISIT)
+    assert verdict.at == Doorway(cell=CENTRE, side=2)
+
+
+def test_a_loop_through_a_switch_seen_before_the_switch_is_unmeasured() -> None:
+    """The merge sits two pieces before the switch, so the first doorway the route crosses
+    twice is the one into RING[2], not the switch's. The route still comes back to the switch
+    with its lever flipped, so the verdict names the switch's doorway."""
+    route = {
+        RING[1]: RING[2], RING[2]: CENTRE,
+        RING[4]: RING[5], RING[5]: RING[0], RING[0]: RING[1],
+    }
+    course = course_of(
+        (TileKind.STARTER, (-5, 3), 1),
+        (TileKind.SWITCH_LEFT, (CENTRE.y, CENTRE.x), 0),
+        *((TileKind.VOLCANO, (c.y, c.x), 0) for c in route),
+    )
+    verdict = check_course(course, rules={**PIECE_RULES, TileKind.VOLCANO: conveyor(route)})
+    assert verdict.status is TrackStatus.UNMEASURED, verdict
+    assert verdict.reason.startswith(SECOND_VISIT)
+    assert verdict.at == Doorway(cell=CENTRE, side=2)
+
+
+def test_a_loop_after_a_switch_is_still_a_loop() -> None:
+    """Control: the marble passes the switch once, then circles a ring that never comes back
+    to it. Nothing on the circle changes, so it is a loop, INVALID."""
+    switch = HexVector(y=-3, x=4)
+    assert switch.direction_to(RING[0]) == 3  # SWITCH_LEFT rotation 1, in by 0, out by 2
+    course = course_of(
+        (TileKind.STARTER, (-4, 5), 0),
+        (TileKind.SWITCH_LEFT, (switch.y, switch.x), 1),
+        *((TileKind.VOLCANO, (c.y, c.x), 0) for c in RING),
+    )
+    verdict = check_course(course, rules={**PIECE_RULES, TileKind.VOLCANO: ring_rule})
+    assert verdict.status is TrackStatus.INVALID, verdict
+    assert verdict.reason.startswith("loop")
+    assert verdict.at == Doorway(cell=RING[1], side=(RING[0].direction_to(RING[1]) + 3) % 6)
+
+
 # --- straight rails and heights (s55-t12, from s55-t10 and t11's live runs) ------
 
 import dataclasses  # noqa: E402

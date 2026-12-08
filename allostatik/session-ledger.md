@@ -478,3 +478,4 @@ TASK-OPEN s58-t12 base=4927e2d scope=traxgen/android.py,tests/test_android_polli
 TASK-OPEN s58-t13 base=4927e2d scope=scripts/probe_switch_side2.py,tests/test_probe_switch_side2.py,scripts/probe_small_level.py,tests/test_probe_small_level.py
 TASK-CLOSED s58-t2 DONE
 TASK-CLOSED s58-t10 DONE
+TASK-CLOSED s58-t6 DONE

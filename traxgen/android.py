@@ -79,17 +79,25 @@ COORDS = {
 # geometry one.
 #
 # These are still fixed sleeps and they still assert nothing: too short is flaky,
-# too long is slow, and the right value moves with machine load. See plan.md's
-# triggered review for the polling-based replacement this is a stopgap for.
+# too long is slow, and the right value moves with machine load.
+#
+# s58-t12 (plan item 3) replaced two of them with polls. The share link now waits
+# until the confirm dialog is on screen (`open_share_link`), and the course load
+# waits until the editor stops changing (`load_course`). The ones left are not
+# waits for a screen anyone has measured:
+# - `after_load` waits for the main menu to show the loaded track in its centre
+#   hex. The menu animates, so "stopped changing" cannot say when that happened,
+#   and no frame of that screen exists to build a signature from.
+# - `after_tap` paces one input event from the next, on every tap in the module.
+# - `after_text` and the typed route's taps wait on the IME, which `uiautomator`
+#   can see (`wait_for_node`); not wired yet, see `load_course`.
+# - `after_back` and `after_delete` wait on cleanup's dialogs, unmeasured (#25).
 WAITS = {
     "after_tap": 0.8,
     "after_text": 1.5,
     "after_load": 4.0,
-    "after_render_load": 5.0,
     "after_back": 1.0,
     "after_delete": 1.5,
-    # From `am start` on a share link to the load-confirm dialog (s41-t4's probe value).
-    "after_link": 3.0,
 }
 
 # How long `input text` gets. The blanket 10s default cost three render runs in
@@ -812,17 +820,33 @@ def wait_for_node(
 # a still, non-near-white screen owned by GraviTrax that is not the render.
 # Named rather than left to look like coverage.
 #
-# THE THREE NUMBERS BELOW ARE DECLARED, NOT MEASURED. No frame-to-frame delta
-# of a real loaded GraviTrax course has ever been recorded, so the noise floor
-# of a "still" Unity surface is unknown -- it may not be exactly zero (temporal
-# antialiasing and dithering both jitter). Rather than pick a plausible number
-# and let it survive because nobody looked (observations #18), the defaults are
-# the strict end and `FrameStability` records every difference it observes, so
-# the first live run reports the real distribution and the constants get set
-# from it -- the same route `scripts/calibrate_frame_guard.py` took for the
-# frame guard. Strictness is the right side to start on per observations #17:
-# a premature "stable" renders a loading screen and can invent a verdict, while
-# a timeout costs a re-run and invents nothing.
+# THE TOLERANCE IS MEASURED (s58-t12), from frames on disk, in the metric below
+# (`frame_difference` at `FRAME_STABILITY_DOWNSCALE`, BOX):
+#
+#   a settled course: `rendered.png` vs `before.png`,          224 of 227 pairs 0.0
+#     the load's capture and the capture before play,          the other 3: 1.43, 1.64,
+#     seconds apart with no tap between                         3.12, one change each
+#   the main menu animating, frames 10-14 s apart               2.13 - 2.97 (n=7)
+#   the link's confirm dialog over the menu, ~2.5 s apart       1.52 - 2.08 (n=28)
+#
+# Folders: `screenshots/finish_frames/*/{rendered,before}.png` (the three that
+# moved: 8D9CU5AEY3, a change in the top-right corner; 8NN7VNHLIA and 5H5NQ7HT7D,
+# in the piece toolbar), `screenshots/diag_s32/cold_t50..t120.png`, and
+# `screenshots/share_link/{W8IEN7MG92,I4BA3N5V6Y}/from_menu_*.png`.
+#
+# A settled editor is bit-exact, so 0.05 passes it, and refuses the slowest
+# menu motion seen by 30x. 0.05 is also `PLAY_QUIET_LIMIT`, the "unchanged"
+# line every finish run since s42 has stopped on, on the same frames. Strict on
+# purpose (observations #17): a camera still easing into place reads as
+# moving, and the control render has to hash byte for byte (D115). The cost of
+# strict is a timeout, which invents nothing.
+#
+# Not measured: menu frames closer than 2.5 s apart. Polls here run about a
+# second apart, where the menu may move less. It is refused anyway when the
+# wait also refuses near-white frames (the menu is 0.674-0.683 near-white,
+# against `FRAME_MAX_WHITE_FRACTION` 0.50), which is how `load_course` calls it.
+#
+# The required count and the timeout are still declared, not measured.
 
 FRAME_STABILITY_DOWNSCALE = 4
 
@@ -856,7 +880,7 @@ FRAME_STABILITY_DOWNSCALE = 4
 # be one more claim about PIL's enum that nothing checks. It is read off
 # `Image.Resampling.BOX` at the point of use, where `Image` is already in scope.
 FRAME_STABILITY_REQUIRED_SAMPLES = 3
-FRAME_STABILITY_TOLERANCE = 0.0
+FRAME_STABILITY_TOLERANCE = 0.05
 FRAME_STABILITY_TIMEOUT = 30.0
 FRAME_STABILITY_INTERVAL = 0.5
 
@@ -958,6 +982,48 @@ class FrameStability:
         self._quiet = self._quiet + 1 if difference <= self.tolerance else 1
         return self._quiet >= self.required
 
+    def restart(self) -> None:
+        """Forget the streak: a frame was missed or cannot count, so the next one starts afresh.
+
+        `wait_until` never calls the predicate on a skipped sample, so without
+        this the frames either side of a gap would count as consecutive.
+        """
+        self._previous = None
+        self._quiet = 0
+
+
+class _MissedLooks:
+    """A polling wait's unreadable frames: each is a missed look, until too many arrive empty.
+
+    A truncated PNG is a frame that started arriving, so the device answered
+    (s37). Empty or non-PNG bytes are no frame at all, and `limit` of those in
+    a row mean the device stopped answering, which ends the wait on the spot.
+    Shared by every wait that polls screencaps, so they agree on what a dead
+    device looks like.
+    """
+
+    def __init__(self, limit: int, wait: str) -> None:
+        self.limit = limit
+        self.wait = wait
+        self.messages: list[str] = []
+        self._run = 0
+
+    def miss(self, exc: FrameUnreadableError) -> None:
+        """Count one unreadable frame; raise if it makes `limit` frameless ones in a row."""
+        self.messages.append(str(exc))
+        self._run = 0 if exc.truncated else self._run + 1
+        if self._run >= self.limit:
+            raise FrameUnreadableError(
+                f"{self._run} screencaps in a row came back with no frame -- the device "
+                f"stopped answering during {self.wait}: "
+                f"{'; '.join(self.messages[-self._run :])}",
+                truncated=False,
+            ) from exc
+
+    def seen(self) -> None:
+        """A whole frame arrived, which ends any run of frameless ones."""
+        self._run = 0
+
 
 def wait_for_stable_frame(
     ctx: AdbContext | None = None,
@@ -966,49 +1032,93 @@ def wait_for_stable_frame(
     interval: float = FRAME_STABILITY_INTERVAL,
     required: int = FRAME_STABILITY_REQUIRED_SAMPLES,
     tolerance: float = FRAME_STABILITY_TOLERANCE,
+    refuse_near_white: bool = False,
+    step: str = "the screen",
+    max_no_frame_run: int = MENU_WAIT_MAX_NO_FRAME_RUN,
+    timeout_frame_dir: Path | None = None,
     sample_fn: Callable[[], bytes | None] | None = None,
-    sleep_fn: Callable[[float], None] = time.sleep,
-    clock: Callable[[], float] = time.monotonic,
+    sleep_fn: Callable[[float], None] | None = None,
+    clock: Callable[[], float] | None = None,
 ) -> FrameStability:
     """Poll the screen until it stops changing; return the predicate that watched it.
 
     Returns rather than discards the `FrameStability` so the caller can record
-    `differences` -- that list is the calibration data for the constants above,
-    and dropping it is what would leave them permanently declared.
+    `differences`, the data the tolerance was set from.
 
-    Raises `UiConditionTimeout` if the screen never settles, and
-    `FrameUnreadableError` if a sample comes back empty (see that exception for
-    why a gap is refused rather than tolerated).
+    With `refuse_near_white`, a mostly near-white frame (a splash or loading
+    screen, `FRAME_MAX_WHITE_FRACTION`) restarts the streak: a still loading
+    screen is not a loaded course (2026-08-23). On the device, a truncated
+    frame is a missed look and also restarts the streak; `max_no_frame_run`
+    frames in a row with nothing in them raise `FrameUnreadableError`
+    (`_MissedLooks`). An injected `sample_fn` gets no such tolerance: an empty
+    sample from it raises at once.
+
+    Raises `UiConditionTimeout` if the screen never settles, naming `step`, the
+    last differences, and where the last frame was saved (`timeout_frame_dir`).
     """
-    if sample_fn is None:
-        if ctx is None:
-            raise ValueError("wait_for_stable_frame needs an AdbContext or a sample_fn")
-        bound_ctx = ctx
-        sample_fn = lambda: capture_png(bound_ctx, what="stable-frame sample")  # noqa: E731
-    grab = sample_fn
+    if sample_fn is None and ctx is None:
+        raise ValueError("wait_for_stable_frame needs an AdbContext or a sample_fn")
+    sleep_fn = sleep_fn or (ctx.sleep if ctx is not None else time.sleep)
+    clock = clock or (ctx.clock if ctx is not None else time.monotonic)
     stability = FrameStability(required=required, tolerance=tolerance)
+    looks = _MissedLooks(max_no_frame_run, f"the wait for {step} to stop changing")
+    last_frame: bytes | None = None
+    near_white = 0
 
-    def sample() -> FrameFingerprint:
+    def grab() -> bytes | None:
+        if sample_fn is not None:
+            raw = sample_fn()
+            if not raw:
+                raise FrameUnreadableError(
+                    "frame sample came back empty; screencap has no 'not readable yet' state",
+                    truncated=False,
+                )
+            return raw
+        assert ctx is not None
+        try:
+            raw = capture_png(ctx, what=f"{step}: stable-frame sample")
+        except FrameUnreadableError as exc:
+            looks.miss(exc)
+            return None
+        looks.seen()
+        return raw
+
+    def sample() -> FrameFingerprint | None:
+        nonlocal last_frame, near_white
         raw = grab()
-        if not raw:
-            raise FrameUnreadableError(
-                "frame sample came back empty; screencap has no 'not readable yet' state",
-                truncated=False,
-            )
+        if raw is None:
+            stability.restart()
+            return None
+        last_frame = raw
+        if refuse_near_white and frame_white_fraction(io.BytesIO(raw)) >= FRAME_MAX_WHITE_FRACTION:
+            near_white += 1
+            stability.restart()
+            return None
         return frame_fingerprint(raw)
 
-    wait_until(
-        sample,
-        stability,
-        timeout=timeout,
-        interval=interval,
-        description=(
-            f"the screen to stop changing ({required} consecutive samples "
-            f"within {tolerance})"
-        ),
-        sleep_fn=sleep_fn,
-        clock=clock,
-    )
+    try:
+        wait_until(
+            sample,
+            stability,
+            timeout=timeout,
+            interval=interval,
+            description=(
+                f"{step} to stop changing ({required} consecutive samples "
+                f"within {tolerance})"
+            ),
+            sleep_fn=sleep_fn,
+            clock=clock,
+        )
+    except UiConditionTimeout as exc:
+        recent = ", ".join(f"{d:.3f}" for d in stability.differences[-5:]) or "none"
+        detail = f"; last differences: {recent}"
+        if refuse_near_white:
+            detail += f"; near-white frames: {near_white}"
+        if looks.messages:
+            detail += f"; unreadable frames: {len(looks.messages)}"
+        if timeout_frame_dir is not None:
+            detail += _save_timeout_frame(last_frame, timeout_frame_dir, stem="stable_wait_timeout")
+        raise UiConditionTimeout(f"{exc}{detail}") from exc
     return stability
 
 
@@ -1328,36 +1438,62 @@ def wait_for_main_menu(
     raise `FrameUnreadableError` on the spot, with every one in the message. A
     truncated frame breaks that run: it is a frame that started arriving.
     """
-    reference = reference or main_menu_signature()
+    return wait_for_screen(
+        ctx,
+        reference or main_menu_signature(),
+        threshold=threshold,
+        timeout=timeout,
+        interval=interval,
+        max_no_frame_run=max_no_frame_run,
+        clock=clock,
+        timeout_frame_dir=timeout_frame_dir or MENU_TIMEOUT_FRAME_DIR,
+        name="main-menu",
+        explain="a splash that never cleared, or a menu the fixture no longer describes",
+        frame_stem="menu_wait_timeout",
+    )
+
+
+def wait_for_screen(
+    ctx: AdbContext,
+    reference: ScreenSignature,
+    *,
+    threshold: float,
+    timeout: float,
+    interval: float,
+    max_no_frame_run: int = MENU_WAIT_MAX_NO_FRAME_RUN,
+    clock: Callable[[], float] | None = None,
+    timeout_frame_dir: Path,
+    name: str,
+    explain: str,
+    frame_stem: str,
+) -> MenuArrival:
+    """Poll screencaps until one is within `threshold` of `reference`.
+
+    `wait_for_main_menu`'s body, shared with the share link's dialog wait
+    (s58-t12). `name` labels the polls and the wait in its messages, `explain`
+    says what a frame that never matched probably was, and `frame_stem` names
+    the saved timeout frame. See `wait_for_main_menu` for the failure modes.
+    """
     clock = clock or ctx.clock
     start = clock()
     polls = 0
     last: float | None = None
     last_frame: bytes | None = None
-    unreadable: list[str] = []
-    no_frame_run = 0
+    looks = _MissedLooks(max_no_frame_run, f"the {name} wait")
+    unreadable = looks.messages
 
     def sample() -> bytes | None:
-        nonlocal polls, no_frame_run
+        nonlocal polls
         polls += 1
         try:
-            frame = capture_png(ctx, what=f"main-menu poll {polls}")
+            frame = capture_png(ctx, what=f"{name} poll {polls}")
         except FrameUnreadableError as exc:
-            unreadable.append(str(exc))
-            # A truncated PNG is a frame that started arriving: the device answered.
-            no_frame_run = 0 if exc.truncated else no_frame_run + 1
-            if no_frame_run >= max_no_frame_run:
-                raise FrameUnreadableError(
-                    f"{no_frame_run} screencaps in a row came back with no frame -- the "
-                    f"device stopped answering during the main-menu wait: "
-                    f"{'; '.join(unreadable[-no_frame_run:])}",
-                    truncated=False,
-                ) from exc
+            looks.miss(exc)
             return None
-        no_frame_run = 0
+        looks.seen()
         return frame
 
-    def is_menu(frame: bytes) -> bool:
+    def matches(frame: bytes) -> bool:
         nonlocal last, last_frame
         last = screen_distance(frame, reference)
         last_frame = frame
@@ -1366,7 +1502,7 @@ def wait_for_main_menu(
     try:
         wait_until(
             sample,
-            is_menu,
+            matches,
             timeout=timeout,
             interval=interval,
             description=f"the {reference.name} screen",
@@ -1375,7 +1511,7 @@ def wait_for_main_menu(
         )
     except UiConditionTimeout as exc:
         skipped = f"; {len(unreadable)} of {polls} frames unreadable" if unreadable else ""
-        skipped += _save_timeout_frame(last_frame, timeout_frame_dir or MENU_TIMEOUT_FRAME_DIR)
+        skipped += _save_timeout_frame(last_frame, timeout_frame_dir, stem=frame_stem)
         in_front = read_foreground_package(ctx)
         if in_front != ctx.package:
             wrong_app = WrongForegroundAppError(
@@ -1383,7 +1519,7 @@ def wait_for_main_menu(
             )
             # The class's message is about taps. What this wait saw before the app
             # left the front is what a reader of the failed run needs (s37).
-            wrong_app.add_note(f"main-menu wait: {exc}{skipped}")
+            wrong_app.add_note(f"{name} wait: {exc}{skipped}")
             raise wrong_app from exc
         if last is None:
             raise UiConditionTimeout(
@@ -1391,8 +1527,7 @@ def wait_for_main_menu(
             ) from exc
         raise UiConditionTimeout(
             f"{exc}; {ctx.package} is in front but the last frame was {last:.3f} from "
-            f"{reference.name} (threshold {threshold}) -- a splash that never cleared, "
-            f"or a menu the fixture no longer describes{skipped}"
+            f"{reference.name} (threshold {threshold}) -- {explain}{skipped}"
         ) from exc
     assert last is not None
     return MenuArrival(
@@ -1400,17 +1535,17 @@ def wait_for_main_menu(
     )
 
 
-def _save_timeout_frame(frame: bytes | None, directory: Path) -> str:
+def _save_timeout_frame(frame: bytes | None, directory: Path, *, stem: str) -> str:
     """Write a timed-out wait's last frame to `directory`; the message clause naming it."""
     if frame is None:
         return "; no frame to save"
     directory.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    path = directory / f"menu_wait_timeout_{stamp}.png"
+    path = directory / f"{stem}_{stamp}.png"
     n = 1
     while path.exists():
         n += 1
-        path = directory / f"menu_wait_timeout_{stamp}_{n}.png"
+        path = directory / f"{stem}_{stamp}_{n}.png"
     path.write_bytes(frame)
     return f"; last frame saved: {path}"
 
@@ -1505,6 +1640,10 @@ def load_course(
     Raises, in the order they are checked:
     - `WrongForegroundAppError` before the first action and again after the
       capture (the launcher, s21);
+    - `UiConditionTimeout` when a poll runs out (s58-t12): the share link's
+      dialog never appeared, or the course never held still on a frame that
+      is not near-white. Each names its step and saves its last frame beside
+      `out_path`;
     - `OracleFrameError` on a mostly near-white frame (a splash or loading
       screen, 2026-08-07), whether or not the caller wants a placement reading;
     - `RefusedScreenError` on a known dead screen: the build tutorial
@@ -1524,8 +1663,11 @@ def load_course(
     assert_app_in_foreground(ctx)
 
     if by_link:
-        open_share_link(ctx, code)
+        open_share_link(ctx, code, timeout_frame_dir=out_path.parent)
     else:
+        # Fixed waits still: the IME steps can be polled with `wait_for_node`,
+        # but the offline fakes answer no `uiautomator dump`, so wiring it here
+        # needs their fake to serve one first (s58-t12).
         tap(ctx, "share_code_hex")
         if expect_disclaimer:
             tap(ctx, "load_track_now")
@@ -1533,9 +1675,18 @@ def load_course(
         type_text(ctx, code)
         tap(ctx, "ime_ok")
     tap(ctx, "load_track_button")
+    # Fixed: the main menu comes back showing the loaded track, and the menu
+    # animates, so only a signature of that screen could say when (see `WAITS`).
     ctx.sleep(WAITS["after_load"])
     tap(ctx, "loaded_track_hex")
-    ctx.sleep(WAITS["after_render_load"])
+    # The editor is bit-exact once drawn; a loading screen is near-white and the
+    # main menu is too (`FRAME_STABILITY_TOLERANCE`), so neither can end this.
+    wait_for_stable_frame(
+        ctx,
+        refuse_near_white=True,
+        step="the course after loaded_track_hex",
+        timeout_frame_dir=out_path.parent,
+    )
     screencap(ctx, out_path)
 
     # The closing bracket: the app was in front immediately after the frame was
@@ -1742,16 +1893,53 @@ def _read_trail(before: bytes, last: bytes, course: Course) -> TrailReading:
 SHARE_LINK = "https://gravitrax.link.ravensburger.com/code/{code}"
 
 
-def open_share_link(ctx: AdbContext, code: str) -> None:
-    """Open a course by share link, up to the app's load-confirm dialog (s41-t4).
+# The share link's confirm dialog is the "Load track" dialog the typed route
+# also ends on, so its signature is the refused set's `load_track` (s57-t6),
+# used here the other way round: the screen this step needs, not one to refuse.
+# Measured (s58-t12): every frame of the link's dialog on disk, 30 over two
+# codes (`screenshots/share_link/*/from_menu_*.png`), sits 2.87 - 4.71 from it,
+# while the dialog's own frames move 1.52 - 2.08 apart as the menu behind them
+# animates. So a signature can tell when the dialog is up and stillness cannot.
+LINK_DIALOG = "load_track"
+LINK_DIALOG_TIMEOUT = 30.0
+LINK_DIALOG_INTERVAL = 0.5
 
-    The package is named so Android cannot hand the link to a browser.
+
+def link_dialog_signature() -> ScreenSignature:
+    """The share link's confirm dialog, from the shipped refused-screen set."""
+    return next(s for s in default_refused_screens() if s.name == LINK_DIALOG)
+
+
+def open_share_link(
+    ctx: AdbContext,
+    code: str,
+    *,
+    timeout: float = LINK_DIALOG_TIMEOUT,
+    timeout_frame_dir: Path | None = None,
+) -> MenuArrival:
+    """Open a course by share link and wait until its load-confirm dialog is on screen (s41-t4).
+
+    The package is named so Android cannot hand the link to a browser. Until
+    s58-t12 this slept 3 s and the next tap hoped; a tap that fires before the
+    dialog lands on the main menu's centre hex, which opens the tutorial. Now it
+    returns once a frame matches the dialog, and raises `UiConditionTimeout`
+    (or `WrongForegroundAppError` if the app left the front) when none does.
     """
     _run_adb(
         ctx, "shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
         "-d", SHARE_LINK.format(code=code), ctx.package, timeout=60.0,
     )
-    ctx.sleep(WAITS["after_link"])
+    return wait_for_screen(
+        ctx,
+        link_dialog_signature(),
+        threshold=REFUSED_SCREEN_DISTANCE,
+        timeout=timeout,
+        interval=LINK_DIALOG_INTERVAL,
+        timeout_frame_dir=timeout_frame_dir or DEFAULT_SCREENSHOT_DIR,
+        name="link-dialog",
+        explain="the share link did not bring up its confirm dialog",
+        frame_stem="link_dialog_timeout",
+    )
 
 
 def reset_to_main_menu(
@@ -1812,7 +2000,7 @@ FRAME_MAX_WHITE_FRACTION = 0.50
 FRAME_GUARD_DOWNSCALE = 8
 
 
-def frame_white_fraction(screenshot_path: Path) -> float:
+def frame_white_fraction(screenshot_path: Path | io.BytesIO) -> float:
     """Fraction of the frame whose dimmest RGB channel clears FRAME_WHITE_MIN_CHANNEL."""
     from PIL import Image, ImageChops
 

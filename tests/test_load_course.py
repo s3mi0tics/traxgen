@@ -14,6 +14,11 @@ The three screens, and the guard each one meets:
 
 All offline, through the same fake adb as the foreground tests: it records every
 call, so a test can say a guard fired *and* that nothing after it ran.
+
+Since s58-t12 the load polls the screen. The link route takes frames until the
+confirm dialog shows, and every route takes frames until the course holds still,
+so a scripted run of frames starts with the dialog (link route) and the fake
+repeats its last frame for the stillness poll.
 """
 
 from __future__ import annotations
@@ -37,8 +42,11 @@ from tests.test_android_foreground import (
     ctx_with,
 )
 from traxgen.android import (
+    COORDS,
+    FRAME_STABILITY_REQUIRED_SAMPLES,
     OracleFrameError,
     RefusedScreenError,
+    UiConditionTimeout,
     WrongForegroundAppError,
     default_refused_screens,
     load_course,
@@ -49,14 +57,17 @@ FRAMES = Path(__file__).parent / "fixtures" / "frames"
 REFUSED_WITH_DIALOGS = default_refused_screens()
 # A real capture of the build tutorial (2026-08-25), not the shipped reference itself.
 TUTORIAL_FRAME = (FRAMES / "arm1_E_on_completer.png").read_bytes()
+# A real frame of the share link's confirm dialog: what the link's poll waits for.
+LINK_DIALOG = (FRAMES / "load_track_link_dialog.png").read_bytes()
 IS_LINK = lambda c: "android.intent.action.VIEW" in c  # noqa: E731
+IS_LOAD_CONFIRM = lambda c: "input tap {} {}".format(*COORDS["load_track_button"]) in c  # noqa: E731
 
 
-def _solid_png(colour: tuple[int, int, int]) -> bytes:
+def _solid_png(colour: tuple[int, int, int], size: tuple[int, int] = (2400, 1080)) -> bytes:
     from PIL import Image
 
     buffer = io.BytesIO()
-    Image.new("RGB", (2400, 1080), colour).save(buffer, format="PNG")
+    Image.new("RGB", size, colour).save(buffer, format="PNG")
     return buffer.getvalue()
 
 
@@ -90,19 +101,55 @@ def _taps_after_last_screencap(fake: FakeAdb) -> int:
 
 
 def test_load_course_refuses_the_build_tutorial(tmp_path: Path) -> None:
-    fake = FakeAdb(screencap_png=TUTORIAL_FRAME)
+    fake = FakeAdb(screencap_pngs=(LINK_DIALOG, TUTORIAL_FRAME))
     with pytest.raises(RefusedScreenError) as caught:
         load_course(ctx_with(fake), "ABC1234567", tmp_path / "f.png", by_link=True)
     assert caught.value.screen == "build_tutorial"
     assert (tmp_path / "f.png").exists(), "the frame stays on disk for diagnosis"
 
 
-def test_load_course_refuses_a_loading_screen(tmp_path: Path) -> None:
+def test_load_course_waits_out_a_loading_screen(tmp_path: Path) -> None:
+    """2026-08-23: a fixed sleep expired into a loading screen and cost a campaign.
+    The poll lets a still loading screen run on and captures the course after it.
+    Fails if the poll stops refusing near-white frames: it would settle on the
+    loading screen, and the capture would be refused."""
+    frames = (LINK_DIALOG, *[LOADING_FRAME] * 5, PNG_FRAME)
+    fake = FakeAdb(screencap_pngs=frames)
+    out = load_course(ctx_with(fake), "ABC1234567", tmp_path / "f.png", by_link=True)
+    assert out.read_bytes() == PNG_FRAME
+
+
+def test_load_course_still_refuses_a_loading_screen_at_the_capture(tmp_path: Path) -> None:
     """Before s48 this check ran only inside the placement reading, so a finish-only
-    render would have pressed play on a loading screen."""
-    fake = FakeAdb(screencap_png=LOADING_FRAME)
+    render would have pressed play on a loading screen. The poll does not replace
+    it: a screen that turns white after the poll settled is still refused."""
+    settled = [PNG_FRAME] * FRAME_STABILITY_REQUIRED_SAMPLES
+    fake = FakeAdb(screencap_pngs=(LINK_DIALOG, *settled, LOADING_FRAME))
     with pytest.raises(OracleFrameError, match="near-white"):
         load_course(ctx_with(fake), "ABC1234567", tmp_path / "f.png", by_link=True)
+
+
+def test_a_course_that_never_holds_still_times_out_naming_the_step(tmp_path: Path) -> None:
+    """Bounded: a screen that keeps changing ends the load with a named timeout, and
+    leaves its last frame beside the capture. No frame is taken as the course."""
+    still, moved = _solid_png((40, 44, 52), (150, 67)), _solid_png((60, 44, 52), (150, 67))
+    fake = FakeAdb(screencap_pngs=(LINK_DIALOG, *[still, moved] * 100))
+    with pytest.raises(UiConditionTimeout, match="the course after loaded_track_hex") as caught:
+        load_course(ctx_with(fake), "ABC1234567", tmp_path / "f.png", by_link=True)
+    assert "last frame saved" in str(caught.value)
+    assert not (tmp_path / "f.png").exists()
+    assert [p.name.startswith("stable_wait_timeout") for p in tmp_path.iterdir()] == [True]
+
+
+def test_the_link_dialog_that_never_shows_stops_the_load_before_any_tap(
+    tmp_path: Path,
+) -> None:
+    """The fixed 3 s after the link is gone: no dialog, no confirm tap."""
+    fake = FakeAdb(screencap_png=(FRAMES / "main_menu_t120.png").read_bytes())
+    with pytest.raises(UiConditionTimeout, match="confirm dialog"):
+        load_course(ctx_with(fake), "ABC1234567", tmp_path / "f.png", by_link=True)
+    assert not fake.has(IS_TAP)
+    assert [p.name.startswith("link_dialog_timeout") for p in tmp_path.iterdir()] == [True]
 
 
 def test_load_course_refuses_the_launcher_before_its_first_action(tmp_path: Path) -> None:
@@ -137,11 +184,14 @@ def test_load_course_refuses_a_dialog_left_up_after_the_load(
     assert (tmp_path / "f.png").exists(), "the frame stays on disk for diagnosis"
 
 
-def test_the_confirm_dialog_is_only_checked_after_the_last_tap(tmp_path: Path) -> None:
-    """The link's confirm dialog is the screen `load_track_button` answers, so the
-    load takes no frame before its taps are done. One screencap, after every tap."""
-    fake = FakeAdb(screencap_png=PNG_FRAME)
-    load_course(
+def test_the_confirm_dialog_is_only_refused_after_the_last_tap(tmp_path: Path) -> None:
+    """The link's confirm dialog is the screen `load_track_button` answers. The link's
+    poll waits for it before that tap (s58-t12), and the refused-screen check reads
+    only the capture taken after every tap, so the dialog is never refused on its way
+    past. Fails if the confirm tap no longer waits for the dialog to show."""
+    menu = (FRAMES / "main_menu_t120.png").read_bytes()
+    fake = FakeAdb(screencap_pngs=(menu, menu, LINK_DIALOG, PNG_FRAME))
+    out = load_course(
         ctx_with(fake),
         "ABC1234567",
         tmp_path / "f.png",
@@ -150,8 +200,9 @@ def test_the_confirm_dialog_is_only_checked_after_the_last_tap(tmp_path: Path) -
     )
     screencaps = [i for i, argv in enumerate(fake.calls) if IS_SCREENCAP(" ".join(argv))]
     taps = [i for i, argv in enumerate(fake.calls) if IS_TAP(" ".join(argv))]
-    assert len(screencaps) == 1
-    assert max(taps) < screencaps[0]
+    assert screencaps[2] < fake.index_of(IS_LOAD_CONFIRM) < screencaps[3]
+    assert max(taps) < screencaps[-1]
+    assert out.read_bytes() == PNG_FRAME
 
 
 def test_a_confirm_dialog_still_up_after_the_load_is_refused(tmp_path: Path) -> None:
@@ -168,7 +219,7 @@ def test_a_confirm_dialog_still_up_after_the_load_is_refused(tmp_path: Path) -> 
 
 
 def test_the_control_render_is_not_refused(tmp_path: Path) -> None:
-    fake = FakeAdb(screencap_png=(FRAMES / "control_KN6F459ZR3.png").read_bytes())
+    fake = FakeAdb(screencap_pngs=(LINK_DIALOG, (FRAMES / "control_KN6F459ZR3.png").read_bytes()))
     out = load_course(
         ctx_with(fake),
         "KN6F459ZR3",
@@ -181,7 +232,7 @@ def test_the_control_render_is_not_refused(tmp_path: Path) -> None:
 
 def test_load_course_passes_a_frame_that_is_none_of_them(tmp_path: Path) -> None:
     """The control for the three above: the same call on a plain dark frame returns."""
-    fake = FakeAdb(screencap_png=PNG_FRAME)
+    fake = FakeAdb(screencap_pngs=(LINK_DIALOG, PNG_FRAME))
     out = load_course(ctx_with(fake), "ABC1234567", tmp_path / "f.png", by_link=True)
     assert out.read_bytes() == PNG_FRAME
     assert fake.index_of(IS_LINK) < fake.index_of(IS_SCREENCAP)
@@ -191,7 +242,7 @@ def test_load_course_passes_a_frame_that_is_none_of_them(tmp_path: Path) -> None
 
 
 def test_the_probe_refuses_the_build_tutorial_and_leaves_the_editor(tmp_path: Path) -> None:
-    fake = FakeAdb(screencap_pngs=(MAIN_MENU_PNG, TUTORIAL_FRAME))
+    fake = FakeAdb(screencap_pngs=(MAIN_MENU_PNG, LINK_DIALOG, TUTORIAL_FRAME))
     with pytest.raises(RefusedScreenError):
         probe_finish_frames.load_by_link(ctx_with(fake), "ABC1234567", tmp_path)
     assert _taps_after_last_screencap(fake) == 4, "back, don't save, trash, delete"
@@ -204,30 +255,38 @@ def test_the_probe_refuses_a_loading_screen_at_the_load(
     check, and a probe that stops taking it must still refuse the frame."""
     read: list[Path] = []
     monkeypatch.setattr(probe_finish_frames, "detect_play_button_state", read.append)
-    fake = FakeAdb(screencap_pngs=(MAIN_MENU_PNG, LOADING_FRAME))
+    settled = [PNG_FRAME] * FRAME_STABILITY_REQUIRED_SAMPLES
+    fake = FakeAdb(screencap_pngs=(MAIN_MENU_PNG, LINK_DIALOG, *settled, LOADING_FRAME))
     with pytest.raises(OracleFrameError, match="near-white"):
         probe_finish_frames.load_by_link(ctx_with(fake), "ABC1234567", tmp_path)
     assert read == []
 
 
+# The menu wait, the link's dialog poll, the stillness poll, then the course frame.
+COURSE_SCREENCAP = 2 + FRAME_STABILITY_REQUIRED_SAMPLES + 1
+
+
 def test_the_probe_refuses_the_launcher_after_the_capture(tmp_path: Path) -> None:
-    """The menu wait takes screencap 1 and the course frame is screencap 2."""
-    fake = LauncherAfterCapture(course_screencap=2, screencap_pngs=(MAIN_MENU_PNG, PNG_FRAME))
+    """The launcher comes up once the course frame has been taken."""
+    fake = LauncherAfterCapture(
+        course_screencap=COURSE_SCREENCAP,
+        screencap_pngs=(MAIN_MENU_PNG, LINK_DIALOG, PNG_FRAME),
+    )
     with pytest.raises(WrongForegroundAppError):
         probe_finish_frames.load_by_link(ctx_with(fake), "ABC1234567", tmp_path)
-    assert fake.screencaps_served == 2
+    assert fake.screencaps_served == COURSE_SCREENCAP
 
 
 def test_the_probe_refuses_a_dialog_left_up_after_the_load(tmp_path: Path) -> None:
     """The probe's link load uses the shipped set too (s57-t6)."""
     dialog = (FRAMES / "track_not_found_dialog.png").read_bytes()
-    fake = FakeAdb(screencap_pngs=(MAIN_MENU_PNG, dialog))
+    fake = FakeAdb(screencap_pngs=(MAIN_MENU_PNG, LINK_DIALOG, dialog))
     with pytest.raises(RefusedScreenError) as caught:
         probe_finish_frames.load_by_link(ctx_with(fake), "ABC1234567", tmp_path)
     assert caught.value.screen == "track_not_found"
 
 
 def test_the_probe_reads_a_frame_that_is_none_of_them(tmp_path: Path) -> None:
-    fake = FakeAdb(screencap_pngs=(MAIN_MENU_PNG, PNG_FRAME))
+    fake = FakeAdb(screencap_pngs=(MAIN_MENU_PNG, LINK_DIALOG, PNG_FRAME))
     assert probe_finish_frames.load_by_link(ctx_with(fake), "ABC1234567", tmp_path) == "inactive"
     assert fake.has(IS_LINK)

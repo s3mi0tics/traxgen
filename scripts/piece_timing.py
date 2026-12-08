@@ -74,17 +74,19 @@ Path: traxgen/scripts/piece_timing.py
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import statistics
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from itertools import pairwise
 from pathlib import Path
 
-from scripts.analyze_run_times import SCREENS, STALL_FACTOR, Run, Timing, course_index, runs
+from scripts.analyze_run_times import SCREENS, STALL_FACTOR, Run, Timing, is_code, runs
+from scripts.analyze_run_times import course_index as _listed_course_index
 from scripts.race_result import Outcome, lanes_for, read_run
 from traxgen.domain import Course
 from traxgen.graph import PlacedTile, placed_tiles
@@ -457,6 +459,52 @@ def trail_time(screens: Path, run: Run, course: Course, route: Walked) -> float 
     if spacing and 2 * f.error > STALL_FACTOR * spacing:
         return "trail: finish bracket stalled"
     return f.time
+
+
+def _board_entries(doc: object, manifest: Path) -> Iterator[tuple[str, Path, str | None]]:
+    """(code, course file, sha256) for the manifest shapes `course_index` does not read.
+
+    "boards": a list of entries; "pairs": entries nested under "with" and "without";
+    a single top-level object, whose file is named by "file" or sits beside the
+    manifest with the same stem and a .course suffix. Each is a (code, file) record;
+    the sha256, where there is one, is checked by the caller.
+    """
+    if not isinstance(doc, dict):
+        return
+    cands: list[object] = [doc]
+    cands += doc["boards"] if isinstance(doc.get("boards"), list) else []
+    for pair in doc["pairs"] if isinstance(doc.get("pairs"), list) else []:
+        if isinstance(pair, dict):
+            cands += [pair.get("with"), pair.get("without")]
+    for e in cands:
+        if not isinstance(e, dict) or not isinstance(e.get("code"), str):
+            continue
+        name = e.get("file")
+        path = manifest.parent / name if isinstance(name, str) else manifest.with_suffix(".course")
+        yield e["code"], path, e.get("sha256")
+
+
+def course_index(screens: Path = SCREENS) -> dict[str, tuple[bytes, str]]:
+    """analyze_run_times' index plus the "boards", "pairs" and single-object manifests (s58-t57).
+
+    The first course found for a code stands (s58-t52's rule); a course whose bytes
+    do not hash to the manifest's sha256 is never taken.
+    """
+    found = dict(_listed_course_index(screens))
+    for manifest in sorted(screens.rglob("*.json")):
+        if manifest.name in ("frames.json", "played.json"):
+            continue
+        try:
+            doc = json.loads(manifest.read_text())
+        except (OSError, ValueError):
+            continue
+        for code, path, want in _board_entries(doc, manifest):
+            if code in found or not is_code(code) or not path.is_file():
+                continue
+            data = path.read_bytes()
+            if want is None or hashlib.sha256(data).hexdigest() == want:
+                found[code] = (data, str(path.relative_to(screens)))
+    return found
 
 
 def collect(screens: Path = SCREENS, timer: Timer = Timer.STOP_SQUARE) -> Collected:

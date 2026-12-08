@@ -583,3 +583,4 @@ TASK-OPEN s58-t64 base=042626d scope=scripts/night.py,tests/test_night.py
 TASK-CLOSED s58-t62 DONE
 TASK-CLOSED s58-t64 DONE
 TASK-CLOSED s58-t61 DONE
+TASK-OPEN s58-t65 base=e268b79 scope=scripts/probe_towers.py,tests/test_probe_towers.py

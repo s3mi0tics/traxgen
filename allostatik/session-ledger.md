@@ -544,3 +544,4 @@ TASK-CLOSED s58-t39 DONE
 TASK-OPEN s58-t45 base=a78509d scope=traxgen/trail.py,tests/test_trail.py
 TASK-OPEN s58-t46 base=a78509d scope=scripts/palette_survey.py,tests/test_palette_survey.py
 TASK-CLOSED s58-t43 DONE
+TASK-CLOSED s58-t46 DONE

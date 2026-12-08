@@ -499,3 +499,18 @@ def test_the_finish_and_stop_thresholds_are_the_recorded_numbers() -> None:
 
     assert at(5) is FinishStatus.NOT_FINISHED
     assert at(6) is FinishStatus.FINISHED
+
+
+def test_a_link_render_reports_both_polled_steps_in_order(tmp_path: Path) -> None:
+    """The dialog wait, then the still-course wait, each with its waits (s58-t32)."""
+    steps: list = []
+    fake = FakeAdb(screencap_pngs=[MENU, LINK_DIALOG, *SETTLED])
+    render_course(
+        CODE, ctx=ctx_with(fake), screenshot_dir=tmp_path, cleanup=False, by_link=True,
+        on_step=steps.append,
+    )
+    assert [(s.step, s.outcome) for s in steps] == [
+        ("link-dialog", "matched"),
+        ("the course after loaded_track_hex", "settled"),
+    ]
+    assert steps[0].polls == 2 and steps[1].polls == FRAME_STABILITY_REQUIRED_SAMPLES

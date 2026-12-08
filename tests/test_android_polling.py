@@ -349,3 +349,53 @@ def test_a_link_that_lost_the_app_says_so(tmp_path: Path) -> None:
         open_share_link(ctx_with(fake), "ABC1234567", timeout=1.0, timeout_frame_dir=tmp_path)
     [note] = caught.value.__notes__
     assert note.startswith("link-dialog wait:")
+
+
+# --- Polled steps are reported as they end (s58-t32) --------------------------
+
+
+def test_the_link_wait_reports_its_step_on_success() -> None:
+    steps: list = []
+    fake = FakeAdb(screencap_pngs=[MENU, MENU, LINK_DIALOG])
+    open_share_link(ctx_with(fake), "ABC1234567", on_step=steps.append)
+    [step] = steps
+    assert (step.step, step.polls, step.outcome) == ("link-dialog", 3, "matched")
+    assert step.seconds == 1.0  # two 0.5 s sleeps on the fake clock
+
+
+def test_a_timed_out_link_wait_still_reports_its_step(tmp_path: Path) -> None:
+    steps: list = []
+    fake = FakeAdb(screencap_png=MENU)
+    with pytest.raises(UiConditionTimeout):
+        open_share_link(
+            ctx_with(fake), "ABC1234567", timeout=5.0, timeout_frame_dir=tmp_path,
+            on_step=steps.append,
+        )
+    [step] = steps
+    assert (step.step, step.polls, step.outcome) == ("link-dialog", 11, "timeout")
+
+
+def test_the_stable_frame_wait_reports_success_and_timeout(tmp_path: Path) -> None:
+    steps: list = []
+    wait_for_stable_frame(
+        ctx_with(FakeAdb(screencap_pngs=[STILL])), step="the course", on_step=steps.append
+    )
+    with pytest.raises(UiConditionTimeout):
+        wait_for_stable_frame(
+            ctx_with(FakeAdb(screencap_pngs=[STILL, MOVED] * 50)), timeout=5.0, interval=0.5,
+            step="the course", timeout_frame_dir=tmp_path, on_step=steps.append,
+        )
+    ok, bad = steps
+    assert (ok.step, ok.outcome) == ("the course", "settled")
+    assert ok.polls == FRAME_STABILITY_REQUIRED_SAMPLES
+    assert (bad.step, bad.outcome, bad.polls) == ("the course", "timeout", 11)
+
+
+def test_a_dead_device_reports_its_step_as_silent() -> None:
+    steps: list = []
+    with pytest.raises(FrameUnreadableError):
+        wait_for_stable_frame(
+            ctx_with(FakeAdb(screencap_pngs=[STILL, b""])), step="the course", on_step=steps.append
+        )
+    [step] = steps
+    assert step.outcome == "device_silent"

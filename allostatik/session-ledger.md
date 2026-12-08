@@ -551,3 +551,4 @@ TASK-CLOSED s58-t45 DONE
 TASK-OPEN s58-t49 base=dc58fbf scope=traxgen/android.py,scripts/render_course.py,tests/test_render_finish.py,tests/test_render_course_script.py
 TASK-CLOSED s58-t49 DONE
 TASK-CLOSED s58-t47 DONE
+TASK-CLOSED s58-t42 DONE

@@ -277,6 +277,28 @@ def read_swap_mb() -> float:
     return parse_swap_used_mb(run.stdout)
 
 
+MEMORY_FREE = re.compile(r"free percentage:\s*(\d+(?:\.\d+)?)\s*%")
+
+
+def parse_memory_free_pct(text: str) -> float:
+    """The percentage from `memory_pressure`'s last line."""
+    found = MEMORY_FREE.search(text)
+    if found is None:
+        raise ValueError(f"no 'free percentage' in {text.strip()[-80:]!r}")
+    return float(found.group(1))
+
+
+def read_memory_free_pct() -> float | None:
+    """System-wide memory free, percent; None if it cannot be read. Only swap decides
+    a stop, so this never raises."""
+    try:
+        run = subprocess.run(["memory_pressure"], capture_output=True, text=True,
+                             check=True, timeout=30)
+        return parse_memory_free_pct(run.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
 def run_deliver(argv: list[str], log: Path) -> int:
     """deliver in a subprocess from the repo root, its output into `log`."""
     with log.open("w") as stream:
@@ -369,6 +391,10 @@ class RoundResult:
     min_verified: int
     met: bool | None  # None: the round is not judged on its outcome
     plays: int  # candidates at most, plus the grader's two: what the time scales by
+    # Read before the boot (s58-t31); None on rounds from older night.json files.
+    swap_mb: float | None = None
+    memory_free_pct: float | None = None
+    read_at: str | None = None
 
 
 def outcome_met(rnd: Round, reading: Reading) -> bool | None:
@@ -449,7 +475,7 @@ class Night:
     rounds: list[RoundResult] = field(default_factory=list)
     running: dict[str, object] | None = None
     resumes: list[dict[str, object]] = field(default_factory=list)
-    stopped: dict[str, str] | None = None
+    stopped: dict[str, object] | None = None
     # D132's 5 GB unless Colby grants a night another (s58: 10 GB, one night; s58-t27).
     swap_limit_mb: float = SWAP_LIMIT_MB
 
@@ -513,6 +539,8 @@ DeliverRunner = Callable[[list[str], Path], int]
 def finish_round(night: Night, i: int, rnd: Round, folder: Path, started: datetime,
                  exit_code: int | None, now: datetime) -> RoundResult:
     reading = read_round(folder, exit_code)
+    before = (night.running or {}).get("before")
+    before = before if isinstance(before, dict) else {}
     result = RoundResult(
         index=i + 1, name=rnd.name, args=list(rnd.args), folder=str(folder),
         started=started.isoformat(timespec="seconds"),
@@ -521,6 +549,8 @@ def finish_round(night: Night, i: int, rnd: Round, folder: Path, started: dateti
         handed_out=reading.handed_out, min_handed_out=rnd.min_handed_out,
         min_verified=rnd.min_verified, met=outcome_met(rnd, reading),
         plays=rnd.uploads_at_most + GRADER_PLAYS,
+        swap_mb=before.get("swap_mb"), memory_free_pct=before.get("memory_free_pct"),
+        read_at=before.get("read_at"),
     )
     night.rounds.append(result)
     night.running = None
@@ -538,12 +568,22 @@ def summary(result: RoundResult, night: Night) -> str:
             f"{result.seconds / 60:.1f} min; {result.detail}")
 
 
+def recording(swap_mb: Callable[[], float], into: dict[str, object]) -> Callable[[], float]:
+    """swap_mb, noting each value it reads: the rule and the record see the same number."""
+    def read() -> float:
+        into["swap_mb"] = value = swap_mb()
+        return value
+    return read
+
+
 def run_night(night: Night, *, since: int, deliver: DeliverRunner,
               swap_mb: Callable[[], float], now: Callable[[], datetime],
-              deliver_root: Path, out: Callable[[str], None]) -> Stop:
+              deliver_root: Path, out: Callable[[str], None],
+              memory_free: Callable[[], float | None] = lambda: None) -> Stop:
     """Rounds until a stop rule; `since` is the first round the after-round rules
     count (a resume restarts them)."""
     i = len(night.rounds)
+    stop_reading: dict[str, object] | None = None
     while True:
         stop = stop_after(night.rounds[since:])
         if stop is not None:
@@ -552,14 +592,24 @@ def run_night(night: Night, *, since: int, deliver: DeliverRunner,
         if rnd is None:
             stop = Stop.PLAN_DONE, f"{i} rounds"
             break
-        stop = stop_before(rnd, night.rounds, now(), night.until, swap_mb,
+        before: dict[str, object] = {"swap_mb": None, "memory_free_pct": None,
+                                     "read_at": now().isoformat(timespec="seconds")}
+
+        try:
+            before["memory_free_pct"] = memory_free()
+        except Exception:  # only swap decides a stop
+            before["memory_free_pct"] = None
+        stop = stop_before(rnd, night.rounds, now(), night.until,
+                           recording(swap_mb, before),
                            swap_limit_mb=night.swap_limit_mb)
         if stop is not None:
+            stop_reading = before
             break
         started = now()
         folder = fresh_folder(deliver_root, started)
         night.running = {"index": i + 1, "folder": str(folder),
                          "started": started.isoformat(timespec="seconds"),
+                         "before": before,
                          "round": {**asdict(rnd), "args": list(rnd.args)}}
         night.write()
         out(f"round {i + 1} {rnd.name}: deliver {shlex.join(rnd.args)} -> {folder}")
@@ -576,6 +626,8 @@ def run_night(night: Night, *, since: int, deliver: DeliverRunner,
     reason, detail = stop
     night.stopped = {"reason": reason.value, "detail": detail,
                      "at": now().isoformat(timespec="seconds")}
+    if stop_reading is not None:
+        night.stopped["before"] = stop_reading
     night.write()
     out(f"stopped: {reason.value}: {detail}")
     out(f"night: {night.path}")
@@ -622,6 +674,7 @@ def main(
     *,
     deliver: DeliverRunner = run_deliver,
     swap_mb: Callable[[], float] = read_swap_mb,
+    memory_free: Callable[[], float | None] = read_memory_free_pct,
     now: Callable[[], datetime] = datetime.now,
     night_root: Path = NIGHT_ROOT,
     deliver_root: Path = DELIVER_ROOT,
@@ -684,7 +737,8 @@ def main(
     night.write()
     out(f"night: {night.path} until {night.until:%Y-%m-%d %H:%M}")
     stop = run_night(night, since=len(night.rounds) if args.resume else 0, deliver=deliver,
-                     swap_mb=swap_mb, now=now, deliver_root=deliver_root, out=out)
+                     swap_mb=swap_mb, now=now, deliver_root=deliver_root, out=out,
+                     memory_free=memory_free)
     return EXIT_CODES[stop]
 
 

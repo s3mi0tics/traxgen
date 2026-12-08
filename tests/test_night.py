@@ -184,16 +184,17 @@ def _plan(tmp_path: Path, rounds: list[dict]) -> Path:
 
 def _night(tmp_path: Path, rounds: list[dict] | None, fake: FakeDeliver, *,
            until: str = FAR, swap: Callable[[], float] = lambda: 1024.0,
-           clock: Clock | None = None, extra: tuple[str, ...] = ()
+           clock: Clock | None = None, extra: tuple[str, ...] = (),
+           memory_free: Callable[[], float | None] = lambda: 59.0
            ) -> tuple[int, dict, list[str]]:
     """main() over a plan with the fakes; returns (exit, night.json, printed lines)."""
     lines: list[str] = []
     argv = ["--until", until, *extra]
     if rounds is not None:
         argv = ["--plan", str(_plan(tmp_path, rounds)), *argv]
-    rc = night.main(argv, deliver=fake, swap_mb=swap, now=clock or Clock(),
-                    night_root=tmp_path / "night", deliver_root=tmp_path / "deliver",
-                    out=lines.append)
+    rc = night.main(argv, deliver=fake, swap_mb=swap, memory_free=memory_free,
+                    now=clock or Clock(), night_root=tmp_path / "night",
+                    deliver_root=tmp_path / "deliver", out=lines.append)
     return rc, _night_json(tmp_path), lines
 
 
@@ -345,6 +346,70 @@ def test_swap_that_cannot_be_read_stops_the_night(tmp_path: Path) -> None:
     rc, data, _ = _night(tmp_path, [ROUND8], FakeDeliver([played()]), swap=broken)
     assert rc == 3
     assert "unreadable" in data["stopped"]["detail"]
+
+
+def test_every_round_records_swap_and_memory_read_before_its_boot(tmp_path: Path) -> None:
+    readings = iter([1000.0, 2000.0])
+    fake = FakeDeliver([played(), played()])
+    rc, data, _ = _night(tmp_path, [ROUND8, ROUND8], fake, swap=lambda: next(readings))
+    assert rc == 0
+    assert [(r["swap_mb"], r["memory_free_pct"]) for r in data["rounds"]] == [
+        (1000.0, 59.0), (2000.0, 59.0)]
+    assert all(r["read_at"] for r in data["rounds"])
+
+
+def test_the_stop_record_carries_the_reading_that_stopped_the_night(tmp_path: Path) -> None:
+    rc, data, _ = _night(tmp_path, [ROUND8], FakeDeliver([played()]), swap=lambda: 6144.0)
+    assert rc == 3
+    assert data["stopped"]["before"]["swap_mb"] == 6144.0
+    assert data["stopped"]["before"]["memory_free_pct"] == 59.0
+
+
+def test_memory_that_cannot_be_read_is_null_and_the_night_goes_on(tmp_path: Path) -> None:
+    def broken() -> float | None:
+        raise OSError("memory_pressure: not found")
+
+    fake = FakeDeliver([played(), played()])
+    rc, data, _ = _night(tmp_path, [ROUND8, ROUND8], fake, memory_free=broken)
+    assert rc == 0
+    assert [r["memory_free_pct"] for r in data["rounds"]] == [None, None]
+    assert [r["swap_mb"] for r in data["rounds"]] == [1024.0, 1024.0]
+
+
+def test_an_old_night_json_without_the_readings_resumes(tmp_path: Path) -> None:
+    readings = iter([1.0, 6000.0])
+    _night(tmp_path, [ROUND8, ROUND8], FakeDeliver([played()]), swap=lambda: next(readings))
+    folder = next((tmp_path / "night").iterdir())
+    path = folder / "night.json"
+    data = json.loads(path.read_text())
+    for r in data["rounds"]:
+        for key in ("swap_mb", "memory_free_pct", "read_at"):
+            del r[key]
+    path.write_text(json.dumps(data))
+    loaded = night.Night.load(folder)
+    assert loaded.rounds[0].swap_mb is None
+    rc = night.main(["--resume", str(folder)], deliver=FakeDeliver([played()]),
+                    swap_mb=lambda: 7.0, memory_free=lambda: 40.0,
+                    now=Clock(START + timedelta(hours=1)),
+                    night_root=tmp_path / "night", deliver_root=tmp_path / "deliver",
+                    out=lambda line: None)
+    assert rc == 0
+    rounds = _night_json(tmp_path)["rounds"]
+    assert rounds[0]["swap_mb"] is None
+    assert rounds[-1]["swap_mb"] == 7.0 and rounds[-1]["memory_free_pct"] == 40.0
+
+
+@pytest.mark.parametrize(("text", "pct"), [
+    ("blah\nSystem-wide memory free percentage: 59%\n", 59.0),
+    ("System-wide memory free percentage: 7.5 %", 7.5),
+])
+def test_parse_memory_free_pct(text: str, pct: float) -> None:
+    assert night.parse_memory_free_pct(text) == pct
+
+
+def test_parse_memory_free_pct_refuses_other_text() -> None:
+    with pytest.raises(ValueError):
+        night.parse_memory_free_pct("nothing here")
 
 
 @pytest.mark.parametrize(("text", "mb"), [

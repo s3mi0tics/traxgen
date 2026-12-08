@@ -14,7 +14,8 @@ UNTIL = datetime(2026, 1, 1, 11, 0, tzinfo=UTC)
 def test_totals_by_model_with_subagent_duplicate_and_window() -> None:
     m = measure(FIX, SINCE, UNTIL)
     # m1 counts once, at its last streamed line; m3 is before the window; s2 is after it.
-    assert m.by_model["model-a"] == {"input": 1, "output": 20, "cache_write": 100, "cache_read": 1000}
+    assert m.by_model["model-a"] == {
+        "input": 1, "output": 20, "cache_write": 100, "cache_read": 1000}
     # m2 from the main session plus s1 from the subagent.
     assert m.by_model["model-b"] == {"input": 5, "output": 18, "cache_write": 10, "cache_read": 70}
     assert m.messages == 3
@@ -35,7 +36,8 @@ def test_no_until_includes_later_messages() -> None:
 def test_report_and_cli(capsys) -> None:
     out = format_report(measure(FIX, SINCE, UNTIL))
     assert "model-a" in out and "TOTAL" in out and "3 messages" in out
-    assert main(["--since", "2026-01-01T09:00:00+00:00", "--until", "2026-01-01T11:00:00+00:00", "--project-dir", str(FIX)]) == 0
+    assert main(["--since", "2026-01-01T09:00:00+00:00", "--until", "2026-01-01T11:00:00+00:00",
+                 "--project-dir", str(FIX)]) == 0
     assert "read 2 transcripts, 3 messages" in capsys.readouterr().out
 
 

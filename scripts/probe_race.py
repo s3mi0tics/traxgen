@@ -69,7 +69,7 @@ from scripts.piece_timing import (
     collect,
     columns_for,
     fit,
-    leave_one_out,
+    leave_one_course_out,
     rms,
     route_terms,
     walk_routes,
@@ -360,8 +360,8 @@ def timing(screens: Path = SCREENS) -> Timing:
     simple = [coarse(o) for o in obs]
     cols = [BASE, PIECE, RAIL_CELL]
     kind_cols = columns_for(obs)
-    loo_c = leave_one_out(simple, cols)
-    loo_k = leave_one_out(obs, kind_cols)
+    loo_c = leave_one_course_out(simple, cols)
+    loo_k = leave_one_course_out(obs, kind_cols)
     return Timing(
         fit(simple, cols),
         fit(obs, kind_cols),

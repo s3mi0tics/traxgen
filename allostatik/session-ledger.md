@@ -527,3 +527,4 @@ TASK-CLOSED s58-t36 DONE
 TASK-CLOSED s58-t35 DONE
 TASK-CLOSED s58-t34 DONE
 TASK-OPEN s58-t37 base=908910e scope=scripts/probe_race.py,scripts/night_tokens.py,tests/test_night_tokens.py,tests/test_probe_race.py,tests/test_race_result.py
+TASK-CLOSED s58-t37 DONE

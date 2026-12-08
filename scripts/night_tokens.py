@@ -24,7 +24,8 @@ _USAGE_KEYS = {
 class Meter:
     """Totals per model, plus how much was read."""
 
-    by_model: dict[str, dict[str, int]] = field(default_factory=lambda: defaultdict(lambda: dict.fromkeys(FIELDS, 0)))
+    by_model: dict[str, dict[str, int]] = field(
+        default_factory=lambda: defaultdict(lambda: dict.fromkeys(FIELDS, 0)))
     transcripts: int = 0
     messages: int = 0
     skipped_lines: int = 0
@@ -104,9 +105,12 @@ def format_report(meter: Meter) -> str:
         rows.append((model, *(f"{meter.by_model[model][f]:,}" for f in FIELDS)))
     rows.append(("TOTAL", *(f"{v:,}" for v in meter.total().values())))
     widths = [max(len(r[i]) for r in rows) for i in range(5)]
-    lines = ["  ".join(c.ljust(widths[i]) if i == 0 else c.rjust(widths[i]) for i, c in enumerate(r)) for r in rows]
+    lines = ["  ".join(c.ljust(widths[i]) if i == 0 else c.rjust(widths[i])
+                       for i, c in enumerate(r))
+             for r in rows]
     lines.append(
-        f"read {meter.transcripts} transcripts, {meter.messages} messages, {meter.skipped_lines} lines skipped"
+        f"read {meter.transcripts} transcripts, {meter.messages} messages, "
+        f"{meter.skipped_lines} lines skipped"
     )
     return "\n".join(lines)
 

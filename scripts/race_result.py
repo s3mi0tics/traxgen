@@ -2,6 +2,8 @@
 
     uv run python -m scripts.race_result               # every board in screenshots/race/race.json
     uv run python -m scripts.race_result H37OZRVUQO    # only the boards with these share codes
+    uv run python -m scripts.race_result --manifest screenshots/race_search/race_search.json
+                                                       # another manifest's boards (s58-t50)
 
 Race mode (vision.md) is three routes whose marbles finish at about the same
 time. s58-t9 built the boards (`scripts/probe_race.py`, `race/race.json`). This
@@ -370,11 +372,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("codes", nargs="*", help="only these boards (share codes)")
     parser.add_argument("--screens", type=Path, default=SCREENS)
+    parser.add_argument("--manifest", type=Path, default=None,
+                        help="a manifest of race boards: race.json's rows (default "
+                        "<screens>/race/race.json) or scripts.race_search's race_search.json")
     args = parser.parse_args(argv)
 
-    manifest = args.screens / "race" / "race.json"
+    manifest = args.manifest or args.screens / "race" / "race.json"
     if not manifest.is_file():
-        print(f"no race manifest at {manifest}; build it with: uv run python -m scripts.probe_race")
+        print(f"no race manifest at {manifest}; build it with: uv run python -m scripts.probe_race"
+              " (race_search.json: uv run python -m scripts.race_search)")
         return 1
     rows = json.loads(manifest.read_text())["rows"]
     if args.codes:
@@ -383,7 +389,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     for row in rows:
         data = (manifest.parent / row["file"]).read_bytes()
         if hashlib.sha256(data).hexdigest() != row["sha256"]:
-            print(f"{row['name']}: {row['file']} does not match its sha256 in race.json; skipped")
+            print(f"{row['name']}: {row['file']} does not match its sha256 in "
+                  f"{manifest.name}; skipped")
             continue
         lanes = board_lanes(row, data)
         results = [read_run(f, lanes, args.screens) for f in saved.get(row.get("code", ""), [])]

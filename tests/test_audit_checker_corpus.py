@@ -1,0 +1,179 @@
+# Path: traxgen/tests/test_audit_checker_corpus.py
+"""The track rules against courses people saved in the app (s58-t10).
+
+Two corpus courses are vendored as bytes, since tests/fixtures/ is outside this
+task's scope: QCRMPL7P75 and CABTUQ77JR, both v3 and app-saved, fetched from
+murmelbahn on 2026-08-19 (`~/Claude/Projects/traxgen-corpus/raw/`).
+"""
+
+from __future__ import annotations
+
+import base64
+import dataclasses
+import hashlib
+import struct
+from pathlib import Path
+
+import pytest
+
+import scripts.audit_checker_corpus as acc
+from traxgen.hex import HexVector
+from traxgen.layout import TilePlacement, build_course
+from traxgen.parser import parse_course
+from traxgen.serializer import serialize_course
+from traxgen.track_graph import TrackStatus
+from traxgen.types import TileKind
+
+QCRMPL7P75 = base64.b64decode(
+    "7W83EwIFKU2TRyEFoKT8rgMAAADy+dKWfgEAAAdLQ18wMV8x/////wEAAAAAAAAAAAAAAAABAAAAgwAAAAAAAADN"
+    "zEy+AAAAAAAAAAAJAAAA/////wAAAAABAAAAAAAAAAIAAAAAAAAAAwAAAAEAAID+////AAAAAAIAAAAAAAAAAgAA"
+    "AAAAAAADAAAAAQAAgP7///8BAAAABgAAAAAAAAACAAAAAAAAAAAAAAABAACA/f///wEAAAAHAAAAAAAAAA4AAAAA"
+    "AAAAAgAAAAEAAID/////AgAAAAkAAAAAAAAAAgAAAAAAAAABAAAAAQAAgPr///8EAAAAFgAAAAAAAAACAAAABgAA"
+    "AAQAAAABAACA/P///wUAAAAYAAAAAAAAAAEAAAAGAAAAAAAAAAEAAID7////BQAAABkAAAAAAAAABAAAAAYAAAAA"
+    "AAAAAQAAgPr///8FAAAAGgAAAAAAAAACAAAABgAAAAMAAAABAACAAwAAAIMAAAD9////AQAAAAEAAABxPYo+gwAA"
+    "APr///8EAAAABAAAAHE9ij4AAAAAgwAAAP////8CAAAAAQAAAHE9ij6DAAAA/P///wUAAAAEAAAAcT2KPgAAAACD"
+    "AAAA/////wAAAAACAAAAcT2KPoMAAAD/////AgAAAAUAAABxPYo+AAAAAAAAAAAGAAAAAAAAAA=="
+)
+CABTUQ77JR = base64.b64decode(
+    "dWxTB4IEhky7M2DgV723lwMAAABOBTanfgEAAAhHS0NfMDJfMf////8BAAAAAAAAAAAAAAAAAgAAAIMAAAAAAAAA"
+    "zcxMvgAAAAAAAAAACAAAAP////8BAAAABQAAAAAAAAAIAAAAAgAAAAAAAAABAACA/v///wEAAAAGAAAAAAAAAAIA"
+    "AAAAAAAAAAAAAAEAAID9////AQAAAAcAAAAAAAAAAgAAAAAAAAAFAAAAAQAAgP7///8CAAAACgAAAAAAAAACAAAA"
+    "AAAAAAEAAAABAACA/P///wIAAAAMAAAAAAAAAAIAAAAAAAAABAAAAAEAAID7////AgAAAA0AAAAAAAAABAAAAAAA"
+    "AAAFAAAAAQAAgP3///8DAAAADwAAAAAAAAACAAAAAAAAAAIAAAABAACA/P///wMAAAAQAAAAAAAAAAIAAAAAAAAA"
+    "AwAAAAEAAICCAAAAAAAAAM3MTL4FAAAAAAAAAAEAAAD+////AQAAAAYAAAAAAAAAAQAAAAgAAAACAAAAAQAAgAEA"
+    "AACCAAAA/v///wEAAAAAAAAAcT2KPoMAAAD/////AQAAAAMAAABxPYo+AAAAAAAAAAAGAAAAAAAAAA=="
+)
+SHA256 = {
+    "QCRMPL7P75": "31c86dbd21aea88ba4247be264bcea90fdefb6ddcbac9aa323d9b4087fa52b60",
+    "CABTUQ77JR": "0ff36c4c60616fcb28e2d5891fba87fb547aff2d36aa2af93273160423bc614e",
+}
+U, V, BAD = TrackStatus.UNMEASURED, TrackStatus.VALID, TrackStatus.INVALID
+
+
+def test_fixtures_are_the_corpus_bytes() -> None:
+    assert hashlib.sha256(QCRMPL7P75).hexdigest() == SHA256["QCRMPL7P75"]
+    assert hashlib.sha256(CABTUQ77JR).hexdigest() == SHA256["CABTUQ77JR"]
+
+
+def test_an_app_saved_baseplate_is_refused_until_read_at_zero() -> None:
+    """QCRMPL7P75: the app saved its baseplate at -0.2, which the checker reads as a raised layer.
+    Read at 0, as heights.py already reads it, every route ends in the goal basin."""
+    course = parse_course(QCRMPL7P75)
+    verdicts = acc.audit(course)
+    assert [v.status for v in verdicts] == [U, V, V, V, V]
+    assert "is raised and not a level" in verdicts[0].reason
+    assert not acc.is_generated(course)
+
+
+def test_a_step_between_neighbours_stays_unmeasured_on_every_rung() -> None:
+    """CABTUQ77JR: past the baseplate refusal the walk meets a CROSS 2 above its neighbour."""
+    verdicts = acc.audit(parse_course(CABTUQ77JR))
+    assert [v.status for v in verdicts] == [U, U, U, U, U]
+    assert verdicts[-1].at is not None
+    assert "side by side at heights 2 and 0" in verdicts[-1].reason
+
+
+def test_every_fixture_rail_end_is_on_a_side_its_rule_opens() -> None:
+    ends = acc.rail_ends("QCRMPL7P75", parse_course(QCRMPL7P75))
+    assert len(ends) == 6 and all(e.open for e in ends)
+    assert {e.kind for e in ends} == {TileKind.CANNON, TileKind.CURVE, TileKind.STARTER}
+    ends = acc.rail_ends("CABTUQ77JR", parse_course(CABTUQ77JR))
+    assert [(e.kind, e.piece_side, e.open) for e in ends] == [
+        (TileKind.STARTER, 0, True), (TileKind.CROSS, 5, True)]
+
+
+def test_a_rail_end_on_a_closed_side_reads_closed() -> None:
+    """The rail-end test can fail: turning one rail end round a CURVE's six sides, exactly
+    the two sides its rule closes (1 and 5) read closed."""
+    course = parse_course(QCRMPL7P75)
+    rail = course.rail_construction_data[0]
+    seen = {}
+    for side in range(6):
+        moved = dataclasses.replace(rail, exit_2_identifier=dataclasses.replace(
+            rail.exit_2_identifier, side_hex_rot=side))
+        one = dataclasses.replace(course, rail_construction_data=(moved,))
+        (curve,) = [e for e in acc.rail_ends("X", one) if e.kind is TileKind.CURVE]
+        seen[curve.piece_side] = curve.open
+    assert seen == {0: True, 1: False, 2: True, 3: True, 4: True, 5: False}
+
+
+def dead_end_course(layer_height: float = 0.0):
+    """A launch pad into a CURVE whose track leads off into an empty cell."""
+    return build_course(
+        plate_world_positions=(HexVector(y=0, x=0),),
+        tiles=(TilePlacement(TileKind.STARTER, 0, HexVector(y=0, x=0), 0),
+               TilePlacement(TileKind.CURVE, 0, HexVector(y=-1, x=0), 5)),
+        title="dead end",
+        layer_height=layer_height,
+    )
+
+
+def test_a_dead_end_reads_invalid_on_every_rung_and_is_described() -> None:
+    course = dead_end_course()
+    verdicts = acc.audit(course)
+    assert [v.status for v in verdicts] == [BAD, BAD, BAD, BAD, BAD]
+    assert verdicts[-1].reason == "dead end: nothing behind this doorway"
+    text = acc.describe(acc.Audited("DEADEND", course, verdicts), 4)
+    assert "0 goal(s), 1 STARTER" in text
+    assert "CURVE r5 on BASE_LAYER_PIECE" in text
+    assert acc.is_generated(course)
+
+
+def test_pillar_tops_allowed_keeps_pillars_under_drop_pieces() -> None:
+    from traxgen.domain import PillarConstructionData
+
+    course = dead_end_course()
+    layer = course.layer_construction_data[0]
+    under = lambda pos: PillarConstructionData(layer.layer_id, pos, layer.layer_id, pos)  # noqa: E731
+    with_pillars = dataclasses.replace(course, pillar_construction_data=(
+        under(HexVector(y=-1, x=0)), under(HexVector(y=-3, x=3))))
+    kept = acc.pillar_tops_allowed(with_pillars).pillar_construction_data
+    assert kept == (under(HexVector(y=-3, x=3)),)  # the CURVE's is gone; an empty cell's stays
+    drop = dataclasses.replace(with_pillars, layer_construction_data=(dataclasses.replace(
+        layer, cell_construction_datas=tuple(
+            dataclasses.replace(c, tree_node_data=dataclasses.replace(
+                c.tree_node_data, construction_data=dataclasses.replace(
+                    c.tree_node_data.construction_data, kind=TileKind.DROP)))
+            for c in layer.cell_construction_datas)),))
+    assert len(acc.pillar_tops_allowed(drop).pillar_construction_data) == 2
+
+
+def header(version: int) -> bytes:
+    return (123).to_bytes(16, "little") + struct.pack("<I", version) + bytes(8)
+
+
+def test_read_corpus_counts_every_file_once(tmp_path: Path) -> None:
+    """Parse failures and duplicates are counted apart, never dropped from the totals."""
+    (tmp_path / "QCRMPL7P75.course").write_bytes(QCRMPL7P75)
+    (tmp_path / "CABTUQ77JR.course").write_bytes(CABTUQ77JR)
+    (tmp_path / "ZZDUPLICAT.course").write_bytes(QCRMPL7P75)
+    (tmp_path / "V7SKYTRAX0.course").write_bytes(header(7))
+    (tmp_path / "V2REFUSED0.course").write_bytes(header(2))
+    (tmp_path / "TRAXGEN001.course").write_bytes(serialize_course(dead_end_course()))
+    (tmp_path / "BROKEN0001.course").write_bytes(serialize_course(dead_end_course(-0.2)))
+    corpus = acc.read_corpus(tmp_path)
+    assert corpus.files == 7
+    assert [a.code for a in corpus.courses] == [
+        "BROKEN0001", "CABTUQ77JR", "QCRMPL7P75", "TRAXGEN001"]
+    assert corpus.duplicates == (("ZZDUPLICAT", "QCRMPL7P75"),)
+    assert corpus.disagreeing == ()
+    assert corpus.skytrax == ("V7SKYTRAX0",)
+    assert corpus.refused == (("V2REFUSED0", 2),)
+    assert corpus.generated == ("TRAXGEN001",)
+    text = acc.report(corpus)
+    assert "INVALID from 'baseplates at 0' on (1):" in text  # the app-shaped dead end
+    assert "BROKEN0001 'dead end'" in text
+    assert "TRAXGEN001" in text.splitlines()[1]
+
+
+@pytest.mark.skipif(not acc.CORPUS.is_dir(), reason="corpus not on this machine")
+def test_the_corpus_holds_no_invalid_course_and_no_rail_on_a_closed_side() -> None:
+    """2026-12-07: 808 files; 0 INVALID on any rung; 0 of 24,470 rail ends on a closed side."""
+    corpus = acc.read_corpus()
+    parsed = len(corpus.courses) + len(corpus.duplicates)
+    assert parsed + len(corpus.skytrax) + len(corpus.refused) == corpus.files
+    app = [a for a in corpus.courses if a.code not in corpus.generated]
+    assert all(v.status is not BAD for a in app for v in a.verdicts)
+    ends = [e for a in app for e in acc.rail_ends(a.code, a.course)]
+    assert len(ends) > 20_000
+    assert not [e for e in ends if not e.open]

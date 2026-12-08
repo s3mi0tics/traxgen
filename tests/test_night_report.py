@@ -44,7 +44,7 @@ def night_folder(root: Path, rounds: list[dict], stopped: dict | None) -> Path:
     (folder / "night.json").write_text(json.dumps({
         "started": "2026-12-07T23:19:39", "until": "2026-12-08T02:30", "upload_cap": 750,
         "uploads": sum(r["uploads"] for r in rounds), "rounds": rounds,
-        "handed_out": [{**h, "round": r["index"]} for r in rounds for h in r["handed_out"]],
+        "handed_out": [{**h, "round": r["index"]} for r in rounds for h in r.get("handed_out", [])],
         "stopped": stopped}))
     return folder
 
@@ -173,3 +173,28 @@ def test_main_runs_end_to_end_without_the_search(tmp_path: Path, flag: str) -> N
     assert night_report.main([str(night), flag], project_dir=tmp_path / "none",
                              out=lines.append) == 0
     assert any(ln.startswith("coverage: ") and "not searched" in ln for ln in lines)
+
+
+def probe_entry(i: int, outcome: str = "played", **kw) -> dict:
+    base = {"index": i, "name": "rail-edge", "seconds": 300.0, "exit_code": 0,
+            "outcome": outcome, "detail": "ok", "uploads": 0, "plays": 4,
+            "probe": ["PPPPPPPPPP", "QQQQQQQQQQ"], "runs": 2, "declared": "all load",
+            "judge": "scripts.probe_rail_limit --judge", "results": "r.json", "frames": [],
+            "loaded": 4, "judge_exit": 0, "judge_output": None}
+    return base | kw
+
+
+def test_a_probe_round_is_reported_and_hands_out_nothing(tmp_path: Path) -> None:
+    f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA"])
+    rounds = [round_entry(1, "cover", f1, [("AAAAAAAAAA", "verified")]),
+              probe_entry(2),
+              probe_entry(3, outcome="dead boot", loaded=0, judge_exit=None)]
+    night = night_folder(tmp_path, rounds, STOP)
+    text = "\n".join(run(night, tmp_path))
+    assert ("round 2 rail-edge: probe, played, 2 codes, 4 of 4 plays loaded; "
+            "judge scripts.probe_rail_limit --judge exit 0; 0 uploads, 5 min") in text
+    assert "round 3 rail-edge: probe, DEAD, 2 codes, 0 of 4 plays loaded" in text
+    assert "not run" in text
+    assert "codes: 1 (1 verified, 0 unverified valid)" in text
+    assert "PPPPPPPPPP" not in text.split("codes:")[1]
+    assert "boots: 3 (1 dead)" in text

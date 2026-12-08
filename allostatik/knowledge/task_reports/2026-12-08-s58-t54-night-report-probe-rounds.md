@@ -1,8 +1,8 @@
 # s58-t54 — night_report reads probe rounds
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** (written at close)
+**In one paragraph:** `night_report` now prints probe rounds (codes played, judge and its exit, dead or not) and counts their boots, and a night mixing deliver and probe rounds no longer crashes it.
 
 ## Open (written before the work)
 
@@ -19,10 +19,10 @@
 
 ## Close
 
-- **What happened:**
-- **What changed:**
-- **Evidence:**
-- **Decisions made inside the task:**
-- **For the record:**
-- **Friction:**
-- **Next:**
+- **What happened:** The report now reads a night with probe rounds. It no longer crashes.
+- **What changed:** `scripts/night_report.py` has a `probe_line`: round name, played or DEAD, codes, plays loaded, the judge and its exit. `build` skips the deliver folder for probe rounds. A test pins a night with a deliver round and two probe rounds.
+- **Evidence:** 10 tests pass, ruff clean. Both night folders (`20261207-231939`, `20261208-000830`) print as before. task_check: `s58-t54: in scope -- 3 files changed since open commit 0af1df0, all declared`.
+- **Decisions made inside the task:** Probe codes are not "handed out", so they stay out of the codes list. A probe round's dead boot counts in the boot count through its outcome, as before. A judge that did not run prints "not run".
+- **For the record:** `night_report` reads probe rounds (s58-t54).
+- **Friction:** None.
+- **Next:** none.

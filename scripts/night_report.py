@@ -95,7 +95,23 @@ def add_codes(report: Report, manifest: dict) -> None:
                     report.codes[code]))
 
 
+def probe_line(r: dict) -> str:
+    """A probe round hands out nothing: say what it played, its judge, and whether it died."""
+    plays = r.get("plays", len(r["probe"]) * r.get("runs", 1))
+    if r.get("judge"):
+        exit_code = r.get("judge_exit")
+        judge = f"judge {r['judge']} " + ("not run" if exit_code is None else f"exit {exit_code}")
+    else:
+        judge = "no judge"
+    life = "DEAD" if r["outcome"] == Outcome.DEAD_BOOT.value else r["outcome"]
+    return (f"  round {r['index']} {r['name']}: probe, {life}, {len(r['probe'])} codes, "
+            f"{r.get('loaded', 0)} of {plays} plays loaded; {judge}; "
+            f"{r.get('uploads', 0)} uploads, {r['seconds'] / 60:.0f} min")
+
+
 def round_line(r: dict) -> str:
+    if "probe" in r:
+        return probe_line(r)
     handed = r.get("handed_out", [])
     verified = sum(1 for h in handed if h.get("label") == VERIFIED)
     met = {True: "met", False: "MISSED", None: "not judged"}[r.get("met")]
@@ -145,7 +161,8 @@ def build(night_folder: Path, also: list[Path], *, wanted: Callable[[], set] | N
     folders: list[Folder] = []
     for r in night["rounds"]:
         out.append(round_line(r))
-        folders.append(read_folder(resolve_folder(r["folder"], night_folder)))
+        if "probe" not in r:  # a probe round has no deliver folder and no codes
+            folders.append(read_folder(resolve_folder(r["folder"], night_folder)))
         if r["outcome"] in {o.value for o in BOOTED}:
             rep.boots += 1
             rep.dead_boots += r["outcome"] == Outcome.DEAD_BOOT.value

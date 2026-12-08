@@ -492,3 +492,4 @@ TASK-OPEN s58-t19 base=cc33f62 scope=allostatik/knowledge/task_reports/
 TASK-CLOSED s58-t15 DONE
 TASK-OPEN s58-t20 base=c50ada5 scope=scripts/deliver.py,tests/test_deliver.py
 TASK-OPEN s58-t21 base=c50ada5 scope=scripts/probe_rail_limit.py,tests/test_probe_rail_limit.py
+TASK-CLOSED s58-t12 STOPPED

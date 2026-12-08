@@ -523,3 +523,4 @@ TASK-OPEN s58-t34 base=7c197a4 scope=traxgen/boards.py,scripts/deliver.py,script
 TASK-OPEN s58-t35 base=7c197a4 scope=README.md
 TASK-OPEN s58-t36 base=7c197a4 scope=scripts/probe_upload_headers.py,tests/test_probe_upload_headers.py
 TASK-CLOSED s58-t16 DONE
+TASK-CLOSED s58-t36 DONE

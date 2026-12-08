@@ -550,3 +550,4 @@ TASK-OPEN s58-t48 base=276c566 scope=traxgen/switch_state.py,tests/test_switch_s
 TASK-CLOSED s58-t45 DONE
 TASK-OPEN s58-t49 base=dc58fbf scope=traxgen/android.py,scripts/render_course.py,tests/test_render_finish.py,tests/test_render_course_script.py
 TASK-CLOSED s58-t49 DONE
+TASK-CLOSED s58-t47 DONE

@@ -586,3 +586,4 @@ TASK-CLOSED s58-t61 DONE
 TASK-OPEN s58-t65 base=e268b79 scope=scripts/probe_towers.py,tests/test_probe_towers.py
 TASK-CLOSED s58-t63 DONE
 TASK-OPEN s58-t67 base=4d1a23c scope=allostatik/knowledge/task_reports/
+TASK-CLOSED s58-t58 DONE

@@ -2,9 +2,21 @@
 
     uv run python -m scripts.piece_timing            # the table
     uv run python -m scripts.piece_timing --runs     # plus each run, actual and predicted
+    uv run python -m scripts.piece_timing --plan     # which courses to replay next (s58-t8)
 
 Groundwork for race mode (vision.md): three tracks that take about equal time
 need a time per piece. Offline, over runs already on disk; no renders.
+
+**The replay plan (`--plan`, s58-t8).** Picks courses already known to finish
+(a saved run finished, by the same rule as the fit, and none missed) so that,
+replayed `--plays` times each, they separate the piece kinds the fit cannot yet
+tell apart. Each pick is the course whose time the runs so far predict least
+well (the sequential D-optimal rule), so the picks spread the kinds apart and
+away from the total piece count. It prints the picks and why, how well the
+design separates the terms (rank, smallest singular value and condition number,
+columns scaled to unit length), each term's expected +- before and after, and
+the replay command. A replay's frames sit under `finish_frames/`, with no
+deliver.json beside them, so the fit judges a replayed run by its burst.
 
 **The fit, in one sentence.** Each run's duration is treated as a fixed start-up
 time plus a time for every piece the marble passes through, plus a time per rail
@@ -451,6 +463,330 @@ def coarse(o: Observation) -> Observation:
                        {BASE: 1.0, PIECE: pieces, RAIL_CELL: o.terms.get(RAIL_CELL, 0.0)})
 
 
+def _route_text(terms: Mapping[str, float]) -> str:
+    return " ".join(f"{k}x{int(v)}" if v != 1 else k for k, v in sorted(terms.items()) if k != BASE)
+
+
+# --- the replay plan (s58-t8) ----------------------------------------------------
+
+NOISE = 0.25       # s: one duration's own +- (half the frame spacing, s55-t65)
+PLAN_COUNT = 12
+PLAN_PLAYS = 3
+RIDGE = 1e-9       # stands in for zero information until every term is separable
+EIG_TOL = 1e-12    # an eigenvalue this small, relative to the largest, is zero
+
+Matrix = list[list[float]]
+
+
+@dataclass(frozen=True, slots=True)
+class Candidate:
+    """A course known to finish, and the one route its marble takes."""
+
+    code: str
+    terms: Mapping[str, float]
+    source: str        # its course file, relative to screenshots/
+    handed_out: bool   # in a deliver run's handed-out list
+    fitted: int        # its tap-timed runs already in the fit
+
+
+def finish_record(screens: Path = SCREENS) -> tuple[set[str], set[str]]:
+    """Codes with a saved run that finished, and codes with one that did not (`collect`'s rule)."""
+    finished: set[str] = set()
+    missed: set[str] = set()
+    for run in runs(screens):
+        verdict = trail_verdict(screens, run) or run.finish
+        if verdict == "finished":
+            finished.add(run.code)
+        elif verdict == "not_finished":
+            missed.add(run.code)
+    return finished, missed
+
+
+def candidates(screens: Path, fitted: Sequence[Observation], *, handed_out_only: bool = False
+               ) -> tuple[list[Candidate], Counter[str]]:
+    """Every course on disk known to finish whose one route can be fitted; the rest counted.
+
+    Handed-out codes come first, so a tie in the plan goes to the product's own courses.
+    """
+    from scripts.night_coverage import handed_out
+
+    given = {h.code for h in handed_out(screens / "deliver")}
+    finished, missed = finish_record(screens)
+    played = Counter(o.code for o in fitted)
+    pool: list[Candidate] = []
+    left: Counter[str] = Counter()
+    for code, (data, source) in sorted(course_index(screens).items()):
+        reason = None
+        if handed_out_only and code not in given:
+            reason = "not handed out"
+        elif code in missed:
+            reason = "a saved run did not finish"
+        elif code not in finished:
+            reason = "no saved run finished"
+        if reason is None:
+            course = parse_course(data)
+            routes = walk_routes(course)
+            if isinstance(routes, str):
+                reason = routes.split(" (")[0]
+            elif len(routes) != 1:
+                reason = "several marbles"
+            elif routes[0].branches:
+                reason = "route branches"
+            else:
+                pool.append(Candidate(code, route_terms(course, routes[0]), source,
+                                      code in given, played[code]))
+        if reason is not None:
+            left[reason] += 1
+    pool.sort(key=lambda c: (not c.handed_out, c.code))
+    return pool, left
+
+
+def _gram(rows: Sequence[Mapping[str, float]], columns: Sequence[str]) -> Matrix:
+    """X^T X, X holding each row's terms in `columns` order."""
+    g = [[0.0] * len(columns) for _ in columns]
+    for row in rows:
+        x = [row.get(c, 0.0) for c in columns]
+        for i, xi in enumerate(x):
+            if xi:
+                for j, xj in enumerate(x):
+                    g[i][j] += xi * xj
+    return g
+
+
+def _unit(g: Matrix) -> list[float]:
+    """Each column's scale to unit length; 0 for a column no row has."""
+    return [1 / math.sqrt(g[i][i]) if g[i][i] > 0 else 0.0 for i in range(len(g))]
+
+
+def _scaled(g: Matrix, scale: Sequence[float]) -> Matrix:
+    return [[g[i][j] * scale[i] * scale[j] for j in range(len(g))] for i in range(len(g))]
+
+
+def _eigen(a: Matrix) -> tuple[list[float], Matrix]:
+    """Eigenvalues of a symmetric matrix and its eigenvectors (the columns of the second
+    result), by cyclic Jacobi rotations. Pure stdlib; the matrices here are ~15 wide."""
+    n = len(a)
+    a = [list(row) for row in a]
+    v = [[float(i == j) for j in range(n)] for i in range(n)]
+    size = math.fsum(x * x for row in a for x in row)
+    for _ in range(64):
+        if math.fsum(a[i][j] ** 2 for i in range(n) for j in range(i + 1, n)) <= 1e-30 * size:
+            break
+        for p in range(n - 1):
+            for q in range(p + 1, n):
+                if a[p][q] == 0.0:
+                    continue
+                theta = (a[q][q] - a[p][p]) / (2 * a[p][q])
+                t = math.copysign(1.0, theta) / (abs(theta) + math.sqrt(theta * theta + 1))
+                c = 1 / math.sqrt(t * t + 1)
+                s = t * c
+                for m in (*a, *v):  # columns p and q of a and v
+                    m[p], m[q] = c * m[p] - s * m[q], s * m[p] + c * m[q]
+                ap, aq = a[p], a[q]  # rows p and q of a
+                a[p] = [c * x - s * y for x, y in zip(ap, aq, strict=True)]
+                a[q] = [s * x + c * y for x, y in zip(ap, aq, strict=True)]
+    return [a[i][i] for i in range(n)], v
+
+
+@dataclass(frozen=True, slots=True)
+class Design:
+    """How well a set of runs separates the terms, every column scaled to unit length."""
+
+    courses: int
+    runs: int
+    rank: int
+    columns: int
+    smallest: float    # smallest singular value; 0 when rank < columns
+    condition: float   # largest over smallest; inf when rank < columns
+
+
+@dataclass(frozen=True, slots=True)
+class Spectrum:
+    """X^T X with unit-length columns, taken apart: `live` indexes its nonzero eigenvalues."""
+
+    scale: list[float]
+    values: list[float]
+    vectors: Matrix
+    live: list[int]
+
+
+def spectrum(obs: Sequence[Observation], columns: Sequence[str]) -> Spectrum:
+    g = _gram([o.terms for o in obs], columns)
+    scale = _unit(g)
+    values, vectors = _eigen(_scaled(g, scale))
+    top = max(values, default=0.0)
+    return Spectrum(scale, values, vectors, [i for i, v in enumerate(values) if v > EIG_TOL * top])
+
+
+def design(obs: Sequence[Observation], columns: Sequence[str]) -> Design:
+    s = spectrum(obs, columns)
+    sv = sorted(math.sqrt(max(v, 0.0)) for v in s.values)
+    full = 0 < len(s.live) == len(columns)
+    return Design(len({o.code for o in obs}), len(obs), len(s.live), len(columns),
+                  sv[0] if full else 0.0, sv[-1] / sv[0] if full else math.inf)
+
+
+def errors_of(s: Spectrum, columns: Sequence[str], noise: float = NOISE) -> dict[str, float | None]:
+    """Each term's expected +- if every run is known to `noise`, or None where the runs
+    cannot separate it: noise x sqrt of the term's diagonal entry of (X^T X)^-1."""
+    out: dict[str, float | None] = {}
+    for j, name in enumerate(columns):
+        if s.scale[j] == 0.0 or 1.0 - math.fsum(s.vectors[j][i] ** 2 for i in s.live) > 1e-6:
+            out[name] = None  # part of the term lies where no run looks
+            continue
+        var = math.fsum(s.vectors[j][i] ** 2 / s.values[i] for i in s.live)
+        out[name] = noise * s.scale[j] * math.sqrt(var)
+    return out
+
+
+def expected_errors(obs: Sequence[Observation], columns: Sequence[str],
+                    noise: float = NOISE) -> dict[str, float | None]:
+    return errors_of(spectrum(obs, columns), columns, noise)
+
+
+@dataclass(frozen=True, slots=True)
+class Pick:
+    candidate: Candidate
+    why: str
+
+
+def _observed(c: Candidate) -> Observation:
+    return Observation(c.code, c.code, 0.0, c.terms)
+
+
+def _why(c: Candidate, before: Mapping[str, float | None], after: Mapping[str, float | None],
+         grew: bool) -> str:
+    """Why `c` was picked: the terms it made separable; else that it opened a new
+    direction; else which of its own terms' +- it shrank most."""
+    new = [k for k, v in after.items() if v is not None and before.get(k) is None]
+    if new:
+        return "separates " + ", ".join(new)
+    if grew:
+        return "a mix of terms no run had; a later pick separates them"
+    shrunk = [(b / a, k) for k, a in after.items()
+              if c.terms.get(k) and a and (b := before.get(k))]
+    if not shrunk:
+        return "repeats what the runs already hold"
+    _, k = max(shrunk)
+    return f"{k} +-{before[k]:.2f} -> {after[k]:.2f} s"
+
+
+def choose(pool: Sequence[Candidate], fitted: Sequence[Observation], columns: Sequence[str],
+           count: int = PLAN_COUNT, plays: int = PLAN_PLAYS) -> list[Pick]:
+    """Pick up to `count` courses, each the one the runs so far predict least well.
+
+    Adding the route x with the largest x^T M^-1 x (M = X^T X of the runs so far)
+    grows det M the most: the sequential D-optimal rule. A route along a direction
+    no run covers scores 1/RIDGE, so new directions are taken first. Columns are
+    scaled by their length over everything, so no term wins by its units.
+    """
+    scale = _unit(_gram([*(o.terms for o in fitted), *(c.terms for c in pool)], columns))
+    info = _scaled(_gram([o.terms for o in fitted], columns), scale)
+    obs = list(fitted)
+    now = spectrum(obs, columns)
+    before = errors_of(now, columns)
+    left = list(pool)
+    picks: list[Pick] = []
+
+    def x_of(c: Candidate) -> list[float]:
+        return [c.terms.get(k, 0.0) * s for k, s in zip(columns, scale, strict=True)]
+
+    while left and len(picks) < count:
+        values, vectors = _eigen(info)
+        axes = [([row[i] for row in vectors], 1 / (max(v, 0.0) + RIDGE))
+                for i, v in enumerate(values)]
+        gains = [math.fsum(_dot(u, x_of(c)) ** 2 * w for u, w in axes) for c in left]
+        best = left[gains.index(max(gains))]  # the first of equals: handed-out codes come first
+        left.remove(best)
+        x = x_of(best)
+        info = [[info[i][j] + plays * x[i] * x[j] for j in range(len(x))] for i in range(len(x))]
+        obs += [_observed(best)] * plays
+        then = spectrum(obs, columns)
+        after = errors_of(then, columns)
+        picks.append(Pick(best, _why(best, before, after, len(then.live) > len(now.live))))
+        now, before = then, after
+    return picks
+
+
+@dataclass(frozen=True, slots=True)
+class Plan:
+    columns: tuple[str, ...]                     # the terms this pool can separate
+    aliases: Mapping[str, Mapping[str, float]]  # the terms no choice from it can
+    picks: tuple[Pick, ...]
+    plays: int
+    designs: tuple[tuple[str, Design], ...]
+    errors: tuple[tuple[str, Mapping[str, float | None]], ...]  # label -> term -> +-
+
+
+def make_plan(fitted: Sequence[Observation], pool: Sequence[Candidate],
+              count: int = PLAN_COUNT, plays: int = PLAN_PLAYS) -> Plan:
+    every = [*fitted, *(_observed(c) for c in pool)]
+    cols = columns_for(every)
+    whole = fit(every, cols)
+    columns = tuple(k for k in cols if k in whole.estimate)
+    picks = choose(pool, fitted, columns, count, plays)
+    chosen = [_observed(p.candidate) for p in picks]
+    every_x = [*fitted, *(o for o in every[len(fitted):] for _ in range(plays))]
+    with_chosen = [*fitted, *(o for o in chosen for _ in range(plays))]
+    designs = (
+        ("runs already fitted", design(fitted, columns)),
+        ("chosen courses", design(chosen, columns)),
+        ("all candidates", design(every[len(fitted):], columns)),
+        (f"fitted + chosen x{plays}", design(with_chosen, columns)),
+        (f"fitted + all candidates x{plays}", design(every_x, columns)),
+    )
+    errors = (("now", expected_errors(fitted, columns)),
+              (f"+ chosen x{plays}", expected_errors(with_chosen, columns)),
+              (f"+ all x{plays}", expected_errors(every_x, columns)))
+    return Plan(columns, whole.aliases, tuple(picks), plays, designs, errors)
+
+
+def replay_command(plan: Plan) -> str:
+    """The live batch: every pick played `plays` times by share link in one boot; frames.json
+    records `tap_time` and `frame_times` (s55-t59), so `collect` can time each run."""
+    codes = " ".join(p.candidate.code for p in plan.picks)
+    return f"uv run python -m scripts.probe_finish_frames --link --runs {plan.plays} {codes}"
+
+
+def format_plan(plan: Plan, pool: Sequence[Candidate], left_out: Counter[str]) -> str:
+    n = len(plan.picks)
+    left = ", ".join(f"{k} {r}" for r, k in left_out.most_common()) or "none"
+    out = [f"replay plan: {n} courses x {plan.plays} plays = {n * plan.plays} runs, no uploads",
+           f"pool: {len(pool)} courses known to finish, {sum(c.handed_out for c in pool)} of them "
+           f"handed out; left out: {left}"]
+    for name, combo in plan.aliases.items():
+        why = ("a goal ends every route: its time is in the base"
+               if BASE in combo else f"always = {_combo(combo)}" if combo else "no course has it")
+        out.append(f"  no choice from this pool separates {name}: {why}")
+    out.append("\nchosen, in pick order (each the course the runs so far predict least well):")
+    for p in plan.picks:
+        c = p.candidate
+        tag = "handed out" if c.handed_out else ""
+        k = int(coarse(_observed(c)).terms[PIECE])
+        out.append(f"  {c.code}  {tag:<10} {k} piece{'' if k == 1 else 's'}  "
+                   f"{_route_text(c.terms):<44} fitted {c.fitted}  {p.why}")
+        out.append(f"  {'':10}  {c.source}")
+    out.append("\nhow well each design separates the terms (columns scaled to unit length):")
+    out.append(f"  {'design':<30} {'courses':>7} {'runs':>5} {'rank':>7} {'smallest sv':>12} "
+               f"{'condition':>10}")
+    for label, d in plan.designs:
+        cond = "inf" if math.isinf(d.condition) else f"{d.condition:.1f}"
+        out.append(f"  {label:<30} {d.courses:>7} {d.runs:>5} {f'{d.rank}/{d.columns}':>7} "
+                   f"{d.smallest:>12.3f} {cond:>10}")
+    out.append(f"\nexpected +- per term, s, if each run is known to +-{NOISE} s "
+               "(- = not separable):")
+    head = "".join(f"{label:>14}" for label, _ in plan.errors)
+    out.append(f"  {'term':<22} {'chosen':>6}{head}")
+    for term in plan.columns:
+        k = sum(1 for p in plan.picks if p.candidate.terms.get(term))
+        cells = "".join(f"{'-' if e[term] is None else f'{e[term]:.2f}':>14}"
+                        for _, e in plan.errors)
+        out.append(f"  {term:<22} {k:>6}{cells}")
+    out.append("\nreplay (one cold boot; then rerun `uv run python -m scripts.piece_timing`):")
+    out.append(f"  {replay_command(plan)}")
+    return "\n".join(out)
+
+
 def _loo_line(loo: Sequence[LeaveOneOut]) -> str:
     ok = [e for e in loo if e.predicted is not None]
     err = [e.actual - e.predicted for e in ok if e.predicted is not None]
@@ -464,10 +800,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     ap.add_argument("--screens", type=Path, default=SCREENS)
     ap.add_argument("--runs", action="store_true", help="also print each run, actual and predicted")
+    ap.add_argument("--plan", action="store_true", help="pick courses to replay; print the command")
+    ap.add_argument("--count", type=int, default=PLAN_COUNT, help="with --plan: courses to pick")
+    ap.add_argument("--plays", type=int, default=PLAN_PLAYS, help="with --plan: plays per course")
+    ap.add_argument("--handed-out-only", action="store_true",
+                    help="with --plan: only codes a deliver run handed out")
     args = ap.parse_args(argv)
 
     data = collect(args.screens)
     obs = data.observations
+    if args.plan:
+        pool, left = candidates(args.screens, obs, handed_out_only=args.handed_out_only)
+        if not pool:
+            print("no course on disk is known to finish")
+            return 1
+        print(format_plan(make_plan(obs, pool, args.count, args.plays), pool, left))
+        return 0
     print(f"runs fitted: {len(obs)} ({len({o.code for o in obs})} courses); left out:")
     for reason, n in data.left_out.most_common():
         print(f"  {n:>4}  {reason}")
@@ -503,9 +851,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             pred = f.predict(o.terms)
             fit_s = "-" if pred is None else f"{pred:.2f}"
             loo_s = "-" if e.predicted is None else f"{e.predicted:.2f}"
-            kinds = " ".join(f"{k}x{int(v)}" if v != 1 else k
-                             for k, v in sorted(o.terms.items()) if k != BASE)
-            print(f"  {o.label:<40} {o.duration:>5.2f} {fit_s:>5} {loo_s:>5}  {kinds}")
+            print(f"  {o.label:<40} {o.duration:>5.2f} {fit_s:>5} {loo_s:>5}  "
+                  f"{_route_text(o.terms)}")
     return 0
 
 

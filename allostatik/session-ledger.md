@@ -488,3 +488,4 @@ TASK-OPEN s58-t16 base=59eb4c5 scope=traxgen/track_graph.py,tests/test_track_gra
 TASK-OPEN s58-t17 base=59eb4c5 scope=scripts/probe_threeway_rail.py,tests/test_probe_threeway_rail.py,scripts/probe_spiral_height.py,tests/test_probe_spiral_height.py
 TASK-OPEN s58-t18 base=59eb4c5 scope=scripts/race_result.py,tests/test_race_result.py
 TASK-CLOSED s58-t13 DONE
+TASK-OPEN s58-t19 base=cc33f62 scope=allostatik/knowledge/task_reports/

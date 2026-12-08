@@ -470,3 +470,4 @@ TASK-CLOSED s58-t5 DONE
 TASK-OPEN s58-t9 base=6db99fc scope=scripts/probe_race.py,tests/test_probe_race.py
 TASK-OPEN s58-t10 base=6db99fc scope=scripts/audit_checker_corpus.py,tests/test_audit_checker_corpus.py
 TASK-OPEN s58-t11 base=6db99fc scope=scripts/probe_corpus_rails.py,tests/test_probe_corpus_rails.py
+TASK-CLOSED s58-t7 DONE

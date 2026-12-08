@@ -535,3 +535,4 @@ TASK-OPEN s58-t40 base=337f3bd scope=scripts/deliver.py
 TASK-CLOSED s58-t30 DONE
 TASK-OPEN s58-t41 base=abfc3d2 scope=scripts/probe_hidden_miss.py
 TASK-CLOSED s58-t41 DONE
+TASK-CLOSED s58-t40 DONE

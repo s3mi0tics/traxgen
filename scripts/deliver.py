@@ -509,7 +509,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="only routes starting down a rail (implies --rails)")
     parser.add_argument("--levels", action="store_true",
                         help="also start routes on a level, down a drop piece into a catch; "
-                             "handed out only when finished by trail (s55-t40)")
+                             "handed out verified, or unverified valid when the goal is "
+                             "hidden under the level (D134)")
     parser.add_argument("--with-climb", action="store_true",
                         help="only routes where a cannon lifts the marble up a rail "
                              "(implies --rails)")

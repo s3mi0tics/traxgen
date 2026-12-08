@@ -505,3 +505,4 @@ TASK-OPEN s58-t25 base=46594bd scope=scripts/night_report.py,tests/test_night_re
 TASK-OPEN s58-t26 base=46594bd scope=scripts/piece_timing.py,tests/test_piece_timing.py
 TASK-CLOSED s58-t25 DONE
 TASK-CLOSED s58-t21 DONE
+TASK-OPEN s58-t27 base=62098e8 scope=scripts/night.py,tests/test_night.py

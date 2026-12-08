@@ -67,9 +67,9 @@ from scripts.probe_level_miss import hidden
 from scripts.probe_trail_cases import newest_run
 from traxgen import trail
 from traxgen.android import DEFAULT_SCREENSHOT_DIR
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
 from traxgen.hex import HexVector
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.route_search import CATCH_EXIT, Route, course_of
 from traxgen.serializer import serialize_course
 from traxgen.track_graph import check_course

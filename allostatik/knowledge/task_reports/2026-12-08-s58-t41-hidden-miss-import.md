@@ -1,8 +1,8 @@
 # s58-t41 — repair: probe_hidden_miss imports STANDARD_SQUARE from boards
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** (written at close)
+**In one paragraph:** `scripts/probe_hidden_miss.py` imports `STANDARD_SQUARE` from `traxgen.boards`, so s58-t30's tests pass on main again.
 
 ## Open (written before the work)
 
@@ -19,10 +19,10 @@
 
 ## Close
 
-- **What happened:**
-- **What changed:**
-- **Evidence:**
-- **Decisions made inside the task:**
-- **For the record:**
-- **Friction:**
-- **Next:**
+- **What happened:** s58-t30 branched at 9760647, before s58-t34 moved the constant; the merge brought an import of a name that no longer exists. Changed the import; ruff re-sorted the block.
+- **What changed:** `scripts/probe_hidden_miss.py`.
+- **Evidence:** `s58-t41: in scope -- 1 files changed since open commit 6877fc5, all declared`; 12 passed; grep for the old import empty.
+- **Decisions made inside the task:** none.
+- **For the record:** the main session's merge helper wrote s58-t30's TASK-CLOSED although its tests errored after the merge (the test output went through `tail`, whose exit was read); the helper now stops before TASK-CLOSED when the merged tests fail.
+- **Friction:** none.
+- **Next:** none.

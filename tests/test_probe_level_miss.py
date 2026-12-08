@@ -21,7 +21,7 @@ from scripts.probe_level_miss import (
     usable,
 )
 from scripts.probe_trail_cases import side_gap
-from traxgen.plates import STANDARD_SQUARE
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.route_search import CATCH_EXIT, course_of
 from traxgen.track_graph import TrackStatus, check_course
 from traxgen.trail import trail_layout

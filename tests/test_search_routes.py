@@ -12,7 +12,7 @@ import pytest
 
 import scripts.search_routes as search_routes
 from scripts.search_routes import picks, uses_track
-from traxgen.plates import STANDARD_SQUARE
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.ring_board import under_toolbar
 from traxgen.route_search import Route, course_of, search
 from traxgen.serializer import serialize_course

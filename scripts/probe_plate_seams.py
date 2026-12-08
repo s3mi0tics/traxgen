@@ -13,7 +13,7 @@ This probe does two things:
 1. **Derives** which cells are half-holes, from `plates.MEASURED_FOOTPRINTS`.
    Never typed. A second typed copy of a measured set is the same untested
    claim one file over (observations #12's *Classes* discipline, and the
-   `STANDARD_SQUARE` lesson in `plates.py`).
+   `STANDARD_SQUARE` lesson in `boards.py`).
 2. **Scans the corpus** for tiles standing on those cells, split by whether the
    completing plate is present. The prediction is zero in the incomplete case.
 

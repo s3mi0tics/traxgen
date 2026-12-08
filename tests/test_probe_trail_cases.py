@@ -20,10 +20,10 @@ from scripts.probe_trail_cases import (
     leaving_side,
     solo_status,
 )
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
 from traxgen.graph import placed_tiles
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import hex_distance, is_buildable, under_toolbar
 from traxgen.route_search import generate_routes
 from traxgen.serializer import serialize_course

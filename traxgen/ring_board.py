@@ -23,11 +23,12 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
 from traxgen.graph import goal_rotation_for
 from traxgen.hex import HexVector
 from traxgen.layout import TilePlacement, build_course, owning_plate
-from traxgen.plates import STANDARD_SQUARE, half_hole_cells
+from traxgen.plates import half_hole_cells
 from traxgen.types import LayerKind, TileKind
 
 # The launch pad's side of the piece, and its rotation: the piece is one step

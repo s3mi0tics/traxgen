@@ -84,10 +84,10 @@ from traxgen.android import (
     judge_finish,
     placement_of,
 )
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
 from traxgen.hex import HexVector
 from traxgen.inventory import Inventory
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import under_toolbar
 from traxgen.route_search import Route, course_of, sample_routes
 from traxgen.serializer import serialize_course

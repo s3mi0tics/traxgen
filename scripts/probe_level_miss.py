@@ -54,10 +54,10 @@ from pathlib import Path
 from scripts.occlusion_census import Goal, goals_of, hidden_by, hiders, reader_refusal
 from scripts.probe_trail_cases import MISS_TURN, newest_run, side_gap
 from traxgen.android import DEFAULT_SCREENSHOT_DIR
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
 from traxgen.hex import HexVector
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import is_buildable, under_toolbar
 from traxgen.route_search import (
     CATCH_EXIT,

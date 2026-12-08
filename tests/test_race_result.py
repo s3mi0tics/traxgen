@@ -23,7 +23,7 @@ from PIL import Image, ImageDraw
 from scripts import race_result as rr
 from scripts.analyze_run_times import SCREENS
 from scripts.probe_race import ROUTES
-from traxgen.plates import STANDARD_SQUARE
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.route_search import course_of
 from traxgen.trail import pieces, screen_point, trail_mask
 

@@ -24,9 +24,9 @@ from dataclasses import replace
 from types import MappingProxyType
 
 from scripts.ring_board import OUT_DIR
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.route_search import Route, search
 from traxgen.route_search import course_of as _course_of
 from traxgen.serializer import serialize_course

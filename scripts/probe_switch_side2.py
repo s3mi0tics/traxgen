@@ -36,9 +36,9 @@ from pathlib import Path
 
 from scripts.probe_switch_flip import check_pads, starter_rotation_facing
 from traxgen.android import DEFAULT_SCREENSHOT_DIR
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.hex import HexVector
 from traxgen.layout import TilePlacement, build_course, owning_plate
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import hex_distance, is_buildable, under_toolbar
 from traxgen.serializer import serialize_course
 from traxgen.track_graph import (

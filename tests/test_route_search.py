@@ -13,12 +13,12 @@ from itertools import islice
 
 import pytest
 
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
 from traxgen.graph import placed_tiles
 from traxgen.heights import tile_heights
 from traxgen.hex import HexVector
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import is_buildable, under_toolbar
 from traxgen.route_search import (
     GOALS,

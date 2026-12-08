@@ -37,10 +37,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from traxgen.android import DEFAULT_SCREENSHOT_DIR, placement_of
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course, RailConstructionData, RailConstructionExitIdentifier
 from traxgen.hex import HexVector
 from traxgen.layout import WorldTile, build_course, owning_plate, world_placements
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import is_buildable, under_toolbar
 from traxgen.serializer import serialize_course
 from traxgen.types import RailKind, TileKind

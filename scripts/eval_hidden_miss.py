@@ -345,7 +345,7 @@ def search_reach(
 ) -> Reach:
     """Over every `stride`-th route the search walks, where the rule would act."""
     from traxgen.__main__ import SETS
-    from traxgen.plates import STANDARD_SQUARE
+    from traxgen.boards import STANDARD_SQUARE
     from traxgen.route_search import _candidates, _is_valid, _plates, course_of
 
     inventory = SETS["vertical-starter"]

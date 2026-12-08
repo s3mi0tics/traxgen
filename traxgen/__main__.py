@@ -42,6 +42,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TextIO
 
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
 from traxgen.generator import (
     NoBuildablePlacementError,
@@ -51,7 +52,6 @@ from traxgen.generator import (
 )
 from traxgen.graph import ConnectionStatus, start_goal_status
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.route_search import MIDDLE_TRACKS, NoRouteError, generate_routes
 from traxgen.serializer import serialize_course
 from traxgen.track_graph import check_course

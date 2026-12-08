@@ -13,6 +13,7 @@ from __future__ import annotations
 import pytest
 
 from traxgen import graph
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
 from traxgen.generator import (
     NoBuildablePlacementError,
@@ -33,7 +34,7 @@ from traxgen.graph import (
 from traxgen.hex import HexVector
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET
 from traxgen.parser import parse_course
-from traxgen.plates import STANDARD_SQUARE, half_hole_cells, is_buildable_on_plate
+from traxgen.plates import half_hole_cells, is_buildable_on_plate
 from traxgen.serializer import serialize_course
 from traxgen.types import LayerKind, TileKind
 from traxgen.validator import validate_strict

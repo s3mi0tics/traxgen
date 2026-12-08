@@ -136,8 +136,8 @@ BASIN_CAUGHT = {0: False, 1: True, 2: False, 3: True, 4: False, 5: True}
 
 @pytest.mark.parametrize("rotation", range(6))
 def test_goal_basin_rotations_read_as_measured(rotation: int) -> None:
+    from traxgen.boards import STANDARD_SQUARE
     from traxgen.layout import owning_plate
-    from traxgen.plates import STANDARD_SQUARE
 
     plates = tuple(HexVector(y=y, x=x) for y, x in STANDARD_SQUARE)
     pad, basin = BASIN_BOARD[rotation]
@@ -703,8 +703,8 @@ def test_the_threeway_rule_is_the_measured_table() -> None:
 def test_each_threeway_ring_reads_as_the_app_played_it(rotation: int) -> None:
     """One ring alone, with its goals: VALID when the marble left by a side that has
     a goal facing it (every side but the pad's), INVALID with no marble loaded otherwise."""
+    from traxgen.boards import STANDARD_SQUARE
     from traxgen.layout import world_placements
-    from traxgen.plates import STANDARD_SQUARE
 
     plates = tuple(HexVector(y=y, x=x) for y, x in STANDARD_SQUARE)
     ring = next(r for r in ring_board(TileKind.THREEWAY, goals=True).rings
@@ -858,8 +858,8 @@ def test_a_cannon_entered_by_another_side_takes_no_marble() -> None:
 def _rail_fed_level_route():
     from itertools import islice
 
+    from traxgen.boards import STANDARD_SQUARE
     from traxgen.inventory import PRO_VERTICAL_STARTER_SET
-    from traxgen.plates import STANDARD_SQUARE
     from traxgen.route_search import _candidates, _plates
 
     found = _candidates(PRO_VERTICAL_STARTER_SET, _plates(STANDARD_SQUARE), 1, True, 1, 0, True)
@@ -867,7 +867,7 @@ def _rail_fed_level_route():
 
 
 def test_a_tile_on_the_level_cell_above_a_pillar_is_unmeasured() -> None:
-    from traxgen.plates import STANDARD_SQUARE
+    from traxgen.boards import STANDARD_SQUARE
     from traxgen.route_search import LEVEL_PILLARS, course_of
 
     route = _rail_fed_level_route()
@@ -883,7 +883,7 @@ def test_a_rail_end_resolves_to_the_tile_on_the_layer_it_names() -> None:
     """s55-t37's first run: the rail's level end named the baseplate, so it runs to the
     CATCH there, not the DROP above it on the level -- and no run has measured a rail
     into a CATCH. Before s55-t38 the walk followed it into the DROP and said VALID."""
-    from traxgen.plates import STANDARD_SQUARE
+    from traxgen.boards import STANDARD_SQUARE
     from traxgen.route_search import course_of
 
     route = _rail_fed_level_route()

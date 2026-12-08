@@ -10,10 +10,10 @@ from itertools import combinations
 import pytest
 
 from scripts.probe_two_marbles import STARTER_PORTS, TESTS, PadTest, Placed, layout
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.graph import course_plate_positions, placed_tiles
 from traxgen.hex import HexVector
 from traxgen.layout import build_course, world_placements
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import hex_distance, is_buildable, under_toolbar
 from traxgen.track_graph import PIECE_RULES, Board, TrackStatus, check_course
 from traxgen.types import TileKind

@@ -496,3 +496,4 @@ TASK-CLOSED s58-t12 STOPPED
 TASK-OPEN s58-t22 base=43910c6 scope=traxgen/android.py,tests/test_android_polling.py,tests/test_render_finish.py,tests/test_load_course.py,tests/test_probe_plate_boundary.py
 TASK-CLOSED s58-t17 DONE
 TASK-CLOSED s58-t22 DONE
+TASK-CLOSED s58-t20 DONE

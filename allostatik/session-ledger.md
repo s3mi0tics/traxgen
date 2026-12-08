@@ -511,3 +511,4 @@ TASK-OPEN s58-t28 base=1eaafc6 scope=traxgen/android.py,tests/test_android_polli
 TASK-CLOSED s58-t28 DONE
 TASK-OPEN s58-t29 base=93627c3 scope=allostatik/knowledge/task_reports/
 TASK-CLOSED s58-t23 DONE
+TASK-OPEN s58-t30 base=de5442f scope=scripts/probe_hidden_miss.py,tests/test_probe_hidden_miss.py

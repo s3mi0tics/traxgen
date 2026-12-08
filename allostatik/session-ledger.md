@@ -570,3 +570,4 @@ TASK-OPEN s58-t57 base=b60d8c4 scope=scripts/piece_timing.py,tests/test_piece_ti
 TASK-OPEN s58-t58 base=b60d8c4 scope=traxgen/validator.py,tests/test_validator.py,traxgen/heights.py
 TASK-CLOSED s58-t57 DONE
 TASK-CLOSED s58-t55 DONE
+TASK-OPEN s58-t59 base=21b5859 scope=scripts/night.py,tests/test_night.py

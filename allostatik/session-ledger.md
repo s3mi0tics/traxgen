@@ -545,3 +545,5 @@ TASK-OPEN s58-t45 base=a78509d scope=traxgen/trail.py,tests/test_trail.py
 TASK-OPEN s58-t46 base=a78509d scope=scripts/palette_survey.py,tests/test_palette_survey.py
 TASK-CLOSED s58-t43 DONE
 TASK-CLOSED s58-t46 DONE
+TASK-OPEN s58-t47 base=276c566 scope=scripts/probe_rail_limit.py,tests/test_probe_rail_limit.py
+TASK-OPEN s58-t48 base=276c566 scope=traxgen/switch_state.py,tests/test_switch_state.py

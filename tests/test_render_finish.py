@@ -45,6 +45,7 @@ from traxgen.android import (
     judge_finish,
     render_course,
     watch_play_run,
+    watch_play_run_timed,
 )
 
 CODE = "KN6F459ZR3"
@@ -514,3 +515,43 @@ def test_a_link_render_reports_both_polled_steps_in_order(tmp_path: Path) -> Non
         ("the course after loaded_track_hex", "settled"),
     ]
     assert steps[0].polls == 2 and steps[1].polls == FRAME_STABILITY_REQUIRED_SAMPLES
+
+
+# --- the play clock (s58-t49) --------------------------------------------------
+
+
+def ticking_ctx(fake: FakeAdb, step: float = 0.5) -> AdbContext:
+    """A context whose clock advances `step` per reading, so every reading is distinct."""
+    now = [0.0]
+
+    def tick() -> float:
+        now[0] += step
+        return now[0]
+
+    return AdbContext(
+        adb_path=Path("/nonexistent/adb"), runner=fake, sleep=lambda _: None, clock=tick
+    )
+
+
+def test_the_watch_times_the_tap_and_every_frame_it_keeps() -> None:
+    """One time per frame, rising, on `probe_finish_frames.watch`'s clock: seconds
+    from the before-play capture, the tap's time first, then each capture's."""
+    fake = FakeAdb(screencap_pngs=[IDLE, frame(stop=True), IDLE, IDLE, IDLE, IDLE, IDLE])
+    before, frames, clock = watch_play_run_timed(ticking_ctx(fake))
+    assert len(clock.frame_times) == len(frames) == 4
+    # origin read 1 (0.5), start read 2 (1.0): tap_time 0.5; each loop pass reads the
+    # clock for its bound check and its stamp, so stamps step 1.0 apart from 1.5 s on.
+    assert clock.tap_time == 0.5
+    assert list(clock.frame_times) == sorted(clock.frame_times)
+    assert clock.frame_times[0] > clock.tap_time
+    assert watch_play_run(ticking_ctx(fake))[0] == before  # the 2-tuple form still works
+
+
+def test_render_course_returns_the_clock_only_when_play_ran(tmp_path: Path) -> None:
+    fake = FakeAdb(screencap_pngs=FINISHING_RUN)
+    played = render_course(CODE, ctx=ticking_ctx(fake), screenshot_dir=tmp_path, detect_finish=True)
+    assert played.play_clock is not None
+    assert played.play_clock.tap_time > 0 and played.play_clock.frame_times
+    fake = FakeAdb(screencap_pngs=SETTLED)
+    unplayed = render_course(CODE, ctx=ctx_with(fake), screenshot_dir=tmp_path)
+    assert unplayed.play_clock is None

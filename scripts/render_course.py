@@ -92,12 +92,10 @@ ATTEMPTS = 2
 SIDECAR_VERSION = 1
 
 # What a reader of the sidecar might want and `render_course` does not hand
-# back, so this script cannot record it (traxgen/android.py was out of this
-# task's scope). Named in every sidecar so an absent field reads as "never
+# back, so this script cannot record it (tap_time and frame_times were here
+# until s58-t49). Named in every sidecar so an absent field reads as "never
 # measured", not as "nothing happened".
 NOT_EXPOSED = (
-    "tap_time: when play was pressed (probe_finish_frames records it; RenderResult does not)",
-    "frame_times: when each play frame was captured (same)",
     "frame of a failed attempt: only a refused screen's error carries its path",
 )
 
@@ -130,6 +128,12 @@ class RunRecord:
     polled_steps: list[dict[str, object]] = field(default_factory=list)
     screenshot: str | None = None
     play_frames: list[str] | None = None
+    # When play was tapped and each frame after it was taken (s58-t49), seconds
+    # from the before-play capture, the clock `probe_finish_frames` uses. Null and
+    # empty when play never ran; sidecars before s58-t49 lack both keys, so read
+    # them with `.get("tap_time")` and `.get("frame_times", [])`.
+    tap_time: float | None = None
+    frame_times: list[float] = field(default_factory=list)
     play_button: str | None = None
     finish: dict[str, object] | None = None
     control_problems: list[str] = field(default_factory=list)
@@ -500,6 +504,9 @@ def _render(args: argparse.Namespace, code: str, record: RunRecord) -> int:
     record.screenshot = str(result.screenshot)
     if result.play_frames is not None:
         record.play_frames = [str(p) for p in result.play_frames]
+    if result.play_clock is not None:
+        record.tap_time = result.play_clock.tap_time
+        record.frame_times = list(result.play_clock.frame_times)
     record.play_button = result.placement
     record.finish = _finish_record(result, course)
 

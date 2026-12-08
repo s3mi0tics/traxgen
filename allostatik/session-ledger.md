@@ -514,3 +514,5 @@ TASK-CLOSED s58-t23 DONE
 TASK-OPEN s58-t30 base=de5442f scope=scripts/probe_hidden_miss.py,tests/test_probe_hidden_miss.py
 TASK-CLOSED s58-t24 DONE
 TASK-CLOSED s58-t26 DONE
+TASK-OPEN s58-t31 base=2171f8b scope=scripts/night.py,tests/test_night.py
+TASK-OPEN s58-t32 base=2171f8b scope=traxgen/android.py,scripts/render_course.py,tests/test_render_finish.py,tests/test_render_course_script.py,tests/test_android_polling.py

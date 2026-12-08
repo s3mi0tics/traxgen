@@ -561,3 +561,4 @@ TASK-CLOSED s58-t48 DONE
 TASK-CLOSED s58-t51 DONE
 TASK-OPEN s58-t53 base=50aefd3 scope=scripts/night.py,tests/test_night.py
 TASK-CLOSED s58-t52 DONE
+TASK-CLOSED s58-t53 DONE

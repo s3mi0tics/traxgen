@@ -24,6 +24,7 @@ from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from traxgen import graph
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import (
     Course,
 )
@@ -61,7 +62,6 @@ from traxgen.inventory import PRO_VERTICAL_STARTER_SET
 from traxgen.layout import TilePlacement, build_course
 from traxgen.plates import (
     BASEPLATE_LAYER_KINDS,
-    STANDARD_SQUARE,
     plate_available_directions,
     plate_footprint,
 )

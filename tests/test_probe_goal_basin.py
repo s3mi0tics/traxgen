@@ -6,10 +6,10 @@ Path: traxgen/tests/test_probe_goal_basin.py
 from __future__ import annotations
 
 from scripts.probe_goal_basin import entered_side, layout, predicted_catch
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.graph import placed_tiles
 from traxgen.hex import HexVector
 from traxgen.layout import build_course, world_placements
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import hex_distance, under_toolbar
 from traxgen.types import TileKind
 

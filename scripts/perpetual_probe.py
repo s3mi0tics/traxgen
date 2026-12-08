@@ -42,11 +42,11 @@ from functools import cache
 from pathlib import Path
 from types import MappingProxyType
 
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course, RailConstructionData
 from traxgen.hex import HexVector
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory, RailLength
 from traxgen.layout import build_course, world_placements
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import is_buildable, under_toolbar
 from traxgen.route_search import RAIL_DROPS, _rail_end, _raised, _steps
 from traxgen.serializer import serialize_course

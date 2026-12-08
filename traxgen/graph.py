@@ -302,7 +302,7 @@ STARTER_PLATE_PLUS_COMPLETER: tuple[tuple[int, int], ...] = ((0, 0), (5, 0))
 # The four-plate square, seen from a starter on its origin plate: the layout
 # the first *generated* multi-plate course had when a render certified it
 # (2026-09-14, s36). Spelled out rather than imported from
-# `plates.STANDARD_SQUARE`, for the reason the two constants above are: a row
+# `boards.STANDARD_SQUARE`, for the reason the two constants above are: a row
 # is a frozen quotation of what one render measured (D042), and plan item 7
 # proposes moving that constant -- a row that pointed at it would change
 # meaning when it moved. Pinned the same way as the other two: a test builds

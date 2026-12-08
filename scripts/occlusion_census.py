@@ -75,12 +75,13 @@ from PIL import Image, ImageChops
 
 from traxgen import trail
 from traxgen.android import FINISH_BURST_BOARD, FINISH_SPARKLES_MIN, new_sparkles
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
 from traxgen.graph import course_plate_positions
 from traxgen.heights import TOWER_SMALL, TOWERS, layer_base, node_heights
 from traxgen.hex import HexVector
 from traxgen.parser import parse_course
-from traxgen.plates import BASEPLATE_LAYER_KINDS, STANDARD_SQUARE
+from traxgen.plates import BASEPLATE_LAYER_KINDS
 from traxgen.types import LayerKind, TileKind
 
 Point = tuple[float, float]

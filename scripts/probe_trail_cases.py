@@ -53,12 +53,12 @@ from pathlib import Path
 from types import MappingProxyType
 
 from traxgen.android import DEFAULT_SCREENSHOT_DIR
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
 from traxgen.graph import goal_rotation_for, placed_tiles
 from traxgen.hex import HexVector
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 from traxgen.layout import WorldTile, build_course, world_placements
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import hex_distance
 from traxgen.route_search import Route, generate_routes, order_key, search
 from traxgen.serializer import serialize_course

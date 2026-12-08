@@ -15,11 +15,11 @@ from PIL import Image, ImageDraw
 
 from traxgen import trail as trail_mod
 from traxgen.android import DEFAULT_SCREENSHOT_DIR, FinishReading, FinishStatus, judge_finish
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
 from traxgen.hex import HEX_DIRECTIONS, HexVector
 from traxgen.layout import TilePlacement, build_course, owning_plate
 from traxgen.parser import parse_course
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import screen_position
 from traxgen.track_graph import TrackStatus, TrackVerdict, check_course
 from traxgen.trail import (

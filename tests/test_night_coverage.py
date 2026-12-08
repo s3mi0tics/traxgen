@@ -15,7 +15,7 @@ import pytest
 
 import scripts.night_coverage as nc
 from traxgen.__main__ import SETS, palette
-from traxgen.plates import STANDARD_SQUARE
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.route_search import search
 from traxgen.types import TileKind
 

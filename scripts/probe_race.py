@@ -74,10 +74,10 @@ from scripts.piece_timing import (
     route_terms,
     walk_routes,
 )
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
 from traxgen.hex import HexVector
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import hex_distance
 from traxgen.route_search import Route, course_of
 from traxgen.serializer import serialize_course

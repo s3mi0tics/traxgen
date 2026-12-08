@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import pytest
 
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.route_search import Route, search
 
 

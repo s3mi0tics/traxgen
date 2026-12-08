@@ -70,11 +70,11 @@ from enum import StrEnum
 from PIL import Image, ImageChops, ImageFilter
 
 from traxgen.android import FinishReading, FinishStatus
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
 from traxgen.graph import course_plate_positions, placed_tiles
 from traxgen.heights import tile_heights
 from traxgen.hex import HEX_DIRECTIONS, HexVector
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import TOOLBAR_RECTS, screen_position
 from traxgen.track_graph import TrackStatus, TrackVerdict
 from traxgen.types import TileKind

@@ -69,11 +69,11 @@ from scripts.read_ring_board import (
     to_full,
 )
 from traxgen.android import DEFAULT_SCREENSHOT_DIR
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
 from traxgen.graph import goal_rotation_for
 from traxgen.hex import HexVector
 from traxgen.layout import build_course, world_placements
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import hex_distance, is_buildable
 from traxgen.serializer import serialize_course
 from traxgen.types import TileKind

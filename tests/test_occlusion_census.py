@@ -21,8 +21,8 @@ from PIL import Image, ImageDraw
 
 import scripts.occlusion_census as oc
 from traxgen import trail
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.hex import HexVector as H
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.route_search import Route, course_of
 from traxgen.serializer import serialize_course
 from traxgen.types import TileKind as K

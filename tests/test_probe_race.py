@@ -15,9 +15,9 @@ import pytest
 
 from scripts import probe_race as pr
 from scripts.piece_timing import BASE, PIECE, RAIL_CELL, Fit
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.hex import HexVector
 from traxgen.layout import owning_plate
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.route_search import course_of
 from traxgen.serializer import serialize_course
 from traxgen.track_graph import TrackStatus

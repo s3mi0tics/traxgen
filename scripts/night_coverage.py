@@ -49,9 +49,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from traxgen.__main__ import SETS
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.hex import HexVector
 from traxgen.inventory import Inventory
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.route_search import LEVEL_DROPS, Route, _candidates, _is_valid, _plates
 from traxgen.types import TileKind
 

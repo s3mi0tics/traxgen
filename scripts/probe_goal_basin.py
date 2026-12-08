@@ -21,9 +21,9 @@ import hashlib
 import json
 
 from scripts.ring_board import OUT_DIR
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.hex import HexVector
 from traxgen.layout import build_course, world_placements
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.ring_board import hex_distance, is_buildable, under_toolbar
 from traxgen.serializer import serialize_course
 from traxgen.types import TileKind

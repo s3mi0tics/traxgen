@@ -16,8 +16,8 @@ import pytest
 import scripts.eval_hidden_miss as ehm
 from traxgen import trail
 from traxgen.android import FinishReading, FinishStatus
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.hex import HexVector as H
-from traxgen.plates import STANDARD_SQUARE
 from traxgen.route_search import Route, course_of
 from traxgen.track_graph import TrackStatus, TrackVerdict
 from traxgen.types import TileKind as K

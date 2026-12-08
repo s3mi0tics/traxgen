@@ -28,11 +28,11 @@ from scripts.probe_plate_arrangement import (
     report,
     scan,
 )
+from traxgen.boards import STANDARD_SQUARE as PLATES_STANDARD_SQUARE
 from traxgen.hex import HexVector
 from traxgen.layout import TilePlacement, build_course
 from traxgen.parser import parse_course
 from traxgen.plates import MEASURED_FOOTPRINTS
-from traxgen.plates import STANDARD_SQUARE as PLATES_STANDARD_SQUARE
 from traxgen.serializer import serialize_course
 from traxgen.types import LayerKind, TileKind
 

@@ -34,6 +34,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import (
     CellConstructionData,
     Course,
@@ -53,7 +54,6 @@ from traxgen.hex import HexVector
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 from traxgen.layout import TilePlacement, build_course, owning_plate
 from traxgen.plates import (
-    STANDARD_SQUARE,
     is_buildable_on_plate,
     plate_footprint,
 )

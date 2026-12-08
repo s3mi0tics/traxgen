@@ -504,3 +504,4 @@ TASK-OPEN s58-t24 base=46594bd scope=allostatik/knowledge/docs/swap-rule-evidenc
 TASK-OPEN s58-t25 base=46594bd scope=scripts/night_report.py,tests/test_night_report.py
 TASK-OPEN s58-t26 base=46594bd scope=scripts/piece_timing.py,tests/test_piece_timing.py
 TASK-CLOSED s58-t25 DONE
+TASK-CLOSED s58-t21 DONE

@@ -1,5 +1,5 @@
 # scripts/night.py
-"""A night of deliver rounds, run unattended under D132's stop rules (s58-t2).
+"""A night of deliver and probe rounds, run unattended under D132's stop rules (s58-t2, t53).
 
     caffeinate -di uv run python -m scripts.night --until 06:30
     caffeinate -di uv run python -m scripts.night --plan plan.json --until 06:30 [--repeat]
@@ -10,14 +10,23 @@
 throttles the emulator (environment.md, Gotchas). `--dry-run` prints the schedule and
 the command to run, and touches nothing.
 
-Each round runs `scripts.deliver` as a subprocess, in a folder the runner names under
-screenshots/deliver/ before it starts (so `night_coverage` and `deliver --cover`
+A round is one of two kinds, and each boots the emulator once.
+
+A deliver round runs `scripts.deliver` as a subprocess, in a folder the runner names
+under screenshots/deliver/ before it starts (so `night_coverage` and `deliver --cover`
 count it, and a round that dies still has a known folder), with its output in
 round_NN.log beside night.json.
 
+A probe round plays share codes uploaded before the night (measurement boards) with
+`scripts.probe_finish_frames --link`. Its progress goes to round_NN.log and its results
+(the JSON the probe prints last) to round_NN_probe.json. The frames go where the probe
+puts them, under screenshots/finish_frames/, and the round records which folders. If
+any play loaded, the round's judge then reads them, its output in round_NN_judge.txt.
+A probe round uploads nothing.
+
 A plan is a JSON list of rounds, run once in order: finishing it is a limits night's
 finish line. `--repeat` runs it again and again, a go-crazy night. Without `--plan`
-the default rotation (`DEFAULT_ROTATION`) repeats. One round:
+the default rotation (`DEFAULT_ROTATION`) repeats. One deliver round:
 
     {"name": "rails",
      "args": ["--rails", "--max-rails", "2", "--count", "4", "--candidates", "8"],
@@ -30,19 +39,36 @@ valid, D134), `min_verified` of them verified. `random_palette` adds a `--pieces
 palette drawn from Colby's set, seeded by the night's seed and the round's number, so
 a resume draws the same one.
 
+One probe round, told apart by its `probe` key:
+
+    {"name": "rail-edge", "probe": ["ABCDE12345", "FGHIJ67890"], "runs": 2,
+     "judge": "scripts.probe_rail_limit --judge",
+     "declared": "(2, 36) not drawn, (3, 29) drawn"}
+
+`probe` is share codes, each played `runs` times (default 1), the codes alternating.
+`judge` (optional) is a scripts module and its flags, never `--upload`. `declared` says
+what the round expects, written before it runs (#53). The runner cannot read a judge's
+prose, so a probe round is never judged on its outcome: `declared` sits in night.json
+beside the judge's output, for the morning.
+
 Stop rules (D132), each with its reason in night.json:
 
-- before a round: the time window (`--until`, against the round's estimated time);
-  the upload cap (750 a night, counted from each round's uploads.json, deliver's own
-  record; the next round's candidates must fit under it); swap over 5 GB
-  (`sysctl -n vm.swapusage`'s `used =`), read before every boot;
+- before a round: the time window (`--until`, against the round's estimated time,
+  which scales with its plays); the upload cap (750 a night, counted from each deliver
+  round's uploads.json, deliver's own record; the next round's candidates must fit
+  under it, and a probe round has none); swap over 5 GB (`sysctl -n vm.swapusage`'s
+  `used =`), read before every boot;
 - after a round: a grader alarm (deliver exit 5 where a grader check ran and
-  failed); three dead boots in a row; the declared outcome missed twice running.
+  failed); three dead boots in a row, of either kind; a deliver round's declared
+  outcome missed twice running.
 
-A dead boot is a round whose boot could not run its grader: deliver died after its
-uploads and before played.json, or exited 5 with only load failures. It is never a
-grader alarm, and it neither meets nor misses a declared outcome. A round with no
-VALID route (deliver exit 3 before any upload) neither boots nor misses.
+A dead boot is a round whose boot could not do its job. For deliver: it died after
+its uploads and before played.json, or exited 5 with only load failures. For a probe
+round: it printed no results, or none of its plays loaded. A dead boot is never a
+grader alarm, and it neither meets nor misses a declared outcome. A deliver round with
+no VALID route (deliver exit 3 before any upload) neither boots nor misses. A judge
+that exits non-zero is recorded in its round and stops nothing: the frames are kept,
+so it can be run again by hand.
 
 night.json is rewritten when the night starts, when a round starts and after every
 round, so a crash loses no finished round. `--resume` carries on from it: uploads and
@@ -68,9 +94,12 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
+from typing import Any, ClassVar
 
 from scripts.deliver import EXIT_SHORT, build_parser
 from scripts.deliver import OUT as DELIVER_ROOT
+from scripts.probe_finish_frames import OUT as FRAMES_ROOT
+from scripts.render_door import SHARE_CODE
 from traxgen.__main__ import parse_pieces
 from traxgen.android import DEFAULT_SCREENSHOT_DIR
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
@@ -90,7 +119,8 @@ MISSES_IN_A_ROW = 2  # D132
 # candidate plus 78 s. They played no control or planted miss (s55-t73 came after),
 # and the folder appears only after the search, which `--cover` stretches by up to
 # ~100 s (s57-t18). So the estimate rounds up: 120 s fixed and 60 s a play, the
-# grader's two plays included; a slower round tonight raises it.
+# grader's two plays included; a slower round tonight raises it. A probe round has no
+# search and its own judge; the same model holds it, by its plays.
 ROUND_FIXED_S = 120
 PLAY_S = 60
 GRADER_PLAYS = 2
@@ -98,17 +128,23 @@ GRADER_PLAYS = 2
 VERIFIED = FinishLabel.VERIFIED.value
 UNVERIFIED = FinishLabel.UNVERIFIED_VALID.value
 
-# Flags the runner owns: a round may not set them.
+# Flags the runner owns: a deliver round may not set them.
 RUNNER_FLAGS = frozenset({"--out", "--dry-run", "--no-controls"})
-ROUND_KEYS = frozenset({"name", "args", "min_handed_out", "min_verified", "random_palette"})
+DELIVER_KEYS = frozenset({"name", "args", "min_handed_out", "min_verified", "random_palette"})
+PROBE_KEYS = frozenset({"name", "probe", "runs", "judge", "declared"})
+
+# Beside night.json, per round.
+LOG = ".log"
+PROBE_RESULTS = "_probe.json"
+JUDGE_OUTPUT = "_judge.txt"
 
 
 class Outcome(StrEnum):
-    """What one round's deliver run came to."""
+    """What one round came to."""
 
-    PLAYED = "played"  # the boot played and the grader checked itself
+    PLAYED = "played"  # the boot played (and deliver's grader checked itself)
     NO_ROUTE = "no route"  # no VALID route: nothing uploaded, no boot
-    DEAD_BOOT = "dead boot"  # the boot could not run its grader
+    DEAD_BOOT = "dead boot"  # the boot could not run its grader, or load a probe's codes
     GRADER_ALARM = "grader alarm"  # a grader check ran and failed
     ERROR = "error"  # deliver failed outside its boot
     INTERRUPTED = "interrupted"  # the round never finished
@@ -136,7 +172,7 @@ EXIT_CODES: dict[Stop, int] = {
 
 
 @dataclass(frozen=True)
-class Round:
+class DeliverRound:
     """One deliver run: its flags and its declared outcome."""
 
     name: str
@@ -149,19 +185,60 @@ class Round:
     def uploads_at_most(self) -> int:
         """deliver's candidates: `--candidates`, else twice `--count`."""
         parsed = build_parser().parse_args(list(self.args))
-        return parsed.candidates if parsed.candidates is not None else 2 * parsed.count
+        return int(parsed.candidates if parsed.candidates is not None else 2 * parsed.count)
+
+    @property
+    def plays(self) -> int:
+        """Its candidates and the grader's two."""
+        return self.uploads_at_most + GRADER_PLAYS
+
+    def plan_line(self) -> str:
+        declared = f"min_handed_out {self.min_handed_out}" + (
+            f", min_verified {self.min_verified}" if self.min_verified else "")
+        return (f"deliver {shlex.join(self.args)}; declared {declared}; "
+                f"up to {self.uploads_at_most} uploads")
 
 
-DEFAULT_ROTATION: tuple[Round, ...] = (
-    Round("cover", ("--cover", "--count", "4", "--candidates", "8"), min_handed_out=4),
-    Round("plain", ("--count", "4", "--candidates", "8"), min_handed_out=4),
-    Round("rails", ("--rails", "--max-rails", "2", "--count", "4", "--candidates", "8"),
-          min_handed_out=4),
-    Round("levels", ("--levels", "--count", "4", "--candidates", "8"), min_handed_out=4),
-    Round("with-climb", ("--with-climb", "--count", "2", "--candidates", "4"),
-          min_handed_out=2),
-    Round("palette", ("--count", "1", "--candidates", "4"), min_handed_out=1,
-          random_palette=True),
+@dataclass(frozen=True)
+class ProbeRound:
+    """Share codes played in one boot, `runs` times each, then read by a judge."""
+
+    name: str
+    probe: tuple[str, ...]
+    declared: str
+    runs: int = 1
+    judge: str | None = None
+
+    uploads_at_most: ClassVar[int] = 0  # its boards were uploaded before the night
+
+    @property
+    def plays(self) -> int:
+        return len(self.probe) * self.runs
+
+    @property
+    def probe_argv(self) -> list[str]:
+        """probe_finish_frames' arguments: by link, always (D094)."""
+        return ["--link", "--runs", str(self.runs), *self.probe]
+
+    def plan_line(self) -> str:
+        judge = f", then {self.judge}" if self.judge else ", no judge"
+        return (f"probe {shlex.join(self.probe)} x{self.runs}{judge}; "
+                f"declared {self.declared!r}; {self.plays} plays, no uploads")
+
+
+Round = DeliverRound | ProbeRound
+
+
+DEFAULT_ROTATION: tuple[DeliverRound, ...] = (
+    DeliverRound("cover", ("--cover", "--count", "4", "--candidates", "8"), min_handed_out=4),
+    DeliverRound("plain", ("--count", "4", "--candidates", "8"), min_handed_out=4),
+    DeliverRound("rails", ("--rails", "--max-rails", "2", "--count", "4", "--candidates", "8"),
+                 min_handed_out=4),
+    DeliverRound("levels", ("--levels", "--count", "4", "--candidates", "8"), min_handed_out=4),
+    DeliverRound("with-climb", ("--with-climb", "--count", "2", "--candidates", "4"),
+                 min_handed_out=2),
+    DeliverRound("palette", ("--count", "1", "--candidates", "4"), min_handed_out=1,
+                 random_palette=True),
 )
 
 # What a random palette draws from: the search's middle kinds, and its goals.
@@ -194,31 +271,39 @@ class Plan:
     seed: int
 
     def round_at(self, i: int) -> Round | None:
-        """Round `i` (from 0) as deliver will run it, its palette drawn; None past the
-        end of a plan run once."""
+        """Round `i` (from 0) as it will run, a deliver round's palette drawn; None past
+        the end of a plan run once."""
         if not self.repeat and i >= len(self.rounds):
             return None
         rnd = self.rounds[i % len(self.rounds)]
-        if rnd.random_palette:
+        if isinstance(rnd, DeliverRound) and rnd.random_palette:
             pieces = random_palette(random.Random(f"{self.seed}:{i}"))
             rnd = replace(rnd, args=(*rnd.args, "--pieces", pieces))
         return rnd
 
 
 def parse_round(entry: object, where: str) -> Round:
-    """One plan entry as a Round, or a ValueError saying what is wrong with it."""
+    """One plan entry as a round, or a ValueError saying what is wrong with it. An entry
+    with `probe` is a probe round; any other is a deliver round, as in every plan
+    before s58-t53."""
     if not isinstance(entry, dict):
         raise ValueError(f"{where}: a round is a JSON object")
-    unknown = set(entry) - ROUND_KEYS
+    probe = "probe" in entry
+    unknown = set(entry) - (PROBE_KEYS if probe else DELIVER_KEYS)
     if unknown:
-        raise ValueError(f"{where}: unknown key(s) {sorted(unknown)}")
+        raise ValueError(f"{where}: unknown key(s) {sorted(unknown)} for a "
+                         f"{'probe' if probe else 'deliver'} round")
+    return parse_probe_round(entry, where) if probe else parse_deliver_round(entry, where)
+
+
+def parse_deliver_round(entry: dict[str, Any], where: str) -> DeliverRound:
     args = entry.get("args", [])
     if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
         raise ValueError(f"{where}: args is a list of deliver's flags, as strings")
     owned = RUNNER_FLAGS & {a.split("=", 1)[0] for a in args}
     if owned:
         raise ValueError(f"{where}: {sorted(owned)} belong to the runner")
-    rnd = Round(
+    rnd = DeliverRound(
         name=str(entry.get("name", where)),
         args=tuple(args),
         min_handed_out=entry.get("min_handed_out", 1),
@@ -235,7 +320,25 @@ def parse_round(entry: object, where: str) -> Round:
     return rnd
 
 
-def check_args(rnd: Round, where: str) -> None:
+def parse_probe_round(entry: dict[str, Any], where: str) -> ProbeRound:
+    codes = entry["probe"]
+    if (not isinstance(codes, list) or not codes
+            or not all(isinstance(c, str) and SHARE_CODE.match(c) for c in codes)):
+        raise ValueError(f"{where}: probe is a non-empty list of share codes")
+    runs = entry.get("runs", 1)
+    if not isinstance(runs, int) or isinstance(runs, bool) or runs < 1:
+        raise ValueError(f"{where}: runs is a whole number, 1 or more")
+    declared = entry.get("declared")
+    if not isinstance(declared, str) or not declared.strip():
+        raise ValueError(f"{where}: a probe round declares what it expects before it "
+                         "runs (#53)")
+    judge = entry.get("judge")
+    if judge is not None:
+        check_judge(judge, where)
+    return ProbeRound(str(entry.get("name", where)), tuple(codes), declared, runs, judge)
+
+
+def check_args(rnd: DeliverRound, where: str) -> None:
     """deliver's parser takes the round's flags, and its palette parses."""
     try:
         parsed = build_parser().parse_args(list(rnd.args))
@@ -245,6 +348,18 @@ def check_args(rnd: Round, where: str) -> None:
         if rnd.random_palette:
             raise ValueError(f"{where}: random_palette draws --pieces itself")
         parse_pieces(parsed.pieces)
+
+
+def check_judge(judge: object, where: str) -> None:
+    """A module under scripts/, with flags that upload nothing: the cap counts
+    deliver's uploads only."""
+    words = shlex.split(judge) if isinstance(judge, str) else []
+    module = words[0] if words else ""
+    path = REPO / "scripts" / f"{module.removeprefix('scripts.')}.py"
+    if not re.fullmatch(r"scripts\.\w+", module) or not path.is_file():
+        raise ValueError(f"{where}: judge {judge!r} is not a module under scripts/")
+    if "--upload" in {w.split("=", 1)[0] for w in words}:
+        raise ValueError(f"{where}: a judge uploads nothing")
 
 
 def load_plan(path: Path | None, *, repeat: bool, seed: int) -> Plan:
@@ -258,7 +373,14 @@ def load_plan(path: Path | None, *, repeat: bool, seed: int) -> Plan:
     return Plan(rounds, repeat, seed)
 
 
-# --- reading a round from deliver's own files ----------------------------------------
+def round_from_json(data: dict[str, Any]) -> Round:
+    """A round as night.json holds it, checked when its plan was loaded."""
+    if "probe" in data:
+        return ProbeRound(**{**data, "probe": tuple(data["probe"])})
+    return DeliverRound(**{**data, "args": tuple(data["args"])})
+
+
+# --- reading a round from the files it left -------------------------------------------
 
 SWAP_USED = re.compile(r"used\s*=\s*([\d.]+)([KMG])")
 
@@ -299,11 +421,25 @@ def read_memory_free_pct() -> float | None:
         return None
 
 
+def run_module(argv: list[str], log: Path, results: Path | None = None) -> int:
+    """`python -m <argv>` from the repo root: its output into `log`, or its stdout into
+    `results` when given."""
+    command = [sys.executable, "-m", *argv]
+    with log.open("w") as err:
+        if results is None:
+            return subprocess.run(command, cwd=REPO, stdout=err, stderr=subprocess.STDOUT,
+                                  check=False).returncode
+        with results.open("w") as out:
+            return subprocess.run(command, cwd=REPO, stdout=out, stderr=err,
+                                  check=False).returncode
+
+
 def run_deliver(argv: list[str], log: Path) -> int:
-    """deliver in a subprocess from the repo root, its output into `log`."""
-    with log.open("w") as stream:
-        return subprocess.run([sys.executable, "-m", "scripts.deliver", *argv], cwd=REPO,
-                              stdout=stream, stderr=subprocess.STDOUT, check=False).returncode
+    return run_module(["scripts.deliver", *argv], log)
+
+
+def run_probe(argv: list[str], log: Path, results: Path) -> int:
+    return run_module(["scripts.probe_finish_frames", *argv], log, results)
 
 
 def _json(path: Path) -> object:
@@ -323,7 +459,7 @@ def count_uploads(folder: Path) -> int:
     return len(played) if isinstance(played, list) else 0
 
 
-def grader_alarm(manifest: dict) -> bool:
+def grader_alarm(manifest: dict[str, Any]) -> bool:
     """A grader check ran and failed: the control loaded and rendered wrong, or the
     planted miss played and was not rejected. A check that could not run (its load
     failed) is the boot's fault. A manifest without per-check problems is an alarm:
@@ -338,66 +474,127 @@ def grader_alarm(manifest: dict) -> bool:
 
 
 @dataclass(frozen=True)
-class Reading:
+class DeliverReading:
     outcome: Outcome
     detail: str
     uploads: int
     handed_out: list[dict[str, str]] = field(default_factory=list)
 
 
-def read_round(folder: Path, exit_code: int | None) -> Reading:
-    """What a round came to, from its folder and deliver's exit code (None: it never
-    returned)."""
+def read_deliver(folder: Path, exit_code: int | None) -> DeliverReading:
+    """What a deliver round came to, from its folder and deliver's exit code (None: it
+    never returned)."""
     uploads = count_uploads(folder)
     manifest = _json(folder / "deliver.json")
     if isinstance(manifest, dict):
         grader = str(manifest.get("grader", ""))
         if grader.startswith("failed"):
             if grader_alarm(manifest):
-                return Reading(Outcome.GRADER_ALARM, grader, uploads)
-            return Reading(Outcome.DEAD_BOOT, f"the boot could not run its grader: {grader}",
-                           uploads)
+                return DeliverReading(Outcome.GRADER_ALARM, grader, uploads)
+            return DeliverReading(Outcome.DEAD_BOOT,
+                                  f"the boot could not run its grader: {grader}", uploads)
         unverified = set(manifest.get("unverified", []))
         handed = [{"code": c, "label": UNVERIFIED if c in unverified else VERIFIED}
                   for c in manifest.get("delivered", [])]
-        return Reading(Outcome.PLAYED, f"deliver exit {exit_code}, grader {grader}", uploads,
-                       handed)
+        return DeliverReading(Outcome.PLAYED, f"deliver exit {exit_code}, grader {grader}",
+                              uploads, handed)
     if exit_code is None:
-        return Reading(Outcome.INTERRUPTED, "the round never finished", uploads)
+        return DeliverReading(Outcome.INTERRUPTED, "the round never finished", uploads)
     if exit_code == EXIT_SHORT and uploads == 0:
-        return Reading(Outcome.NO_ROUTE, "no VALID route for these settings", 0)
+        return DeliverReading(Outcome.NO_ROUTE, "no VALID route for these settings", 0)
     record = _json(folder / "uploads.json")
     all_up = isinstance(record, dict) and len(record["uploaded"]) == record["candidates"]
     if all_up and not (folder / "played.json").is_file():
-        return Reading(Outcome.DEAD_BOOT,
-                       f"deliver exit {exit_code} in its boot, before played.json", uploads)
-    return Reading(Outcome.ERROR, f"deliver exit {exit_code} with no deliver.json", uploads)
+        return DeliverReading(Outcome.DEAD_BOOT,
+                              f"deliver exit {exit_code} in its boot, before played.json",
+                              uploads)
+    return DeliverReading(Outcome.ERROR, f"deliver exit {exit_code} with no deliver.json",
+                          uploads)
 
 
 @dataclass(frozen=True)
+class ProbeReading:
+    outcome: Outcome
+    detail: str
+    loaded: int
+    frames: list[str]
+
+
+def read_probe(results: Path, exit_code: int | None) -> ProbeReading:
+    """What a probe round came to, from the results probe_finish_frames printed: one
+    record per play, keyed by its frame folder under FRAMES_ROOT, with `error` when the
+    play never loaded."""
+    try:
+        records = json.loads(results.read_text())
+    except (OSError, ValueError):
+        records = None
+    if not isinstance(records, dict):
+        if exit_code is None:
+            return ProbeReading(Outcome.INTERRUPTED, "the round never finished", 0, [])
+        return ProbeReading(Outcome.DEAD_BOOT,
+                            f"probe exit {exit_code} with no results: its boot played nothing",
+                            0, [])
+    frames = [str(FRAMES_ROOT / label) for label in records]
+    loaded = sum(1 for r in records.values() if isinstance(r, dict) and "error" not in r)
+    if loaded == 0:
+        return ProbeReading(Outcome.DEAD_BOOT, f"nothing loaded: 0 of {len(records)} plays",
+                            0, frames)
+    return ProbeReading(Outcome.PLAYED,
+                        f"probe exit {exit_code}, {loaded} of {len(records)} plays loaded",
+                        loaded, frames)
+
+
+@dataclass(frozen=True, kw_only=True)
 class RoundResult:
+    """What every round records."""
+
     index: int  # from 1
     name: str
-    args: list[str]
-    folder: str
     started: str
     seconds: float
-    exit_code: int | None
+    exit_code: int | None  # deliver's or the probe's; None: it never returned
     outcome: Outcome
     detail: str
     uploads: int
-    handed_out: list[dict[str, str]]
-    min_handed_out: int
-    min_verified: int
-    met: bool | None  # None: the round is not judged on its outcome
-    plays: int  # candidates at most, plus the grader's two: what the time scales by
+    plays: int  # what the round's time scales by
     # Read before the boot (s58-t31); None on rounds from older night.json files.
     swap_mb: float | None = None
     memory_free_pct: float | None = None
     read_at: str | None = None
 
 
-def outcome_met(rnd: Round, reading: Reading) -> bool | None:
+@dataclass(frozen=True, kw_only=True)
+class DeliverResult(RoundResult):
+    args: list[str]
+    folder: str
+    handed_out: list[dict[str, str]]
+    min_handed_out: int
+    min_verified: int
+    met: bool | None  # None: the round is not judged on its outcome
+
+
+@dataclass(frozen=True, kw_only=True)
+class ProbeResult(RoundResult):
+    probe: list[str]
+    runs: int
+    declared: str
+    judge: str | None
+    results: str  # the JSON probe_finish_frames printed
+    frames: list[str]  # the folders its plays went to
+    loaded: int  # plays that loaded
+    judge_exit: int | None  # None: no judge, or nothing loaded to judge
+    judge_output: str | None
+
+
+Result = DeliverResult | ProbeResult
+
+
+def result_from_json(data: dict[str, Any]) -> Result:
+    fields = {**data, "outcome": Outcome(data["outcome"])}
+    return ProbeResult(**fields) if "probe" in data else DeliverResult(**fields)
+
+
+def outcome_met(rnd: DeliverRound, reading: DeliverReading) -> bool | None:
     """Did the round meet its declared outcome? None for a round that never got to
     try: a dead boot, no route, an interruption, a grader alarm (which stops anyway)."""
     match reading.outcome:
@@ -416,11 +613,10 @@ def outcome_met(rnd: Round, reading: Reading) -> bool | None:
 
 def estimate_seconds(rnd: Round, done: Sequence[RoundResult]) -> float:
     """The round's time: the model above, or tonight's slowest pace if slower."""
-    plays = rnd.uploads_at_most + GRADER_PLAYS
-    model = ROUND_FIXED_S + PLAY_S * plays
+    model = ROUND_FIXED_S + PLAY_S * rnd.plays
     pace = max((r.seconds / r.plays for r in done if r.outcome is Outcome.PLAYED and r.plays),
                default=0.0)
-    return max(model, pace * plays)
+    return max(model, pace * rnd.plays)
 
 
 def stop_before(rnd: Round, done: Sequence[RoundResult], now: datetime, until: datetime,
@@ -445,7 +641,7 @@ def stop_before(rnd: Round, done: Sequence[RoundResult], now: datetime, until: d
     return None
 
 
-def stop_after(done: Sequence[RoundResult]) -> tuple[Stop, str] | None:
+def stop_after(done: Sequence[Result]) -> tuple[Stop, str] | None:
     """A rule the rounds so far have met: grader alarm, dead boots, missed twice."""
     if not done:
         return None
@@ -455,7 +651,8 @@ def stop_after(done: Sequence[RoundResult]) -> tuple[Stop, str] | None:
     if (len(booted) == DEAD_BOOTS_IN_A_ROW
             and all(r.outcome is Outcome.DEAD_BOOT for r in booted)):
         return Stop.DEAD_BOOTS, "rounds " + ", ".join(str(r.index) for r in booted)
-    judged = [r for r in done if r.met is not None][-MISSES_IN_A_ROW:]
+    judged = [r for r in done if isinstance(r, DeliverResult) and r.met is not None]
+    judged = judged[-MISSES_IN_A_ROW:]
     if len(judged) == MISSES_IN_A_ROW and not any(r.met for r in judged):
         return Stop.MISSED_TWICE, "; ".join(
             f"round {r.index} {r.name}: {len(r.handed_out)} handed out, "
@@ -472,8 +669,8 @@ class Night:
     plan: Plan
     until: datetime
     started: str
-    rounds: list[RoundResult] = field(default_factory=list)
-    running: dict[str, object] | None = None
+    rounds: list[Result] = field(default_factory=list)
+    running: dict[str, Any] | None = None
     resumes: list[dict[str, object]] = field(default_factory=list)
     stopped: dict[str, object] | None = None
     # D132's 5 GB unless Colby grants a night another (s58: 10 GB, one night; s58-t27).
@@ -483,17 +680,22 @@ class Night:
     def path(self) -> Path:
         return self.folder / "night.json"
 
+    def round_file(self, i: int, suffix: str) -> Path:
+        """Round `i`'s (from 0) LOG, PROBE_RESULTS or JUDGE_OUTPUT beside night.json."""
+        return self.folder / f"round_{i + 1:02d}{suffix}"
+
     def to_json(self) -> dict[str, object]:
         return {
             "started": self.started,
             "until": self.until.isoformat(timespec="minutes"),
             "seed": self.plan.seed,
             "repeat": self.plan.repeat,
-            "plan": [{**asdict(r), "args": list(r.args)} for r in self.plan.rounds],
+            "plan": [asdict(r) for r in self.plan.rounds],
             "upload_cap": UPLOAD_CAP,
             "uploads": sum(r.uploads for r in self.rounds),
             "swap_limit_mb": self.swap_limit_mb,
-            "handed_out": [{**h, "round": r.index} for r in self.rounds for h in r.handed_out],
+            "handed_out": [{**h, "round": r.index} for r in self.rounds
+                           if isinstance(r, DeliverResult) for h in r.handed_out],
             "rounds": [asdict(r) for r in self.rounds],
             "running": self.running,
             "resumes": self.resumes,
@@ -510,12 +712,11 @@ class Night:
     @classmethod
     def load(cls, folder: Path) -> Night:
         data = json.loads((folder / "night.json").read_text())
-        plan = Plan(tuple(Round(**{**r, "args": tuple(r["args"])}) for r in data["plan"]),
-                    data["repeat"], data["seed"])
-        rounds = [RoundResult(**{**r, "outcome": Outcome(r["outcome"])})
-                  for r in data["rounds"]]
+        plan = Plan(tuple(round_from_json(r) for r in data["plan"]), data["repeat"],
+                    data["seed"])
         return cls(folder, plan, datetime.fromisoformat(data["until"]), data["started"],
-                   rounds, data.get("running"), data.get("resumes", []), data.get("stopped"),
+                   [result_from_json(r) for r in data["rounds"]], data.get("running"),
+                   data.get("resumes", []), data.get("stopped"),
                    data.get("swap_limit_mb", SWAP_LIMIT_MB))
 
 
@@ -533,39 +734,67 @@ def fresh_folder(root: Path, at: datetime) -> Path:
     return root / at.strftime("%Y%m%d-%H%M%S")
 
 
-DeliverRunner = Callable[[list[str], Path], int]
+DeliverRunner = Callable[[list[str], Path], int]  # deliver's flags, its log
+ProbeRunner = Callable[[list[str], Path, Path], int]  # the probe's arguments, log, results
+JudgeRunner = Callable[[list[str], Path], int]  # the module and its flags, its output
 
 
-def finish_round(night: Night, i: int, rnd: Round, folder: Path, started: datetime,
-                 exit_code: int | None, now: datetime) -> RoundResult:
-    reading = read_round(folder, exit_code)
-    before = (night.running or {}).get("before")
+def finish_round(night: Night, i: int, rnd: Round, started: datetime, now: datetime,
+                 exit_code: int | None, judge_exit: int | None = None) -> Result:
+    """Read what round `i` left, record it in night.json, and clear `running` (which
+    holds a deliver round's folder)."""
+    running = night.running or {}
+    before = running.get("before")
     before = before if isinstance(before, dict) else {}
-    result = RoundResult(
-        index=i + 1, name=rnd.name, args=list(rnd.args), folder=str(folder),
-        started=started.isoformat(timespec="seconds"),
-        seconds=round((now - started).total_seconds(), 1), exit_code=exit_code,
-        outcome=reading.outcome, detail=reading.detail, uploads=reading.uploads,
-        handed_out=reading.handed_out, min_handed_out=rnd.min_handed_out,
-        min_verified=rnd.min_verified, met=outcome_met(rnd, reading),
-        plays=rnd.uploads_at_most + GRADER_PLAYS,
-        swap_mb=before.get("swap_mb"), memory_free_pct=before.get("memory_free_pct"),
-        read_at=before.get("read_at"),
-    )
+    common: dict[str, Any] = {
+        "index": i + 1, "name": rnd.name, "started": started.isoformat(timespec="seconds"),
+        "seconds": round((now - started).total_seconds(), 1), "exit_code": exit_code,
+        "plays": rnd.plays, "swap_mb": before.get("swap_mb"),
+        "memory_free_pct": before.get("memory_free_pct"), "read_at": before.get("read_at"),
+    }
+    result: Result
+    match rnd:
+        case DeliverRound():
+            folder = Path(str(running["folder"]))
+            reading = read_deliver(folder, exit_code)
+            result = DeliverResult(
+                **common, outcome=reading.outcome, detail=reading.detail,
+                uploads=reading.uploads, args=list(rnd.args), folder=str(folder),
+                handed_out=reading.handed_out, min_handed_out=rnd.min_handed_out,
+                min_verified=rnd.min_verified, met=outcome_met(rnd, reading))
+        case ProbeRound():
+            results = night.round_file(i, PROBE_RESULTS)
+            probed = read_probe(results, exit_code)
+            result = ProbeResult(
+                **common, outcome=probed.outcome, detail=probed.detail, uploads=0,
+                probe=list(rnd.probe), runs=rnd.runs, declared=rnd.declared,
+                judge=rnd.judge, results=str(results), frames=probed.frames,
+                loaded=probed.loaded, judge_exit=judge_exit,
+                judge_output=(None if judge_exit is None
+                              else str(night.round_file(i, JUDGE_OUTPUT))))
     night.rounds.append(result)
     night.running = None
     night.write()
     return result
 
 
-def summary(result: RoundResult, night: Night) -> str:
-    verified = sum(1 for h in result.handed_out if h["label"] == VERIFIED)
-    met = {True: "met", False: "MISSED", None: "not judged"}[result.met]
-    return (f"round {result.index} {result.name}: {result.outcome}; "
-            f"{len(result.handed_out)} handed out ({verified} verified), "
-            f"declared {result.min_handed_out}: {met}; {result.uploads} uploads "
-            f"({sum(r.uploads for r in night.rounds)} tonight); "
-            f"{result.seconds / 60:.1f} min; {result.detail}")
+def summary(result: Result, night: Night) -> str:
+    match result:
+        case DeliverResult():
+            verified = sum(1 for h in result.handed_out if h["label"] == VERIFIED)
+            met = {True: "met", False: "MISSED", None: "not judged"}[result.met]
+            return (f"round {result.index} {result.name}: {result.outcome}; "
+                    f"{len(result.handed_out)} handed out ({verified} verified), "
+                    f"declared {result.min_handed_out}: {met}; {result.uploads} uploads "
+                    f"({sum(r.uploads for r in night.rounds)} tonight); "
+                    f"{result.seconds / 60:.1f} min; {result.detail}")
+        case ProbeResult():
+            judged = ("no judge" if result.judge is None
+                      else "not judged" if result.judge_exit is None
+                      else f"judge exit {result.judge_exit}, {result.judge_output}")
+            return (f"round {result.index} {result.name}: {result.outcome}; "
+                    f"{result.loaded} of {result.plays} plays loaded; {judged}; "
+                    f"{result.seconds / 60:.1f} min; {result.detail}")
 
 
 def recording(swap_mb: Callable[[], float], into: dict[str, object]) -> Callable[[], float]:
@@ -576,8 +805,8 @@ def recording(swap_mb: Callable[[], float], into: dict[str, object]) -> Callable
     return read
 
 
-def run_night(night: Night, *, since: int, deliver: DeliverRunner,
-              swap_mb: Callable[[], float], now: Callable[[], datetime],
+def run_night(night: Night, *, since: int, deliver: DeliverRunner, probe: ProbeRunner,
+              judge: JudgeRunner, swap_mb: Callable[[], float], now: Callable[[], datetime],
               deliver_root: Path, out: Callable[[str], None],
               memory_free: Callable[[], float | None] = lambda: None) -> Stop:
     """Rounds until a stop rule; `since` is the first round the after-round rules
@@ -606,21 +835,32 @@ def run_night(night: Night, *, since: int, deliver: DeliverRunner,
             stop_reading = before
             break
         started = now()
-        folder = fresh_folder(deliver_root, started)
-        night.running = {"index": i + 1, "folder": str(folder),
-                         "started": started.isoformat(timespec="seconds"),
-                         "before": before,
-                         "round": {**asdict(rnd), "args": list(rnd.args)}}
+        night.running = {"index": i + 1, "started": started.isoformat(timespec="seconds"),
+                         "before": before, "round": asdict(rnd)}
+        if isinstance(rnd, DeliverRound):
+            night.running["folder"] = str(fresh_folder(deliver_root, started))
         night.write()
-        out(f"round {i + 1} {rnd.name}: deliver {shlex.join(rnd.args)} -> {folder}")
+        code: int | None = None
+        judged: int | None = None
         try:
-            code = deliver([*rnd.args, "--out", str(folder)],
-                           night.folder / f"round_{i + 1:02d}.log")
+            match rnd:
+                case DeliverRound():
+                    folder = night.running["folder"]
+                    out(f"round {i + 1} {rnd.name}: deliver {shlex.join(rnd.args)} -> {folder}")
+                    code = deliver([*rnd.args, "--out", folder], night.round_file(i, LOG))
+                case ProbeRound():
+                    results = night.round_file(i, PROBE_RESULTS)
+                    out(f"round {i + 1} {rnd.name}: probe {shlex.join(rnd.probe)} "
+                        f"x{rnd.runs} -> {results}")
+                    code = probe(rnd.probe_argv, night.round_file(i, LOG), results)
+                    if rnd.judge and read_probe(results, code).outcome is Outcome.PLAYED:
+                        judged = judge(shlex.split(rnd.judge),
+                                       night.round_file(i, JUDGE_OUTPUT))
         except KeyboardInterrupt:
-            finish_round(night, i, rnd, folder, started, None, now())
+            finish_round(night, i, rnd, started, now(), code, judged)
             stop = Stop.INTERRUPTED, f"round {i + 1}"
             break
-        result = finish_round(night, i, rnd, folder, started, code, now())
+        result = finish_round(night, i, rnd, started, now(), code, judged)
         out(summary(result, night))
         i += 1
     reason, detail = stop
@@ -645,10 +885,7 @@ def dry_run(night: Night, start: datetime, command: str, out: Callable[[str], No
         need = estimate_seconds(rnd, [])
         if at + timedelta(seconds=need) > night.until or uploads + rnd.uploads_at_most > UPLOAD_CAP:
             break
-        declared = f"min_handed_out {rnd.min_handed_out}" + (
-            f", min_verified {rnd.min_verified}" if rnd.min_verified else "")
-        out(f"round {i + 1} {rnd.name} at {at:%H:%M}: deliver {shlex.join(rnd.args)}; "
-            f"declared {declared}; up to {rnd.uploads_at_most} uploads; "
+        out(f"round {i + 1} {rnd.name} at {at:%H:%M}: {rnd.plan_line()}; "
             f"~{need / 60:.0f} min")
         at += timedelta(seconds=need)
         uploads += rnd.uploads_at_most
@@ -673,6 +910,8 @@ def main(
     argv: list[str] | None = None,
     *,
     deliver: DeliverRunner = run_deliver,
+    probe: ProbeRunner = run_probe,
+    judge: JudgeRunner = run_module,
     swap_mb: Callable[[], float] = read_swap_mb,
     memory_free: Callable[[], float | None] = read_memory_free_pct,
     now: Callable[[], datetime] = datetime.now,
@@ -725,11 +964,8 @@ def main(
         return 0
     if night.running is not None:  # the runner died mid-round: record what it left
         left = night.running
-        fields = dict(left["round"])  # type: ignore[call-overload]
-        rnd = Round(**{**fields, "args": tuple(fields["args"])})
-        finish_round(night, int(left["index"]) - 1, rnd,  # type: ignore[call-overload]
-                     Path(str(left["folder"])), datetime.fromisoformat(str(left["started"])),
-                     None, start)
+        finish_round(night, int(left["index"]) - 1, round_from_json(left["round"]),
+                     datetime.fromisoformat(str(left["started"])), start, None)
     if args.resume is not None:
         night.resumes.append({"at": start.isoformat(timespec="seconds"),
                               "after_round": len(night.rounds)})
@@ -737,8 +973,8 @@ def main(
     night.write()
     out(f"night: {night.path} until {night.until:%Y-%m-%d %H:%M}")
     stop = run_night(night, since=len(night.rounds) if args.resume else 0, deliver=deliver,
-                     swap_mb=swap_mb, now=now, deliver_root=deliver_root, out=out,
-                     memory_free=memory_free)
+                     probe=probe, judge=judge, swap_mb=swap_mb, now=now,
+                     deliver_root=deliver_root, out=out, memory_free=memory_free)
     return EXIT_CODES[stop]
 
 

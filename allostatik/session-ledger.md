@@ -558,3 +558,4 @@ TASK-OPEN s58-t51 base=3db79e9 scope=traxgen/route_search.py,tests/test_route_se
 TASK-OPEN s58-t52 base=3db79e9 scope=allostatik/knowledge/task_reports/
 TASK-CLOSED s58-t50 DONE
 TASK-CLOSED s58-t48 DONE
+TASK-CLOSED s58-t51 DONE

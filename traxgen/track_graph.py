@@ -69,6 +69,9 @@ RAIL_PIECES = frozenset({
     TileKind.DROP, TileKind.SPIRAL, TileKind.THREE_ENTRANCE_FUNNEL,
     # A rail out of its side 5 (s55-t26); a rail into one is UNMEASURED (`_across`).
     TileKind.CANNON,
+    # Rails into its sides 1, 2, 3 and 5 and out of 5 and 2, each falling 2 over 2
+    # cells, all finished (s58-t29: boards `RODC9VKI8M` and `VNDQ7FUKNG`).
+    TileKind.THREEWAY,
 })
 # Pieces the app does not draw a rail to: no connection (s55-t15, into_goal_rail;
 # and no corpus rail ends at one, 0 of 19,836).
@@ -80,13 +83,21 @@ UNDRAWN = "the app draws no rail to"
 # and frames, the trail reader cannot follow them): DROP by 2, SPIRAL by 2 and
 # 5, the funnel by 0, 2 and 4. Each was played on a level at layer_height 2.16
 # over a CATCH on the baseplate, which `heights` reads as LEVEL_DROP_GAP (6 for
-# the level plus its LEVEL_RAISE, s55-t61), so that is the only gap measured.
+# the level plus its LEVEL_RAISE, s55-t61). The search builds every level there.
 DROP_ENTRANCES: Mapping[TileKind, frozenset[int]] = MappingProxyType({
     TileKind.DROP: frozenset({2}),
     TileKind.SPIRAL: frozenset({2, 5}),
     TileKind.THREE_ENTRANCE_FUNNEL: frozenset({0, 2, 4}),
 })
 LEVEL_DROP_GAP = 7
+# The gaps each drop piece has been played at above its CATCH. A SPIRAL 6 above
+# also finished, by trail, at two level heights: the CATCH 1 up under a level at
+# 2.16 (`8O8UQ8QA4R`) and 2 up under one at 2.52 (`984PBD5KZV`) (s58-t29).
+LEVEL_DROP_GAPS: Mapping[TileKind, frozenset[int]] = MappingProxyType({
+    TileKind.DROP: frozenset({LEVEL_DROP_GAP}),
+    TileKind.SPIRAL: frozenset({6, LEVEL_DROP_GAP}),
+    TileKind.THREE_ENTRANCE_FUNNEL: frozenset({LEVEL_DROP_GAP}),
+})
 # A CATCH entered by its side 5 or 3 from a piece this much higher beside it, both
 # on the baseplates (s55-t26, a raised curve; s55-t57's perpetual loop).
 CATCH_STEP_GAP = 6
@@ -382,10 +393,12 @@ def check_course(course: Course, rules: Mapping[TileKind, PieceRule] = PIECE_RUL
         gap = _height_of(upper, tile_height) - _height_of(tile, tile_height)
         if key in below or upper.kind not in DROP_ENTRANCES or tile.kind is not TileKind.CATCH:
             return TrackVerdict(TrackStatus.UNMEASURED, f"cell {key} holds more than one tile")
-        if gap != LEVEL_DROP_GAP:
+        gaps = LEVEL_DROP_GAPS[upper.kind]
+        if gap not in gaps:
+            measured = " or ".join(str(g) for g in sorted(gaps))
             return TrackVerdict(
                 TrackStatus.UNMEASURED,
-                f"a {upper.kind.name} {gap} above its CATCH: only {LEVEL_DROP_GAP} measured",
+                f"a {upper.kind.name} {gap} above its CATCH: only {measured} measured",
             )
         below[key] = tile
     for key, tile in by_cell.items():

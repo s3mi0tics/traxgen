@@ -16,7 +16,13 @@ from pathlib import Path
 import pytest
 
 import scripts.render_course as script
-from traxgen.android import MenuArrival, PolledStep, RenderResult, WrongForegroundAppError
+from traxgen.android import (
+    MenuArrival,
+    PlayClock,
+    PolledStep,
+    RenderResult,
+    WrongForegroundAppError,
+)
 
 ARRIVAL = MenuArrival(
     elapsed=47.2,
@@ -557,3 +563,29 @@ def test_a_sidecar_from_before_polled_steps_still_reads() -> None:
     old = {"code": "ABC1234567", "sidecar_version": 1, "menu_arrivals": []}
     assert old.get("polled_steps", []) == []
     assert script.SIDECAR_VERSION == 1
+
+
+def test_a_played_run_writes_its_tap_time_and_frame_times(
+    sidecars_in_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The sidecar carries the play clock, one frame time per frame kept (s58-t49)."""
+
+    def render(code: str, **_: object) -> RenderResult:
+        return RenderResult(Path("s.png"), None, play_clock=PlayClock(0.4, (1.1, 1.7, 2.3)))
+
+    assert run(monkeypatch, render) == 0
+    data = sidecar(sidecars_in_tmp)
+    assert data["tap_time"] == 0.4
+    assert data["frame_times"] == [1.1, 1.7, 2.3]
+    assert not any("tap_time" in n or "frame_times" in n for n in data["not_exposed"])
+
+
+def test_a_run_that_never_played_has_no_clock_and_an_old_sidecar_still_reads(
+    sidecars_in_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert run(monkeypatch, fake_render(arrive=False)) == 0
+    data = sidecar(sidecars_in_tmp)
+    assert data["tap_time"] is None and data["frame_times"] == []
+    # A sidecar from before s58-t49 has neither key; readers use .get, as the field's comment says.
+    old = {k: v for k, v in data.items() if k not in ("tap_time", "frame_times")}
+    assert old.get("tap_time") is None and old.get("frame_times", []) == []

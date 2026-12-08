@@ -1595,6 +1595,18 @@ def _save_timeout_frame(frame: bytes | None, directory: Path, *, stem: str) -> s
 
 # --- High-level flow -------------------------------------------------------
 
+class PlayClock(NamedTuple):
+    """When a play run happened, in `probe_finish_frames`' terms (s55-t59, s58-t49).
+
+    Seconds on the context's clock from the moment the before-play capture
+    returned: `tap_time` when the play tap returned, `frame_times[n]` when frame
+    n's capture returned.
+    """
+
+    tap_time: float
+    frame_times: tuple[float, ...]
+
+
 class RenderResult(NamedTuple):
     """Result of a render_course call: screenshot, placement reading, finish reading."""
 
@@ -1608,6 +1620,8 @@ class RenderResult(NamedTuple):
     # The frame before play and the last frame after it, saved beside the
     # screenshot so a verdict can be re-read (s55-t5); None when play never ran.
     play_frames: tuple[Path, Path] | None = None
+    # When play was tapped and each frame taken (s58-t49); None when play never ran.
+    play_clock: PlayClock | None = None
 
 
 PLACEMENT_KEY = "placement"
@@ -1874,10 +1888,11 @@ def render_course(
     finish = None
     trail_reading = None
     play_frames: tuple[Path, Path] | None = None
+    play_clock: PlayClock | None = None
     watch_error: AndroidAutomationError | None = None
     if detect_finish and not refusal:
         try:
-            before, frames = watch_play_run(ctx)
+            before, frames, play_clock = watch_play_run_timed(ctx)
         except AndroidAutomationError as exc:
             watch_error = exc
         else:
@@ -1923,6 +1938,7 @@ def render_course(
         finish=finish,
         trail=trail_reading,
         play_frames=play_frames,
+        play_clock=play_clock,
     )
 
 
@@ -2336,17 +2352,38 @@ def watch_play_run(
 ) -> tuple[bytes, list[bytes]]:
     """Capture the frame before play, press play, and capture until the run is over.
 
-    Returns (before, frames) for `judge_finish`.
+    Returns (before, frames) for `judge_finish`. `watch_play_run_timed` also
+    returns the clock.
+    """
+    before, frames, _ = watch_play_run_timed(ctx, max_seconds=max_seconds, max_frames=max_frames)
+    return before, frames
+
+
+def watch_play_run_timed(
+    ctx: AdbContext,
+    *,
+    max_seconds: float = PLAY_MAX_SECONDS,
+    max_frames: int = PLAY_MAX_FRAMES,
+) -> tuple[bytes, list[bytes], PlayClock]:
+    """`watch_play_run`, and when the play tap and each frame happened (s58-t49).
+
+    The clock is `probe_finish_frames.watch`'s (s55-t59): seconds on `ctx.clock`
+    from the moment the before-play capture returned; `tap_time` is when the
+    play tap returned and `frame_times[n]` when frame n's capture returned, one
+    per frame in the list.
     """
     before = capture_png(ctx, what="before play")
+    origin = ctx.clock()
     tap(ctx, PLAY_BUTTON_SAMPLE_CENTER)
     start = ctx.clock()
     last = frame_fingerprint(before)
     frames: list[bytes] = []
+    stamps: list[float] = []
     quiet = 0
     started = False
     while ctx.clock() - start < max_seconds and len(frames) < max_frames:
         png = capture_png(ctx, what=f"after play {len(frames)}")
+        stamps.append(ctx.clock())
         frames.append(png)
         fingerprint = frame_fingerprint(png)
         stop = button_shows_stop(png)
@@ -2359,4 +2396,8 @@ def watch_play_run(
         last = fingerprint
         if quiet >= PLAY_QUIET_FRAMES or (not started and len(frames) >= PLAY_START_FRAMES):
             break
-    return before, frames
+    clock = PlayClock(
+        tap_time=round(start - origin, 3),
+        frame_times=tuple(round(t - origin, 3) for t in stamps),
+    )
+    return before, frames, clock

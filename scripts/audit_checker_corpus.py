@@ -114,6 +114,27 @@ def small_as_large(course: Course) -> Course:
     return dataclasses.replace(course, layer_construction_data=layers)
 
 
+# `scripts.tower_census` (s58-t61) reads s58-t16's two fixes as these changes to the course,
+# written while s58-t16 was unmerged. The checker now makes both itself, so on it neither
+# changes a verdict. They stay until the census stops importing them.
+
+def grounded(course: Course) -> Course:
+    """Baseplates at layer_height 0, as `heights.layer_base` reads them."""
+    layers = tuple(dataclasses.replace(layer, layer_height=0.0)
+                   if layer.layer_kind in BASEPLATE_LAYER_KINDS else layer
+                   for layer in course.layer_construction_data)
+    return dataclasses.replace(course, layer_construction_data=layers)
+
+
+def pillar_tops_allowed(course: Course) -> Course:
+    """Pillars under a tile that is not a drop piece removed: the pillar-top refusal lifted
+    for those tiles and nothing else."""
+    tops = {(t.layer_id, t.local_pos) for t in placed_tiles(course) if t.kind not in DROP_ENTRANCES}
+    pillars = tuple(p for p in course.pillar_construction_data
+                    if (p.upper_layer_id, p.upper_cell_local_position) not in tops)
+    return dataclasses.replace(course, pillar_construction_data=pillars)
+
+
 def _as_is(course: Course) -> Course:
     return course
 

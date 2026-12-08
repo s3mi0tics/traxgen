@@ -1,8 +1,8 @@
 # s58-t31 — the night runner records memory before every boot
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** (written at close)
+**In one paragraph:** The night runner now reads swap and memory free before every boot and writes both, with a time, into that round's record.
 
 ## Open (written before the work)
 - **Goal:** Write swap used and memory free into `night.json` before every boot, not only when the swap rule stops the night, so the next decision on D132's swap rule has a reading for every boot (s58-t24's recommendation under every option).
@@ -18,10 +18,10 @@
 
 ## Close
 
-- **What happened:**
-- **What changed:**
-- **Evidence:**
-- **Decisions made inside the task:**
-- **For the record:**
-- **Friction:**
-- **Next:**
+- **What happened:** Added a memory_pressure reader that returns null on any failure. Before each round the runner reads memory, then swap through a wrapper that notes the value the stop rule saw, so there is one swap reading per round.
+- **What changed:** `scripts/night.py`: `RoundResult` has `swap_mb`, `memory_free_pct`, `read_at` (default null, so old night.json files load); `main` and `run_night` take `memory_free=`; the stop record carries a `before` block. `tests/test_night.py`: 6 new tests.
+- **Evidence:** 59 passed in `tests/test_night.py`; ruff clean. `task_check`: s58-t31: in scope -- 2 files changed since open commit 602e228, all declared
+- **Decisions made inside the task:** The reading is stored in the `running` record, so a round the runner died in keeps it. Only swap decides a stop; a memory failure is null.
+- **For the record:** From the next night, every round in night.json shows swap and memory free before its boot. Rounds from older nights show null.
+- **Friction:** None.
+- **Next:** After a night, compare swap_mb and memory_free_pct against boot outcomes (s58-t24's question).

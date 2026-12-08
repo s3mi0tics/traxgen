@@ -21,12 +21,23 @@ from pathlib import Path
 
 import pytest
 
+from tests.test_android_foreground import LAUNCHER_DUMP, FakeAdb, ctx_with
 from traxgen.android import (
     COORDS,
+    FRAME_STABILITY_REQUIRED_SAMPLES,
+    FRAME_STABILITY_TOLERANCE,
+    MENU_WAIT_MAX_NO_FRAME_RUN,
+    WAITS,
     Bounds,
+    FrameStability,
+    FrameUnreadableError,
     UiConditionTimeout,
+    WrongForegroundAppError,
     find_node,
+    frame_fingerprint,
+    open_share_link,
     parse_bounds,
+    wait_for_stable_frame,
     wait_until,
 )
 
@@ -215,3 +226,126 @@ def test_a_condition_that_never_holds_still_times_out() -> None:
             clock=clock,
             sleep_fn=clock.sleep,
         )
+
+
+# --- The load's polls on the device (s58-t12, plan item 3) ------------------
+#
+# `wait_for_stable_frame` on a fake device: the fake adb serves one frame per
+# screencap (its last one repeating), and `ctx_with` wires a clock that moves
+# only when the wait sleeps, so every bound below runs out in fake time.
+
+FRAMES = Path(__file__).parent / "fixtures" / "frames"
+LINK_DIALOG = (FRAMES / "load_track_link_dialog.png").read_bytes()
+MENU = (FRAMES / "main_menu_t120.png").read_bytes()
+
+
+def _png(colour: tuple[int, int, int]) -> bytes:
+    """A small solid frame: the waits read pixels, not geometry."""
+    import io
+
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    Image.new("RGB", (16, 12), colour).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+STILL = _png((40, 44, 52))
+MOVED = _png((60, 44, 52))  # 6.67 from STILL
+LOADING = _png((250, 250, 250))  # every pixel near-white
+TRUNCATED = STILL[:-12]  # a PNG cut off before its IEND chunk
+
+
+def test_a_still_course_ends_the_wait_after_the_required_samples() -> None:
+    fake = FakeAdb(screencap_pngs=[MOVED, STILL])
+    stability = wait_for_stable_frame(ctx_with(fake))
+    assert fake.screencaps_served == 1 + FRAME_STABILITY_REQUIRED_SAMPLES
+    assert stability.differences[0] > FRAME_STABILITY_TOLERANCE
+
+
+def test_a_screen_that_keeps_moving_is_bounded_and_names_its_step(tmp_path: Path) -> None:
+    """No frame is taken as settled, the wait ends at its bound, and the last frame is kept."""
+    fake = FakeAdb(screencap_pngs=[STILL, MOVED] * 50)
+    with pytest.raises(UiConditionTimeout) as caught:
+        wait_for_stable_frame(
+            ctx_with(fake), timeout=5.0, interval=0.5, step="the course", timeout_frame_dir=tmp_path
+        )
+    message = str(caught.value)
+    assert "the course to stop changing" in message
+    assert "last differences: 6.667" in message
+    assert fake.screencaps_served == 11  # t = 0, 0.5 ... 5.0
+    [saved] = tmp_path.iterdir()
+    assert saved.read_bytes() == STILL  # the eleventh frame
+
+
+def test_the_measured_tolerance_passes_a_bit_exact_course_and_refuses_menu_motion() -> None:
+    """Calibrated on frames on disk: a settled course differs by 0.0 in 224 of 227
+    pairs, and the slowest menu motion measured is 1.52. A difference of 1.0 must
+    still read as moving, and the tolerance must not be the unmeasured 0.0."""
+    assert 0.0 < FRAME_STABILITY_TOLERANCE < 1.0
+    still = FrameStability()
+    assert [still(frame_fingerprint(STILL)) for _ in range(3)] == [False, False, True]
+    menu = FrameStability()
+    a, b = frame_fingerprint(_png((40, 40, 40))), frame_fingerprint(_png((41, 41, 41)))
+    assert [menu(f) for f in (a, b, a, b, a, b)] == [False] * 6
+
+
+def test_a_truncated_frame_restarts_the_streak_rather_than_bridging_it() -> None:
+    """The two still frames before the gap do not count with the ones after it."""
+    fake = FakeAdb(screencap_pngs=[STILL, STILL, TRUNCATED, STILL])
+    wait_for_stable_frame(ctx_with(fake))
+    assert fake.screencaps_served == 3 + FRAME_STABILITY_REQUIRED_SAMPLES
+
+
+def test_three_truncated_frames_in_a_row_are_not_a_dead_device() -> None:
+    """s37 saw three in a row while the app started: a frame began to arrive each time."""
+    fake = FakeAdb(screencap_pngs=[TRUNCATED, TRUNCATED, TRUNCATED, STILL])
+    wait_for_stable_frame(ctx_with(fake))
+    assert fake.screencaps_served == 3 + FRAME_STABILITY_REQUIRED_SAMPLES
+
+
+def test_frames_that_never_arrive_end_the_wait_as_a_dead_device() -> None:
+    fake = FakeAdb(screencap_pngs=[STILL, b""])
+    with pytest.raises(FrameUnreadableError, match="came back with no frame"):
+        wait_for_stable_frame(ctx_with(fake))
+    assert fake.screencaps_served == 1 + MENU_WAIT_MAX_NO_FRAME_RUN
+
+
+def test_a_still_loading_screen_does_not_end_the_wait() -> None:
+    """2026-08-23: a still loading screen is not a loaded course."""
+    fake = FakeAdb(screencap_pngs=[LOADING] * 5 + [STILL])
+    wait_for_stable_frame(ctx_with(fake), refuse_near_white=True)
+    assert fake.screencaps_served == 5 + FRAME_STABILITY_REQUIRED_SAMPLES
+
+
+def test_a_loading_screen_that_never_clears_times_out_saying_so() -> None:
+    fake = FakeAdb(screencap_png=LOADING)
+    with pytest.raises(UiConditionTimeout, match="near-white frames: 5"):
+        wait_for_stable_frame(ctx_with(fake), refuse_near_white=True, timeout=2.0, interval=0.5)
+
+
+# --- The share link's dialog -------------------------------------------------
+
+
+def test_the_link_returns_once_its_dialog_is_on_screen() -> None:
+    fake = FakeAdb(screencap_pngs=[MENU, MENU, LINK_DIALOG])
+    arrival = open_share_link(ctx_with(fake), "ABC1234567")
+    assert arrival.polls == 3 and arrival.distance < 10.0
+    assert "after_link" not in WAITS, "the fixed 3 s is gone, not kept beside the poll"
+
+
+def test_a_link_whose_dialog_never_shows_is_bounded(tmp_path: Path) -> None:
+    fake = FakeAdb(screencap_png=MENU)
+    with pytest.raises(UiConditionTimeout, match="did not bring up its confirm dialog") as caught:
+        open_share_link(ctx_with(fake), "ABC1234567", timeout=5.0, timeout_frame_dir=tmp_path)
+    assert "(11 polls)" in str(caught.value)
+    [saved] = tmp_path.iterdir()
+    assert saved.name.startswith("link_dialog_timeout") and saved.read_bytes() == MENU
+
+
+def test_a_link_that_lost_the_app_says_so(tmp_path: Path) -> None:
+    fake = FakeAdb(screencap_png=MENU, foreground_dump=LAUNCHER_DUMP)
+    with pytest.raises(WrongForegroundAppError) as caught:
+        open_share_link(ctx_with(fake), "ABC1234567", timeout=1.0, timeout_frame_dir=tmp_path)
+    [note] = caught.value.__notes__
+    assert note.startswith("link-dialog wait:")

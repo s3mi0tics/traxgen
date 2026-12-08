@@ -38,6 +38,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 import time
 from collections import Counter
@@ -154,10 +155,21 @@ class Case:
         return self.run.name
 
 
+# The 142 runs s57-t21 scored are those on disk before s58's first deliver round; later
+# deliver folders add labelled runs, so the default set stops there (s58-t14).
+S58_FIRST_DELIVER = "20261207-224309"
+
+
+def s57_runs() -> list[Run]:
+    """`labelled_runs()` without the deliver folders saved from s58 on."""
+    return [r for r in labelled_runs()
+            if not (re.fullmatch(r"\d{8}-\d{6}", r.source) and r.source >= S58_FIRST_DELIVER)]
+
+
 def cases(runs: Iterable[Run] | None = None) -> list[Case]:
     """The labelled runs, parsed, with E6YBPSFZ9B relabelled finished."""
     out = []
-    for run in labelled_runs() if runs is None else runs:
+    for run in s57_runs() if runs is None else runs:
         course = parse_course(run.course.read_bytes())
         label = RELABELLED.get(run.name, run.label)
         out.append(Case(run, label, course, level_hidden(course)))

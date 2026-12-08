@@ -1,8 +1,8 @@
 # s58-t14 — pin s58-t6's tests to the s57 labelled set
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** (written at close)
+**In one paragraph:** s58-t6's tests counted every labelled run on disk, so s58-t1's 16 new runs turned main red (142 became 158). `eval_hidden_miss` now defaults to the runs saved before s58's first deliver folder, and its tests pass again with tonight's runs on disk.
 
 ## Open (written before the work)
 
@@ -19,10 +19,10 @@
 
 ## Close
 
-- **What happened:**
-- **What changed:**
-- **Evidence:**
-- **Decisions made inside the task:**
-- **For the record:**
-- **Friction:**
-- **Next:**
+- **What happened:** the full suite on main failed 2 tests, both in `tests/test_eval_hidden_miss.py`, on `assert 158 == 142`. Added `S58_FIRST_DELIVER` and `s57_runs()`; `cases()` uses it by default.
+- **What changed:** `scripts/eval_hidden_miss.py` only; the tests needed no change.
+- **Evidence:** `s58-t14: in scope -- 1 files changed since open commit b30df5c, all declared`; `tests/test_eval_hidden_miss.py` 22 passed; ruff clean.
+- **Decisions made inside the task:** pin the set by the deliver folder stamp, not by loosening the counts, so the 142-run numbers in the s58-t6 proposal stay reproducible.
+- **For the record:** a test that counts gitignored data on disk breaks the first time a live run adds to it; pin such sets by date or list (candidate observation).
+- **Friction:** none.
+- **Next:** none.

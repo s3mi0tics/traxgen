@@ -465,12 +465,19 @@ def grader_alarm(manifest: dict[str, Any]) -> bool:
     failed) is the boot's fault. A manifest without per-check problems is an alarm:
     unsure is a stop."""
     control = manifest.get("control") or {}
-    miss = manifest.get("planted_miss") or {}
-    if "problems" not in control or "problems" not in miss:
+    # Every planted check deliver records (s58-t59): today's `planted_miss`, and any
+    # other `planted_*` key such as s58-t20's `planted_level_miss`. `planted_miss` is
+    # always required, so an older manifest without it stays an alarm.
+    planted = {k: v for k, v in manifest.items() if k.startswith("planted_")}
+    planted.setdefault("planted_miss", {})
+    if "problems" not in control:
+        return True
+    if any(not isinstance(v, dict) or "problems" not in v for v in planted.values()):
         return True
     control_ran = control.get("error") is None
-    miss_ran = miss.get("verdict") != "no run"
-    return bool((control_ran and control["problems"]) or (miss_ran and miss["problems"]))
+    if control_ran and control["problems"]:
+        return True
+    return any(v.get("verdict") != "no run" and bool(v["problems"]) for v in planted.values())
 
 
 @dataclass(frozen=True)

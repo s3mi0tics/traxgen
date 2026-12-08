@@ -317,7 +317,7 @@ def test_a_granted_limit_still_stops_above_it(tmp_path: Path) -> None:
 def test_a_resume_keeps_the_granted_limit(tmp_path: Path) -> None:
     readings = iter([1000.0, 11000.0])
     fake = FakeDeliver([played(), played()])
-    rc, data, _ = _night(tmp_path, [ROUND8, ROUND8], fake, swap=lambda: next(readings),
+    rc, _data, _ = _night(tmp_path, [ROUND8, ROUND8], fake, swap=lambda: next(readings),
                          extra=("--swap-limit-gb", "10"))
     assert rc == 3
     folder = next((tmp_path / "night").iterdir())

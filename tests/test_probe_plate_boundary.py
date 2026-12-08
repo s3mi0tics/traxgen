@@ -394,26 +394,34 @@ class _ScriptedAdb(FakeAdb):
     The base fake returns one frame forever, which cannot express "refused, then
     fine" -- and that sequence is the entire behaviour under test.
 
-    Since s32 every attempt reads the screen *twice*: `reset_first` polls until
-    a screencap matches the main-menu signature, then the render captures its
-    frame. So screencap calls alternate -- even ones answer the menu poll with
-    the menu, odd ones serve the scripted capture frames in order, the last
-    repeating -- and `frames` still lists only the captures, as before.
+    An attempt has two phases. `reset_first` force-stops the app and polls
+    screencaps until one matches the main-menu signature, so the fake serves the
+    menu from each force-stop until that attempt's first tap. After the tap the
+    render's own reads (polls included, however many) get that attempt's scripted
+    frame, the last frame repeating. Serving by phase rather than by screencap
+    parity is what lets the render poll any number of times (s58-t22); `frames`
+    still lists only the captures, one per attempt.
     """
 
     def __init__(self, frames: list[bytes]) -> None:
         super().__init__()
         self._frames = frames
-        self.screencaps = 0
+        self._attempt = -1
+        self._tapped = True
 
     def __call__(self, cmd, **kwargs):  # type: ignore[no-untyped-def]
-        if "screencap" in " ".join(str(part) for part in cmd):
-            if self.screencaps % 2 == 0:
-                self.screencap_png = MAIN_MENU_PNG
-            else:
-                index = min(self.screencaps // 2, len(self._frames) - 1)
+        joined = " ".join(str(part) for part in cmd)
+        if "force-stop" in joined:
+            self._attempt += 1
+            self._tapped = False
+        elif "input tap" in joined:
+            self._tapped = True
+        if "screencap" in joined:
+            if self._tapped and self._attempt >= 0:
+                index = min(self._attempt, len(self._frames) - 1)
                 self.screencap_png = self._frames[index]
-            self.screencaps += 1
+            else:
+                self.screencap_png = MAIN_MENU_PNG
         return super().__call__(cmd, **kwargs)
 
 

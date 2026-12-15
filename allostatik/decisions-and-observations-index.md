@@ -161,6 +161,8 @@ D131 · The validator counts transparent levels and the stackers under them, and
 D132 · The unattended loop's five decisions (2026-12-02, s56) → decisions.md:149, body 270w
 D133 · Perpetual mode is parked; app-only perpetual is Phase 3's first step (2026-12-02, s56) → decisions.md:150, body 151w
 D134 · A played course is verified, unverified valid or rejected; deliver hands out the first two (2026-12-07, s57) **[?revised]** → decisions.md:151, body 292w
+D135 · Upgrade v0.5.0 walked by new text only (s58) → decisions.md:152, body 103w
+D136 · Upgrade-declined file (allostatik/tasks/README.md, v0.5.0, s58) → decisions.md:153, body 35w
 
 ## Observations
 

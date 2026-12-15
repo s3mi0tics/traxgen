@@ -593,3 +593,21 @@ TASK-OPEN s58-t68 base=7a09dbb scope=scripts/deliver.py,tests/test_deliver.py,tr
 TASK-CLOSED s58-t65 STOPPED
 TASK-CLOSED s58-t66 STOPPED
 TASK-CLOSED s58-t68 STOPPED
+STEP upgrade 1/5 v0.5.0 2de58247f93f11b5b755934b3de7c664ef50cd16 routine:fb7f59da4b7b from:6d2222299a2a tree:clean part1:v0.5.0 sha256:5fa2f80e1ad0 claude-md:v0.5.0 sha256:b3938bde9e9c agents-md:v0.5.0 sha256:85189dd85dd1 state-check:v0.5.0 sha256:d869f30ccaac build-index:v0.5.0 sha256:346bbbda7e6f check-entries:v0.5.0 sha256:f9f6904446a3 routine-about:v0.5.0 sha256:9ac3e4323653 routine-close:v0.5.0 sha256:047e9fa8fe99 routine-files-shape:v0.5.0 sha256:0444e1f00736 routine-first-run:v0.5.0 sha256:2251ab7be773 routine-offer-lanes:v0.5.0 sha256:942cf3668290 routine-stamps:v0.5.0 sha256:9ce7458ac4ed routine-upgrade-contract:v0.5.0 sha256:96a7d762d930
+STEP upgrade 2/5 part1:PRISTINE-STALE claude-md:PRISTINE-STALE agents-md:PRISTINE-STALE state-check:PRISTINE-STALE build-index:ABSENT check-entries:ABSENT routine-about:ABSENT routine-close:ABSENT routine-files-shape:ABSENT routine-first-run:ABSENT routine-offer-lanes:ABSENT routine-stamps:ABSENT routine-upgrade-contract:ABSENT
+STEP upgrade 3/5 part1 applied v0.5.0 sha256:5fa2f80e1ad0
+STEP upgrade 3/5 build-index placed v0.5.0 sha256:346bbbda7e6f
+STEP upgrade 3/5 check-entries placed v0.5.0 sha256:f9f6904446a3
+STEP upgrade 3/5 routine-about placed v0.5.0 sha256:9ac3e4323653
+STEP upgrade 3/5 routine-close placed v0.5.0 sha256:047e9fa8fe99
+STEP upgrade 3/5 routine-files-shape placed v0.5.0 sha256:0444e1f00736
+STEP upgrade 3/5 routine-first-run placed v0.5.0 sha256:2251ab7be773
+STEP upgrade 3/5 routine-offer-lanes placed v0.5.0 sha256:942cf3668290
+STEP upgrade 3/5 routine-stamps placed v0.5.0 sha256:9ce7458ac4ed
+STEP upgrade 3/5 routine-upgrade-contract placed v0.5.0 sha256:96a7d762d930
+STEP upgrade 3/5 claude-md applied v0.5.0 sha256:b3938bde9e9c
+STEP upgrade 3/5 agents-md applied v0.5.0 sha256:85189dd85dd1
+STEP upgrade 3/5 state-check applied v0.5.0 sha256:d869f30ccaac
+STEP upgrade 4/5 offered:1 placed:0 declined:1 deferred:0
+STEP upgrade 5/5 verified
+STEP-DONE upgrade

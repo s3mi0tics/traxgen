@@ -611,3 +611,5 @@ STEP upgrade 3/5 state-check applied v0.5.0 sha256:d869f30ccaac
 STEP upgrade 4/5 offered:1 placed:0 declined:1 deferred:0
 STEP upgrade 5/5 verified
 STEP-DONE upgrade
+CLOSED s58 2026-12-15 14:08
+STEP-BLOCKED close 6/8 push not available here

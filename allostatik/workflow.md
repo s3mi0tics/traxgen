@@ -156,7 +156,7 @@ The universal close (Part 1) runs the standard steps — from the reflective pas
 - **Sections, not files.** Name which sections changed and check them against what the session actually did. `plan.md`'s are Current state, Sequenced work, Deferred cleanup and Session log — and the Session log is the one that gets missed, because step 4's `git status` sees a modified file and cannot see a missing section inside it.
 - **Re-derive, don't re-read.** Every figure in the new prose comes from a command run against the artifact that produced it — a sidecar, a test run, a corpus probe — **in the same turn the sentence is written**. A number carried forward from earlier in the conversation is a number about whichever run was current when it was first said, which is not necessarily the run the sentence is about.
 
-*Test (state):* `scripts/close_check.py` (sequenced, not yet built) reports the changed `##` sections per file, fails if `plan.md` changed while its Session log did not, and lists the numerals in the changed hunks. Until it exists this step runs by hand, which is the weaker form and is why the script is sequenced. (Added 2026-08-26 after a close committed a missing Session log row and three figures welded from two campaigns of one experiment; see observations #37.)
+*Test (state):* `scripts/close_check.py` (built s58-t5: `uv run python -m scripts.close_check`) reports the changed `##` sections per file, fails if `plan.md` changed while its Session log did not, and lists the numerals in the changed hunks. Before s58 this step ran by hand, which is the weaker form. (Added 2026-08-26 after a close committed a missing Session log row and three figures welded from two campaigns of one experiment; see observations #37.)
 
 <!-- Project-only close steps — each with a one-line cheap test (how you confirm it ran), per the test-per-routine pattern. -->
 <!-- Example: **Refresh the published docs** — after the commit lands, run the site build and commit the output. Test (state): the build succeeds and the generated files show as committed. -->
@@ -278,6 +278,14 @@ Operational notes specific to how work runs in this project — conventions, qui
   - A non-default observation-promotion threshold (feeds the capture routine).
   - Drafting or review conventions specific to this project.
 -->
+
+## Settings
+
+Figures the routines read. `start` is what every session reads before its first reply, in bytes, as `sh allostatik/scripts/check-entries.sh start` counts it: a ratchet, not a target. When the start grows past it, trim what grew or record the new figure (Colby's yes, s58; recorded after the close moved `plan.md`'s state to `log.md`).
+
+| Setting | Figure | Read by |
+|---|---|---|
+| `start` | 177913 bytes | `check-entries.sh start`, at every open |
 
 ## Related files
 

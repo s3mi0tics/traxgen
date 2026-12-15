@@ -4,7 +4,7 @@ Project-runtime environment context. Machine-wide setup lives in the user-scope 
 
 > **Never put secrets here.** Env-var *names*, ports, and URLs are fine; actual keys, tokens, passwords, and credentials are not — these files are meant to be committed.
 
-**Last updated:** 2026-12-07 (s57)
+**Last updated:** 2026-12-15 (s58)
 
 ## Runtime
 
@@ -22,6 +22,14 @@ Project-runtime environment context. Machine-wide setup lives in the user-scope 
 - Hammerspoon is installed, so macOS-side automation is available if a workflow ever wants it.
 - The completion chime (`scripts/chime.py`, D083) is audible on this Mac -- Colby confirmed it in s37.
 - A failed `--fresh` run leaves the phone's memory report and log in `screenshots/device_evidence/`, saved before the teardown (D089, s38). The path is printed as `device evidence saved: ...`. The bare `emulator boot` and `kill` commands don't capture.
+- **Two Claude accounts on this Mac, one per terminal (s58).** traxgen moves to a second account (Claude Max) from s59.
+  - `claude-max` is an alias in `~/.zshrc`, `CLAUDE_CONFIG_DIR=$HOME/.claude-max claude`; plain `claude` stays on the old account (Ultra). Each settings folder keeps its own login, conversation records, prompt history and plugins; `/status` shows which account a terminal is on.
+  - In `~/.claude-max`, `settings.json` and `CLAUDE.md` are symlinks to `~/.claude`'s, so there is one copy, tracked in `~/.claude`'s git. `ls -l ~/.claude-max/settings.json` must still show `->`: a save that replaces the file would quietly turn the link into a copy. The old one-line settings file is kept as `settings.json.bak-s58`.
+  - Claude's auto-memory notes for traxgen were copied to `~/.claude-max/projects/-Users-colbykauk-Claude-Projects-traxgen/memory/`, so the two copies drift from here. The old account's conversation records (traxgen back to 2026-11-24, about 500 MB) stay in `~/.claude/projects/`, kept by `cleanupPeriodDays` 36500, which the linked settings give the new account too.
+  - `scripts.night_tokens` needs `--project-dir ~/.claude-max/projects/-Users-colbykauk-Claude-Projects-traxgen` on the new account (plan.md, *Named, not fixed*).
+  - An exported `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` would override both logins; neither is set (checked 2026-12-15).
+  - **Open at s58's close:** the `claude-max` folder was still signed in with the old email, because `/login`'s browser page used the browser's own claude.ai account; the fix is `/login` with the link pasted into a private window. pstack's plugin install there was not confirmed.
+  - Max usage: a 5-hour window from the first message, and a weekly limit, both shared with claude.ai and counting subagents; `/usage` shows them. Every turn re-sends the whole conversation, so `/clear` between unrelated pieces of work, and pick the model at a session's start (switching mid-session re-reads it uncached).
 - Repo lives at `/Users/colbykauk/Claude/Projects/traxgen`. (The old `~/Desktop/Hub/Projects/traxgen` checkout is deleted — anything still naming that path is stale.)
 
 - **Cowork sessions can read and write this repo directly, but cannot drive the emulator.** A Cowork session granted folder access gets a shell in a Linux VM with the repo mounted — `git`, `python3` and `uv` are present and file edits land straight on disk, so canonical-file and script edits need no paste round-trip. That VM has **no `adb`, no emulator, no network, and no view of `/Users`**, so every render, upload, test run and `git push` still has to come from this Mac. Verified 2026-08-08 by checking `command -v` rather than assuming.
@@ -44,7 +52,7 @@ Project-runtime environment context. Machine-wide setup lives in the user-scope 
 
 - **`tar -x` into the mount needs `--overwrite`.** Plain extraction fails with `Cannot open: File exists`, because tar unlinks before writing and the VM cannot delete mounted files. `--overwrite` truncates in place and works. The bridge transfer pattern that works: bundle in the cloud container, `SendUserFile` to get a `file_uuid`, `device_commit_files` to a path in the repo, `tar -xzf … --overwrite`, then **verify by md5 against the cloud clone** — and have Colby `rm` the tarball as part of a command he is already running, since the VM cannot.
 
-- **The course corpus lives at `~/Claude/Projects/traxgen-corpus/`** — `buildable_courses.json` (820 codes) + `raw/*.course` (808 files), harvested 2026-08-18 from murmelbahn: `POST /api/buildable` with a maximal sets inventory enumerates its cached corpus; `/api/course/{code}/raw` fetches bytes. Outside the repo by locked decision (`decisions.md` 2026-08-18); refetchable; the sandbox egress proxy cannot reach murmelbahn.fly.dev, so harvesting runs from this Mac. The corpus holds 14 GUIDs with more than one saved version; dedupe by GUID when per-course counts matter (s52-t16). Since s57-t4 the parser reads 700 v3-v5 and 31 v7 courses; the v2 files are refused.
+- **The course corpus lives at `~/Claude/Projects/traxgen-corpus/`** — `buildable_courses.json` (820 codes) + `raw/*.course` (808 files), harvested 2026-08-18 from murmelbahn: `POST /api/buildable` with a maximal sets inventory enumerates its cached corpus; `/api/course/{code}/raw` fetches bytes. Outside the repo by locked decision (`decisions.md` 2026-08-18); refetchable; the sandbox egress proxy cannot reach murmelbahn.fly.dev, so harvesting runs from this Mac. The corpus holds 14 GUIDs with more than one saved version; dedupe by GUID when per-course counts matter (s52-t16). Since s57-t4 the parser reads 700 v3-v5 and 31 v7 courses; the v2 files are refused. s58-t10's count: 808 files, 700 v3-v5, 31 v7 and 77 v2; 25 duplicate files of 14 courses; `FLW4TMLP5V` in it is traxgen's own upload.
 - **The MCP allowlist is the standing permission grant.** Currently: `Claude/Projects/traxgen`, `Desktop/Hub/Projects/claude-config`, `Desktop/Hub/repos.nosync/mec-safety-program`. Anything an agent can reach on this Mac without a fresh prompt is in that list — it is the one dial worth reviewing deliberately, and keeping it repo-scoped means the blast radius of any agent mistake is a `git restore` away. (Two of those three roots are for other projects; a traxgen-only session does not need them. Pruning is hygiene, not urgency. **2026-08-18:** the `Desktop/Hub/Projects/claude-config` root is confirmed an *empty husk* — canonical claude-config moved to `~/Claude/Projects/claude-config`. **2026-10-22 (s42): that's stale too. The global preferences' canonical home is now `~/Claude/Projects/personal-layer/` (`global_preferences.md`).** Pointer fixes outside this repo go to the Allostatik project, not from here (`workflow.md`, Working notes). Repoint it when next in the MCP settings; until then the L1 drift check needs a folder grant or a paste.)
 
 - **A claude.ai cloud session pushes only when the repo is attached to it** (s40). Its git proxy refused a push with `403 ... not in this session's authorized repository set`; the box itself has network. That corrects s39's "this box cannot push". The same proxy refuses `gravitrax.link.ravensburger.com` and `murmelbahn.fly.dev`, so uploads and course fetches run on the Mac or in the container. Measured 2026-10-05 and 06.
@@ -62,6 +70,17 @@ Project-runtime environment context. Machine-wide setup lives in the user-scope 
 - *(Fixed s49, D105.)* ~~Finish readings on a course with a switch are not evidence~~: `judge_finish` counts sparkles now, and the lever's streaks are not sparkles. `frames.json` carries `finish_sparkles` beside `finish_peak`.
 - **Read the Mac's memory before blaming the emulator** (s49, #70). `sysctl vm.swapusage` and `uptime`; on 2026-11-02 swap was 18.4 of 19.5 GB used and every emulator boot failed its first app launch. In Activity Monitor: the Memory tab's *Memory Pressure* graph (green, yellow, red) and *Swap Used*. BambuStudio (~5 GB) and Docker's virtual machines (~9 GB) are the big ones to quit before a render session.
 
+- **s58 tools.**
+  - `caffeinate -di uv run python -m scripts.night --until HH:MM [--plan FILE [--repeat]]` runs a night; `--dry-run` first shows the schedule and the command; `--resume screenshots/night/<stamp>` carries on (s58-t2). Its record is `screenshots/night/<stamp>/night.json`, each round with swap, memory free and `load_avg` read before its boot (s58-t31, t64). A plan entry can be a probe round, with `probe`, `runs`, `judge` and `declared`; it uploads nothing (s58-t53). `scripts.night_report` reads a night, probe rounds included (s58-t54).
+  - `uv run python -m scripts.night_tokens --since <time> [--until <time>] [--project-dir DIR]`: token counts, not dollars; run it from the main repo, not a worktree (s58-t3).
+  - `uv run python -m scripts.affected_tests [--base REF] [--run]`: the tests of every file that imports what changed; run it before calling a change done (s58-t39). It does not see a module run by name in a subprocess (`python -m scripts.x`).
+  - `uv run python -m scripts.close_check [--base REV]`: the close's read-back check (s58-t5).
+  - `deliver` writes `uploads.json` per upload and takes `--out DIR` (s58-t2).
+  - Probes: `scripts.probe_level_miss` (s58-t4); `scripts.probe_hidden_miss [--upload | --judge | --cut]` (s58-t30); `scripts.eval_hidden_miss [--all] [--search STRIDE]`, `--all` about 15 minutes (s58-t6); `scripts.probe_threeway_rail` and `scripts.probe_spiral_height`, each with `--judge` (s58-t17).
+  - `scripts.piece_timing` prints the stop-square fit and the trail fit side by side; `--plan [--count N] [--plays N] [--handed-out-only]` picks a replay for the trail fit; about 40 s (s58-t8, t26).
+  - Race: `uv run python -m scripts.race_search [--upload] [--search]` (s58-t44); `scripts.race_result --manifest PATH` (s58-t50).
+  - Sidecars carry `polled_steps` (s58-t32), `tap_time` and `frame_times` (s58-t49); older ones lack them, so read with `.get(...)`. Adding a field does not bump `SIDECAR_VERSION`.
+  - An upload needs only `Content-Type`; the other headers were tested one at a time, not together (s58-t36).
 - **s57 tools.**
   - `uv run python -m scripts.night_coverage [--since STAMP] [--palettes K]`, about 35 s: which placements no handed-out course has held (s57-t3).
   - `uv run python -m scripts.deliver --cover [--dry-run]` aims the picks at those placements, about 45 s for the cover walk (s57-t18). Its codes are labelled verified or unverified valid (D134, s57-t21).
@@ -97,6 +116,9 @@ Project-runtime environment context. Machine-wide setup lives in the user-scope 
 
 ## Gotchas (each learned the hard way)
 
+- **A steep rail behind a tall pad looks the same in `before.png` drawn or not** (s58-t43). Judge from whether the pad released a marble: pixel change at the pad head, frame by frame, read 0 against 59 to 544 on those boards.
+- **A level board's drop piece belongs at the level's NW corner** (s58-t17). At the E corner, where `height_pieces` puts it, the CATCH sends the marble screen-up and the goal is drawn under the level.
+- **`night.json`'s round folders are absolute paths into the worktree that ran them**, so they go stale once the worktree is removed (s58-t25).
 - **Agent worktrees refuse compound shell commands** (s57, in most task reports): heredocs that write a file and run it, `cd ... && ...`, `time` wrappers and shell-variable paths come back "too complex to verify". Write the file with the Write or Edit tool, then run it in its own Bash call, paths spelled out.
 - **If the suite's progress dots show stray `F`s, read `--junitxml`**, not the dots (s57-t1).
 - **A scratch file named `inspect.py` shadows the standard library** (s57-t3).

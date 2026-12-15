@@ -163,6 +163,7 @@ D133 · Perpetual mode is parked; app-only perpetual is Phase 3's first step (20
 D134 · A played course is verified, unverified valid or rejected; deliver hands out the first two (2026-12-07, s57) **[?revised]** → decisions.md:151, body 292w
 D135 · Upgrade v0.5.0 walked by new text only (s58) → decisions.md:152, body 103w
 D136 · Upgrade-declined file (allostatik/tasks/README.md, v0.5.0, s58) → decisions.md:153, body 35w
+D137 · One-night swap exception: 10 GB for the night of 2026-12-07 to 08 only (s58) → decisions.md:154, body 72w
 
 ## Observations
 
@@ -277,3 +278,11 @@ kind. Promotion means three or more firings across separate sessions.*
 #100 · **An outlier group with a gap before it is its own population.** → observations.md:218, body 34w
 #101 · **Frame times exist only from s55-t59 on.** → observations.md:220, body 38w
 #102 · **A check designed on one kind of board needs its counter-case before it ships.** → observations.md:222, body 52w
+#103 · **A night's token cost is set by the parallel agents and the supervising session, not by the runner.** → observations.md:226, body 67w
+#104 · **Merging a branch after only its own tests broke other code.** → observations.md:228, body 56w
+#105 · **A test that counts data on disk breaks the first time a live run adds to it.** → observations.md:230, body 11w
+#106 · **Attack the premise.** → observations.md:232, body 45w
+#107 · **A fit is only as good as its weakest "drawn".** → observations.md:234, body 34w
+#108 · **Two rules that tie on every labelled run can still differ a lot on the courses the loop will play.** → observations.md:236, body 20w
+#109 · **A permission rule with no test of it never worked.** → observations.md:238, body 48w
+#110 · **The start outgrew Claude Code's instruction limit, and nothing of ours noticed.** → observations.md:240, body 61w

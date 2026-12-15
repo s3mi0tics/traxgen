@@ -1,8 +1,8 @@
 # s58-t68 — why a rails round placed no rails, and why two rounds drew the same picks
 
-**Status:** OPEN
+**Status:** STOPPED -- the usage limit ended the agent before any work; the bug is open and first in line for the next session.
 
-**In one paragraph:** (written at close)
+**In one paragraph:** The agent had not changed a file when the usage limit stopped it. The two defects s58-t67 found -- a `--rails` round that placed no rails, and a round that replayed an earlier round's picks -- are unexplained and unfixed.
 
 ## Open (written before the work)
 
@@ -19,10 +19,10 @@
 
 ## Close
 
-- **What happened:**
-- **What changed:**
-- **Evidence:**
-- **Decisions made inside the task:**
-- **For the record:**
-- **Friction:**
-- **Next:**
+- **What happened:** Nothing reached disk; the worktree was clean at the open commit and was removed with its branch.
+- **What changed:** Main: this report and the ledger only.
+- **Evidence:** `git -C <worktree> status` was clean at c9d03dc before removal.
+- **Decisions made inside the task:** None.
+- **For the record:** s58-t67's defects stand: block B's round 3 (`--rails --max-rails 2`) placed no rails; round 6 replayed round 3's ten courses, so 5 of 22 hand-outs were repeats; never-played codes were labelled rejected (a proposal for Colby's gate, not a fix).
+- **Friction:** The account's weekly usage limit ran out at about 02:30 on 2026-12-08 while the agent was working; the agent failed mid-step and wrote nothing back. Closed by the main session at the s58 close, 2026-12-15, at Colby's word to close s58.
+- **Next:** This task's open half, unchanged, as the next session's first task: it blocks a clean unattended night.

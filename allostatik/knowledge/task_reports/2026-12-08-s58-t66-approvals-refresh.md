@@ -1,8 +1,8 @@
 # s58-t66 — the approvals branch and the decisions page, brought up to date
 
-**Status:** OPEN
+**Status:** STOPPED -- the usage limit ended the agent mid-work; branch `s58-t66` holds s58-t60's six plus s58-t56, suite not run on it.
 
-**In one paragraph:** (written at close)
+**In one paragraph:** The agent merged s58-t60 (the six waiting branches) and s58-t56 onto `s58-t66` with two companion fixes, then stopped at the usage limit before merging s58-t58 and s58-t63, running the full suite, or updating the decisions page.
 
 ## Open (written before the work)
 
@@ -19,10 +19,10 @@
 
 ## Close
 
-- **What happened:**
-- **What changed:**
-- **Evidence:**
-- **Decisions made inside the task:**
-- **For the record:**
-- **Friction:**
-- **Next:**
+- **What happened:** Merged `s58-t60` (07661b5), kept `grounded` and `pillar_tops_allowed` for `tower_census` (92a65d5), merged `s58-t56` (d3d9e1f), and made s58-t48's stem-loop test read s58-t56's switch guard (b0db7c3). `s58-t58` and `s58-t63` are not on the branch; the decisions page was not touched.
+- **What changed:** Main: this report and the ledger only. Branch `s58-t66` at b0db7c3.
+- **Evidence:** `git merge-base --is-ancestor` on `s58-t66`: s58-t56 yes, s58-t58 no, s58-t63 no. The full suite was not run on the branch, so it is unverified.
+- **Decisions made inside the task:** Inside the agent's run: keep both sides of the `tower_census` helpers rather than drop one (92a65d5).
+- **For the record:** The approvals branch for Colby is still `s58-t60` (suite 2,338 passed, s58-t60's report); `s58-t66` is a partial refresh of it, unverified.
+- **Friction:** The account's weekly usage limit ran out at about 02:30 on 2026-12-08 while the agent was working; the agent failed mid-step and wrote nothing back. Closed by the main session at the s58 close, 2026-12-15, at Colby's word to close s58.
+- **Next:** Once Colby has made his calls on `allostatik/knowledge/docs/s58-decisions-for-colby.md`, merge what he approves straight onto main instead of refreshing a combined branch.

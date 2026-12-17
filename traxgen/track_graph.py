@@ -34,7 +34,7 @@ kind, a rail end on a pillar or above a piece's ground port -- reads UNMEASURED.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from types import MappingProxyType
 
@@ -145,11 +145,15 @@ CROSS_TRACKS: Mapping[int, int] = MappingProxyType({1: 4, 4: 1, 2: 5, 5: 2})
 # passes SWITCH_LEFT by 0 -> 2, its side 4 passes to 2, which is SWITCH_RIGHT's
 # table, and the mirror. So the kind is the lever's starting position, and a
 # second marble's path depends on which marble arrives first -- timing the
-# checker does not model. A course where a switch could see a second marble
-# reads UNMEASURED.
+# checker does not model. A course where a second marble reaches a switch reads
+# UNMEASURED. Where the pad releases several marbles and each switch is reached
+# by one, the one-marble tables decide, and the verdict carries the *switch, one
+# marble* mark (Colby's call 8, s59-t5).
 SWITCH_LEFT_TRACKS: Mapping[int, int | None] = MappingProxyType({0: 2, 2: 4, 4: None})
 SWITCH_RIGHT_TRACKS: Mapping[int, int | None] = MappingProxyType({4: 2, 2: 0, 0: None})
 SWITCH_KINDS: frozenset[TileKind] = frozenset({TileKind.SWITCH_LEFT, TileKind.SWITCH_RIGHT})
+# How the reason starts where a second marble reaches a switch (s59-t5).
+SECOND_MARBLE = "a second marble reaches"
 
 
 class TrackStatus(Enum):
@@ -171,11 +175,18 @@ class Doorway:
 
 @dataclass(frozen=True, slots=True)
 class TrackVerdict:
-    """The answer, why, and the doorway where it was decided (None for a whole-course reason)."""
+    """The answer, why, and the doorway where it was decided (None for a whole-course reason).
+
+    `switch_one_marble` is the *switch, one marble* mark: the pad releases several
+    marbles onto a course with a switch, and no switch is reached by more than one.
+    D104's old guard refused every such course; the mark keeps them findable as a
+    group, so they can be checked again together (Colby's call 8, s59-t5).
+    """
 
     status: TrackStatus
     reason: str
     at: Doorway | None = None
+    switch_one_marble: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -509,7 +520,8 @@ def _on_uncompleted_half_hole(tile: PlacedTile, board: Board) -> bool:
 
 
 class _Walk:
-    """One depth-first walk; `on_route` holds the doorways of the route being followed."""
+    """One depth-first walk; `on_route` holds the doorways of the route being followed, and
+    `switches_met` each switch the walk arrived at, with the doorway it first arrived by."""
 
     def __init__(
         self,
@@ -530,21 +542,52 @@ class _Walk:
         self.below_heights = below_heights or {}
         self.on_route: set[Doorway] = set()
         self.done: set[Doorway] = set()
+        self.switches_met: dict[PlacedTile, Doorway] = {}
 
     def launch(self, starter: PlacedTile) -> TrackVerdict:
         through = self.rules[starter.kind](starter, None, self.board)
+        marked = False
         if any(t.kind in SWITCH_KINDS for t in self.by_cell.values()):
-            marbles = sum(1 for e in through.exits if self._accepts(starter, e))
-            if marbles > 1:
-                return TrackVerdict(
-                    TrackStatus.UNMEASURED,
-                    f"{marbles} marbles on a course with a switch: which reaches it first "
-                    "decides its lever (s48-t4)",
-                )
-        verdict = self._leave(starter, through, at=None)
-        if verdict is not None:
-            return verdict
-        return TrackVerdict(TrackStatus.VALID, "every route ends in a goal")
+            ports = [e for e in sorted(through.exits) if self._accepts(starter, e)]
+            if len(ports) > 1:
+                shared = self._second_marble_at_a_switch(starter, ports)
+                if shared is not None:
+                    return shared
+                marked = True
+        verdict = self._leave(starter, through, at=None) or TrackVerdict(
+            TrackStatus.VALID, "every route ends in a goal"
+        )
+        return replace(verdict, switch_one_marble=True) if marked else verdict
+
+    def _second_marble_at_a_switch(
+        self, starter: PlacedTile, ports: list[int]
+    ) -> TrackVerdict | None:
+        """UNMEASURED where two of the pad's marbles reach one switch: which arrives first
+        decides its lever (s48-t4). Each marble is walked alone, with every lever as it
+        starts, so a marble whose route joins another's counts every switch past the join.
+        Arriving counts, whether or not the switch takes the marble in or the step is measured.
+
+        Sound because a marble's route can differ from its walk only at a switch another
+        marble passed first; with no switch shared, every route is its walk, in any order.
+        """
+        reached: set[PlacedTile] = set()
+        for port in ports:
+            alone = _Walk(
+                self.by_cell, self.rules, self.board, self.heights, self.rails, self.below,
+                self.below_heights,
+            )
+            alone._enter(starter, port)
+            for switch, door in alone.switches_met.items():
+                if switch in reached:
+                    cell = (switch.world_pos.y, switch.world_pos.x)
+                    return TrackVerdict(
+                        TrackStatus.UNMEASURED,
+                        f"{SECOND_MARBLE} the {switch.kind.name} at {cell}: which reaches it "
+                        "first decides its lever (s48-t4)",
+                        door,
+                    )
+            reached |= alone.switches_met.keys()
+        return None
 
     def _leave(self, tile: PlacedTile, through: Through, at: Doorway | None) -> TrackVerdict | None:
         """Follow every way out of `tile`; an INVALID verdict, or None if none was found."""
@@ -641,6 +684,8 @@ class _Walk:
         """The marble leaves `tile` by `side`, by a rail or into the neighbouring cell."""
         door, blocked, behind = self._across(tile, side)
         nxt = door.cell
+        if behind is not None and behind.kind in SWITCH_KINDS:
+            self.switches_met.setdefault(behind, door)
         if blocked is not None and blocked.startswith(UNMEASURED_STEP):
             return TrackVerdict(TrackStatus.UNMEASURED, blocked, door)
         if blocked is not None:

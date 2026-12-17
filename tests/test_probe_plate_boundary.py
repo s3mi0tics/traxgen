@@ -496,6 +496,22 @@ def test_the_screenshot_is_not_named_png_png(tmp_path) -> None:
     assert Path(arm.screenshot).name == f"{arm.label}_try1.png"
 
 
+def test_the_render_opens_the_course_by_share_link(tmp_path) -> None:
+    """The phone gets the arm's share link and no typed code (s59-t21).
+
+    The typed route garbled codes in s41-t3. `probe_half_hole` renders through
+    this function too, so this pins both probes.
+    """
+    fake = _ScriptedAdb([LIVE_FRAME])
+    arm = _arm()
+
+    render_arm(ctx_with(fake), arm, tmp_path)
+
+    assert arm.placement is not None
+    assert fake.has(lambda c: "am start" in c and f"/code/{arm.code}" in c)
+    assert not fake.has(lambda c: "input text" in c)
+
+
 def test_each_attempt_writes_its_own_frame(tmp_path) -> None:
     """The refused frame must survive on disk: it is the diagnosis (s21's lesson),
     and its distance is a new observation of the refused class."""

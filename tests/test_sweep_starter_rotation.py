@@ -563,14 +563,7 @@ def _render_calls(module: str) -> list[ast.Call]:
     "module",
     [
         "probe_plate_membership",
-        pytest.param(
-            "probe_plate_boundary",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="s59-t20 held it back: the fake device in "
-                "tests/test_probe_plate_boundary.py never shows the link dialog",
-            ),
-        ),
+        "probe_plate_boundary",
         "sweep_goal_rotation",
         "sweep_parity_model",
         "sweep_side_hex_rot",

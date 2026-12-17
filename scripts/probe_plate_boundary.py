@@ -277,6 +277,7 @@ def render_arm(ctx: AdbContext, arm: Arm, output_dir: Path) -> None:
                 screenshot_name=f"{arm.label}_try{attempt}",
                 detect_placement=True,
                 reset_first=True,
+                by_link=True,
                 # Recorded as the menu arrives, so a render that fails after
                 # the wait still keeps what the wait saw (D085).
                 on_menu=lambda arrival: arm.menu_arrivals.append(

@@ -27,9 +27,12 @@ The user story (vision.md) end to end:
    end in the goal; **unverified valid** when the track rules (`check_course`) call it
    VALID, its play button read active and the reader cannot tell; **rejected** when a
    trail is seen to end elsewhere, the button is pale, or the run never played. The
-   burst is recorded beside the label and never decides it. An unverified-valid
-   course whose goal the camera cannot see is marked `goal_hidden` in its row and in
-   deliver.json's `goal_hidden` list: the bucket the rules verify later (Colby, s59);
+   burst is recorded beside the label and never decides it. Two marks, Colby's
+   buckets (s59), sit in each row that played and in a deliver.json list of the
+   handed-out codes that carry them, and never change a label: `goal_hidden`, an
+   unverified-valid course whose goal the camera cannot see, which the rules verify
+   later; and `switch_one_marble`, a course the checker let in past its narrowed
+   switch guard (`TrackVerdict.switch_one_marble`, s59-t5);
 5. hand out verified and unverified-valid codes, verified first, at most `--count`,
    each labelled (Colby, s57: "use our valid track rules as a higher priority than
    can we see the ending. The ending is just for verification."). A seen miss is never
@@ -53,7 +56,9 @@ what it uploaded; s58-t2), played.json (codes and runs, written before judging),
 deliver.json (with the verdicts and the grader, each grader check's `problems` beside
 it) and grader/<code>/ for the control's and the planted misses' frames.
 The last stdout lines are the delivered share codes, one per line, a verified code
-alone and an unverified one followed by `unverified valid`. Exit 0 when at
+alone and an unverified one followed by `unverified valid`; a marked code is followed
+by its label and its marks, as `CODE unverified valid, goal hidden` or
+`CODE verified, switch one marble`. Exit 0 when at
 least `--count` were delivered, 3 when fewer, 5 when the grader failed its own check
 (nothing delivered).
 
@@ -72,11 +77,16 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from scripts.night_coverage import (
+    GOAL_HIDDEN,
+    MARKS,
+    SWITCH_ONE_MARBLE,
     CoverPool,
     Placement,
     cover_pool,
     greedy_cover,
     label,
+    mark_words,
+    marks_of,
     seen_placements,
 )
 from traxgen.__main__ import SETS, palette, parse_pieces
@@ -354,8 +364,8 @@ def judge(candidate: Candidate, folder: Path, record: dict[str, object]) -> dict
     trail = read_run(before, shots, candidate.course)
     burst = judge_finish(before, shots)
     status, source = decide_finish(trail, burst)
-    labelled = label_run(trail, burst, placement=placement_of(record),
-                         rules=check_course(candidate.course))
+    rules = check_course(candidate.course)
+    labelled = label_run(trail, burst, placement=placement_of(record), rules=rules)
     return {
         "verdict": status.value,
         "source": source,
@@ -368,7 +378,8 @@ def judge(candidate: Candidate, folder: Path, record: dict[str, object]) -> dict
         "label": labelled.label.value,
         "label_reason": labelled.reason,
         "label_burst": labelled.burst,
-        "goal_hidden": labelled.goal_hidden,
+        GOAL_HIDDEN: labelled.goal_hidden,
+        SWITCH_ONE_MARBLE: rules.switch_one_marble,
         "delivered": labelled.label in HANDED_OUT,
     }
 
@@ -636,7 +647,7 @@ def main(
          "delivered": [r["code"] for r in delivered],
          "unverified": [r["code"] for r in delivered
                         if r.get("label") == FinishLabel.UNVERIFIED_VALID.value],
-         "goal_hidden": [r["code"] for r in delivered if r.get("goal_hidden")]},
+         **{m: [r["code"] for r in delivered if r.get(m)] for m in MARKS}},
         indent=2) + "\n")
     for r in rows:
         print(f"{r['name']} {r['code']}: {r.get('label')} ({r.get('label_reason')}); "
@@ -650,8 +661,10 @@ def main(
     print(f"delivered {len(delivered)} of {args.count} wanted ({len(rows)} played)",
           file=sys.stderr)
     for r in delivered:
+        marks = marks_of(r)
         unverified = r.get("label") == FinishLabel.UNVERIFIED_VALID.value
-        print(f"{r['code']} {FinishLabel.UNVERIFIED_VALID.value}" if unverified else r["code"])
+        tail = f" {r['label']}{mark_words(marks)}" if unverified or marks else ""
+        print(f"{r['code']}{tail}")
     return 0 if len(delivered) >= args.count else EXIT_SHORT
 
 

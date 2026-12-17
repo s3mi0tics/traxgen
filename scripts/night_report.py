@@ -10,7 +10,8 @@ Reads `night.json` and each round's `deliver.json` (a round's recorded folder is
 first; if it is gone, the deliver folder of the same name beside the night folder).
 `--also` adds deliver folders run outside the runner. Prints rounds and how each
 ended, the codes (verified first, one per line, each once however many rounds list
-it; a code in the goal-hidden bucket followed by `goal hidden`, s59), coverage of the
+it; a code in one of Colby's buckets followed by `goal hidden` or `switch one marble`,
+s59, read from night.json when its round's folder is gone), coverage of the
 placements the search can make, uploads, boots, each swap wait after three dead boots
 (s59), the stop reason, and the night's tokens (`night_tokens`, from the window's
 transcripts).
@@ -35,6 +36,9 @@ from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 
 VERIFIED = night_coverage.VERIFIED
 UNVERIFIED = night_coverage.UNVERIFIED
+MARKS = night_coverage.MARKS
+GOAL_HIDDEN = night_coverage.GOAL_HIDDEN
+SWITCH_ONE_MARBLE = night_coverage.SWITCH_ONE_MARBLE
 
 # Same depth `night_coverage` defaults to, so "wanted" means what its table means.
 MAX_MIDDLE = 2
@@ -55,7 +59,7 @@ class Folder:
 @dataclass
 class Report:
     codes: dict[str, str] = field(default_factory=dict)  # code -> label, first seen wins
-    goal_hidden: set[str] = field(default_factory=set)  # codes in the goal-hidden bucket
+    marks: dict[str, frozenset[str]] = field(default_factory=dict)  # code -> its buckets
     courses: list[night_coverage.HandedOut] = field(default_factory=list)
     lines: list[str] = field(default_factory=list)
     uploads: int = 0
@@ -83,22 +87,22 @@ def read_folder(path: Path) -> Folder:
 
 
 def add_codes(report: Report, manifest: dict) -> None:
-    """The folder's handed-out codes, each once; a code's label is its first sighting's."""
+    """The folder's handed-out codes, each once; a code's label and marks are its first
+    sighting's."""
     unverified = set(manifest.get("unverified", []))
-    hidden = set(manifest.get("goal_hidden", []))
+    marked = night_coverage.mark_lists(manifest)
     rows = {r.get("code"): r for r in manifest.get("rows", [])}
     for code in manifest.get("delivered", []):
         if code in report.codes:
             continue
         report.codes[code] = UNVERIFIED if code in unverified else VERIFIED
-        if code in hidden:
-            report.goal_hidden.add(code)
+        report.marks[code] = frozenset(m for m, codes in marked.items() if code in codes)
         if code in rows:
             # A row whose route cannot be read still counts as a code.
             with contextlib.suppress(KeyError, ValueError, TypeError):
                 report.courses.append(night_coverage.HandedOut(
                     code, "", manifest.get("palette"), night_coverage.route_of(rows[code]),
-                    report.codes[code], code in hidden))
+                    report.codes[code], report.marks[code]))
 
 
 def probe_line(r: dict) -> str:
@@ -198,16 +202,21 @@ def build(night_folder: Path, also: list[Path], *, wanted: Callable[[], set] | N
     for folder in folders:
         if folder.manifest is not None:
             add_codes(rep, folder.manifest)
-    # A round's folder that is gone still has its codes in night.json.
+    # A round's folder that is gone still has its codes, and since s59 their marks, in
+    # night.json.
     for h in night.get("handed_out", []):
-        rep.codes.setdefault(h["code"], h["label"])
+        if h["code"] not in rep.codes:
+            rep.codes[h["code"]] = h["label"]
+            rep.marks[h["code"]] = night_coverage.marks_of(h)
 
     ordered = sorted(rep.codes.items(), key=lambda kv: kv[1] != VERIFIED)
     n_ver = sum(1 for _, lab in ordered if lab == VERIFIED)
-    hidden = f", {len(rep.goal_hidden)} of them goal hidden" if rep.goal_hidden else ""
+    hidden = sum(GOAL_HIDDEN in m for m in rep.marks.values())
+    switch = sum(SWITCH_ONE_MARBLE in m for m in rep.marks.values())
     out.append(f"codes: {len(ordered)} ({n_ver} verified, {len(ordered) - n_ver} unverified valid"
-               f"{hidden})")
-    out += [f"{code}  {lab}" + (", goal hidden" if code in rep.goal_hidden else "")
+               + (f", {hidden} of them {MARKS[GOAL_HIDDEN]}" if hidden else "")
+               + (f"; {switch} {MARKS[SWITCH_ONE_MARBLE]}" if switch else "") + ")")
+    out += [f"{code}  {lab}{night_coverage.mark_words(rep.marks[code])}"
             for code, lab in ordered]
     out.append(coverage_line(rep.courses, wanted))
     out.append(f"uploads: {rep.uploads} (cap {night.get('upload_cap', '?')})")

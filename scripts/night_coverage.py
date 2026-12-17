@@ -27,7 +27,9 @@ course is *verified* (its trail seen to end in the goal) or *unverified valid* (
 rules pass, the button is active, the reader cannot tell): coverage counts both, and
 the placements only unverified courses hold are listed on their own line. An
 unverified course whose goal the camera cannot see (the row's ``goal_hidden``, s59)
-is listed with ``goal hidden``: the bucket the rules verify later. A row
+is listed with ``goal hidden``: the bucket the rules verify later. One the checker
+let in past its narrowed switch guard (``switch_one_marble``, s59-t5) is listed with
+``switch one marble``, and the first line counts both buckets (`MARKS`). A row
 with no ``label`` was written before s57-t21, when only verified courses were
 handed out, and reads as verified. Three layouts are read:
 rows with ``rails`` (from, direction, drop), rows with the older single
@@ -49,6 +51,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from traxgen.__main__ import SETS
 from traxgen.boards import STANDARD_SQUARE
@@ -63,8 +66,36 @@ DELIVER_ROOT = Path("screenshots/deliver")
 VERIFIED = "verified"
 UNVERIFIED = "unverified valid"
 
+# Colby's buckets (s59 calls 3, 5 and 8), each a key on deliver.json's rows and on
+# night.json's handed-out entries, and a top-level deliver.json list of the handed-out
+# codes that carry it. `goal_hidden`: unverified valid because the camera cannot see the
+# goal (s59-t3). `switch_one_marble`: the checker's mark on a course its narrowed switch
+# guard let back in (`TrackVerdict.switch_one_marble`, s59-t5). A file written before a
+# mark existed lacks its key, which reads as unmarked. The value is what a report prints.
+GOAL_HIDDEN = "goal_hidden"
+SWITCH_ONE_MARBLE = "switch_one_marble"
+MARKS = {GOAL_HIDDEN: "goal hidden", SWITCH_ONE_MARBLE: "switch one marble"}
+
 # A placement: (kind, axis, value), axis one of "rotation", "rail", "raised".
 Placement = tuple[TileKind, str, int | bool]
+
+
+def marks_of(record: Mapping[str, object]) -> frozenset[str]:
+    """The marks a deliver.json row or a night.json handed-out entry carries."""
+    return frozenset(m for m in MARKS if record.get(m))
+
+
+def mark_lists(manifest: Mapping[str, Any]) -> dict[str, set[str]]:
+    """deliver.json's top-level mark lists as sets of codes; a list the file predates is
+    left out, so a reader can tell "not marked" from "not recorded"."""
+    return {m: set(manifest[m]) for m in MARKS if m in manifest}
+
+
+def mark_words(marks: Iterable[str]) -> str:
+    """`, goal hidden, switch one marble`: a code's marks as a report prints them after
+    its label, in `MARKS`' order; empty for an unmarked code."""
+    held = set(marks)
+    return "".join(f", {words}" for m, words in MARKS.items() if m in held)
 
 
 @dataclass(frozen=True)
@@ -76,9 +107,7 @@ class HandedOut:
     palette: str | None
     route: Route
     label: str = VERIFIED
-    # Unverified valid because the camera cannot see the goal (deliver.json's
-    # `goal_hidden`, s59); rows written before s59 lack it.
-    goal_hidden: bool = False
+    marks: frozenset[str] = frozenset()  # keys of `MARKS`
 
 
 def placements(route: Route) -> set[Placement]:
@@ -141,7 +170,7 @@ def handed_out(root: Path, since: str | None = None) -> Iterator[HandedOut]:
                     manifest.get("palette"),
                     route_of(row),
                     row.get("label", VERIFIED),
-                    row.get("goal_hidden", False),
+                    marks_of(row),
                 )
 
 
@@ -368,12 +397,14 @@ def main(argv: list[str] | None = None, *, root: Path = DELIVER_ROOT) -> int:
 
     runs = len({c.stamp for c in courses})
     unverified = [c for c in courses if c.label != VERIFIED]
-    hidden = sum(1 for c in unverified if c.goal_hidden)
+    hidden = sum(1 for c in unverified if GOAL_HIDDEN in c.marks)
+    switch = sum(1 for c in courses if SWITCH_ONE_MARBLE in c.marks)
     print(
         f"{len(courses)} handed-out course(s) from {runs} deliver run(s) under {root}"
         + (f" since {args.since}" if args.since else "")
         + f": {len(courses) - len(unverified)} verified, {len(unverified)} unverified valid"
-        + (f" ({hidden} goal hidden)" if hidden else "")
+        + (f" ({hidden} {MARKS[GOAL_HIDDEN]})" if hidden else "")
+        + (f"; {switch} {MARKS[SWITCH_ONE_MARBLE]}" if switch else "")
     )
     lines, missing = report(wanted, seen, kinds, shaky)
     print("\n".join(lines))
@@ -394,7 +425,7 @@ def main(argv: list[str] | None = None, *, root: Path = DELIVER_ROOT) -> int:
             + ", ".join(label(p) for p in want_shaky)
         )
     for c in unverified:
-        print(f"  unverified: {c.code} ({c.stamp})" + (", goal hidden" if c.goal_hidden else ""))
+        print(f"  unverified: {c.code} ({c.stamp}){mark_words(c.marks)}")
 
     status = 0
     print(

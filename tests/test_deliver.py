@@ -21,6 +21,7 @@ from traxgen import android
 from traxgen import trail as trail_mod
 from traxgen.__main__ import palette, parse_pieces
 from traxgen.android import FinishReading, FinishStatus
+from traxgen.hex import HexVector
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 from traxgen.route_search import Route
 from traxgen.track_graph import TrackStatus, TrackVerdict, check_course
@@ -740,6 +741,64 @@ def test_a_course_whose_goal_is_hidden_is_stored_in_the_goal_hidden_bucket(
         ("unverified valid", True), ("verified", False)]
     assert manifest["unverified"] == manifest["goal_hidden"] == ["AAAAAAAAA1"]
     assert manifest["planted_miss"]["goal_hidden"] is False
+
+
+# The first route in the search's walk at deliver's default depth (3 middle pieces)
+# that the checker calls VALID with the *switch, one marble* mark, clear of the toolbar
+# and taken by the trail reader (found s59-t13 by walking `route_search._candidates`).
+SWITCH_ONE_MARBLE_ROUTE = Route(tiles=(
+    (TileKind.STARTER, HexVector(y=-6, x=4), 0),
+    (TileKind.CURVE, HexVector(y=-6, x=5), 0),
+    (TileKind.SWITCH_LEFT, HexVector(y=-5, x=4), 1),
+    (TileKind.THREEWAY, HexVector(y=-5, x=3), 5),
+    (TileKind.GOAL_RAIL, HexVector(y=-4, x=2), 5),
+))
+
+
+def test_a_course_the_checker_marks_switch_one_marble_is_stored_in_that_bucket(
+    six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Colby's call 8 (s59-t13): the real checker's mark goes into the row, deliver.json's
+    `switch_one_marble` list and the printed hand-out, whatever the label. Labels and the
+    hand-out rule are unchanged: verified first, then unverified valid."""
+    cands = deliver.as_candidates(PRO_VERTICAL_STARTER_SET,
+                                  [SWITCH_ONE_MARBLE_ROUTE] * 2 + [six[0].route])
+    verdict = check_course(cands[0].course)
+    assert verdict.status is TrackStatus.VALID and verdict.switch_one_marble, verdict
+    assert not check_course(cands[2].course).switch_one_marble
+    readings = iter([
+        TrailReading(False, "1 of 1 trails end outside a goal"),  # the planted miss
+        TrailReading(False, "1 of 1 trails end outside a goal"),  # the planted level miss
+        TrailReading(True, "2 of 2 trails end in a goal"),
+        TrailReading(None, "goal (0, 1) is drawn under a level, so the last frame cannot"
+                     " tell", goal_hidden=True),
+        TrailReading(None, "no trail beside any launch pad"),
+    ])
+    monkeypatch.setattr(deliver, "read_run", lambda *a: next(readings))
+    monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_HIT)
+    monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u, **kw: cands)
+    codes = iter(["AAAAAAAAA1", "AAAAAAAAA2", "AAAAAAAAA3"])
+    rc = deliver.main(["--count", "3"], upload=lambda d: next(codes),
+                      play_all=_active({}), out_root=tmp_path)
+    assert rc == 0
+    [run] = list(tmp_path.iterdir())
+    manifest = json.loads((run / "deliver.json").read_text())
+    assert [(r["label"], r["goal_hidden"], r["switch_one_marble"])
+            for r in manifest["rows"]] == [
+        ("verified", False, True), ("unverified valid", True, True),
+        ("unverified valid", False, False)]
+    assert manifest["delivered"] == ["AAAAAAAAA1", "AAAAAAAAA2", "AAAAAAAAA3"]
+    assert manifest["switch_one_marble"] == ["AAAAAAAAA1", "AAAAAAAAA2"]
+    assert manifest["goal_hidden"] == ["AAAAAAAAA2"]
+    assert capsys.readouterr().out.splitlines() == [
+        "AAAAAAAAA1 verified, switch one marble",
+        "AAAAAAAAA2 unverified valid, goal hidden, switch one marble",
+        "AAAAAAAAA3 unverified valid",
+    ]
+    rows = night.read_deliver(run, rc).handed_out
+    assert [(h["code"], h["goal_hidden"], h["switch_one_marble"]) for h in rows] == [
+        ("AAAAAAAAA1", False, True), ("AAAAAAAAA2", True, True), ("AAAAAAAAA3", False, False)]
 
 
 def test_a_course_the_rules_refuse_is_rejected_when_the_trail_cannot_tell(

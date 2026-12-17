@@ -120,6 +120,7 @@ from typing import Any, ClassVar
 
 from scripts.deliver import EXIT_SHORT, build_parser
 from scripts.deliver import OUT as DELIVER_ROOT
+from scripts.night_coverage import mark_lists
 from scripts.probe_finish_frames import OUT as FRAMES_ROOT
 from scripts.render_door import SHARE_CODE
 from traxgen.__main__ import parse_pieces
@@ -162,6 +163,8 @@ GRADER_PLAYS = 3  # the control, the planted miss, the planted level miss (s58-t
 
 VERIFIED = FinishLabel.VERIFIED.value
 UNVERIFIED = FinishLabel.UNVERIFIED_VALID.value
+# One handed-out code in night.json: "code", "label", and a bool per mark (s59).
+HandOut = dict[str, str | bool]
 
 # Flags the runner owns: a deliver round may not set them.
 RUNNER_FLAGS = frozenset({"--out", "--dry-run", "--no-controls", "--seed"})
@@ -545,12 +548,14 @@ class DeliverReading:
     outcome: Outcome
     detail: str
     uploads: int
-    handed_out: list[dict[str, str]] = field(default_factory=list)
+    handed_out: list[HandOut] = field(default_factory=list)
 
 
 def read_deliver(folder: Path, exit_code: int | None) -> DeliverReading:
     """What a deliver round came to, from its folder and deliver's exit code (None: it
-    never returned)."""
+    never returned). Each handed-out code is `{code, label}`, plus true or false for
+    every mark list deliver.json holds (`night_coverage.MARKS`, s59), so night.json
+    keeps Colby's buckets when the round's folder is gone."""
     uploads = count_uploads(folder)
     manifest = _json(folder / "deliver.json")
     if isinstance(manifest, dict):
@@ -568,7 +573,9 @@ def read_deliver(folder: Path, exit_code: int | None) -> DeliverReading:
                                   f"the grader passed and none of its {len(rows)} "
                                   "candidates played", uploads)
         unverified = set(manifest.get("unverified", []))
-        handed = [{"code": c, "label": UNVERIFIED if c in unverified else VERIFIED}
+        marked = mark_lists(manifest)
+        handed = [{"code": c, "label": UNVERIFIED if c in unverified else VERIFIED,
+                   **{m: c in codes for m, codes in marked.items()}}
                   for c in manifest.get("delivered", [])]
         return DeliverReading(Outcome.PLAYED, f"deliver exit {exit_code}, grader {grader}",
                               uploads, handed)
@@ -642,7 +649,7 @@ class RoundResult:
 class DeliverResult(RoundResult):
     args: list[str]
     folder: str
-    handed_out: list[dict[str, str]]
+    handed_out: list[HandOut]
     min_handed_out: int
     min_verified: int
     met: bool | None  # None: the round is not judged on its outcome

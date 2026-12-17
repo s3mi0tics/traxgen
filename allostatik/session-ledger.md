@@ -628,3 +628,4 @@ TASK-CLOSED s59-t6 DONE
 TASK-CLOSED s59-t7 DONE
 TASK-OPEN s59-t10 base=09b8c35 scope=scripts/task_check.py,tests/test_task_check.py,scripts/close_check.py,tests/test_close_check.py,scripts/make_record_index.py,tests/test_make_record_index.py
 TASK-CLOSED s59-t1 DONE
+TASK-CLOSED s59-t5 DONE

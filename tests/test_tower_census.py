@@ -10,14 +10,20 @@ stacker towers, and it is built only from kinds in Colby's set.
 from __future__ import annotations
 
 import base64
+import dataclasses
 import hashlib
 
 import pytest
 
+import scripts.probe_spiral_height as sh
 import scripts.tower_census as tc
+from traxgen.domain import Course, TileTowerTreeNodeData
+from traxgen.graph import goal_rotation_for
 from traxgen.heights import TOWERS, tile_heights
+from traxgen.hex import HexVector
+from traxgen.layout import TilePlacement, build_course
 from traxgen.parser import parse_course
-from traxgen.track_graph import TrackStatus, check_course
+from traxgen.track_graph import SECOND_MARBLE, TrackStatus, check_course
 from traxgen.types import TileKind
 
 SIX_TOWERS = base64.b64decode(
@@ -91,6 +97,62 @@ def test_the_what_if_walk_gets_in_and_stops_on_an_unmeasured_step(course) -> Non
     assert verdict.status is TrackStatus.UNMEASURED
     assert verdict.reason == "pieces side by side at heights 33 and 3: unmeasured"
     assert not tc.refused_before_walk(verdict)
+
+
+def _swap_kind(course: Course, old: TileKind, new: TileKind) -> Course:
+    """`course` with every `old` tile made a `new` one, in the same cell at the same height."""
+    def swap(node: TileTowerTreeNodeData) -> TileTowerTreeNodeData:
+        data = node.construction_data
+        if data.kind is old:
+            data = dataclasses.replace(data, kind=new)
+        return dataclasses.replace(node, construction_data=data,
+                                   children=tuple(swap(c) for c in node.children))
+
+    return dataclasses.replace(course, layer_construction_data=tuple(
+        dataclasses.replace(la, cell_construction_datas=tuple(
+            dataclasses.replace(c, tree_node_data=swap(c.tree_node_data))
+            for c in la.cell_construction_datas))
+        for la in course.layer_construction_data))
+
+
+@pytest.mark.parametrize("case", [c for c in sh.CASES if c.gap == 6], ids=lambda c: c.name)
+def test_a_spiral_6_above_its_catch_is_no_reason_and_a_drop_6_still_is(case: sh.Case) -> None:
+    """The census reads the checker's measured gaps: a SPIRAL may sit 6 or 7 above its
+    CATCH (s58-t42, merged s59-t4), a DROP only 7. s58-t17's gap-6 boards, and each again
+    with its SPIRAL swapped for a DROP."""
+    _, spiral = sh.build_case(case)
+    assert tc.blockers(spiral) == frozenset()
+    assert not tc.refused_before_walk(check_course(tc.modelled(spiral)))
+    drop = _swap_kind(spiral, TileKind.SPIRAL, TileKind.DROP)
+    assert tc.blockers(drop) == {"a DROP 6 above its CATCH"}
+    assert tc.refused_before_walk(check_course(tc.modelled(drop)))
+
+
+def test_the_switch_guard_s_refusal_is_inside_the_walk() -> None:
+    """Two of the pad's marbles into one SWITCH_LEFT, `test_switch_guard`'s
+    `test_two_marbles_into_one_switch_are_unmeasured` board. Since s59-t5 the checker
+    refuses at the switch's doorway, so the census, which finds no whole-course reason,
+    agrees that the course reaches the walk."""
+    p = HexVector(y=-3, x=2)
+
+    def at(dy: int, dx: int) -> HexVector:
+        return p + HexVector(y=dy, x=dx)
+
+    tiles = (
+        (TileKind.STARTER, p, 0),
+        (TileKind.SWITCH_LEFT, at(0, 1), 5),
+        (TileKind.CURVE, at(1, -1), 3),
+        (TileKind.CROSS, at(1, 0), 2),
+        (TileKind.CURVE, at(1, 1), 5),
+        (TileKind.GOAL_RAIL, at(-1, 2), goal_rotation_for(1)),
+    )
+    course = build_course(plate_world_positions=(HexVector(y=0, x=0),),
+                          tiles=tuple(TilePlacement(k, 0, cell, r) for k, cell, r in tiles))
+    verdict = check_course(tc.modelled(course))
+    assert verdict.status is TrackStatus.UNMEASURED
+    assert verdict.reason.startswith(SECOND_MARBLE)
+    assert not tc.refused_before_walk(verdict)
+    assert tc.blockers(course) == frozenset()
 
 
 def test_the_window_rules_out_a_height_that_puts_a_rail_past_its_limit() -> None:

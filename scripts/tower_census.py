@@ -17,10 +17,12 @@ Zero renders. Reads the app-saved courses `scripts.audit_checker_corpus` reads
    and a rail end that names the top tower meets that tile. `collapse_towers` is
    that model, written as a change to the course, so the real `check_course` can
    walk it.
-3. How many tracks reach the walk as rules are added in order: s58-t42's two
-   measured rules and then towers first, then the rule that lets the most in; the
-   same by courses alone; and the same for tracks built only from kinds in Colby's
-   set. Courses with no STARTER and no goal (towers and walls only) are not tracks.
+3. How many tracks reach the walk as rules are added in order: towers first, then
+   the rule that lets the most in; the same by courses alone; and the same for tracks
+   built only from kinds in Colby's set. Courses with no STARTER and no goal (towers
+   and walls only) are not tracks. s58-t42's two rules (a STRAIGHT rail at a THREEWAY,
+   a SPIRAL 6 above its CATCH) are the checker's own since s59-t4, so they are no
+   longer reasons here.
 4. What the walk says about tower tracks under what-ifs (`what_if_walk`).
 5. The corpus's own reading of a tower's height: STRAIGHT rails past their limit,
    and rails exactly at it, if a tower were 10 to 18 small stackers tall (D128's
@@ -51,6 +53,7 @@ from scripts.audit_checker_corpus import (
     grounded,
     pillar_tops_allowed,
     read_corpus,
+    refused_before_walk,
     small_as_large,
 )
 from traxgen import track_graph
@@ -68,14 +71,13 @@ from traxgen.inventory import PRO_VERTICAL_STARTER_SET
 from traxgen.plates import is_on_plate
 from traxgen.track_graph import (
     DROP_ENTRANCES,
-    LEVEL_DROP_GAP,
+    LEVEL_DROP_GAPS,
     LEVEL_KINDS,
     PIECE_RULES,
     RAIL_MAX_DROP,
     RAIL_PIECES,
     RAIL_PORT_Y,
     RAIL_REFUSED,
-    TrackStatus,
     TrackVerdict,
     check_course,
 )
@@ -91,8 +93,6 @@ SUPPORT_LABELS: Mapping[TileKind, str] = {
     TileKind.LIGHT_BASE: "light bases",
 }
 NOT_A_TRACK = "no STARTER and no goal: not a track"
-# Measured tonight and waiting on branch s58-t42 (s58-t29): rules the order starts from.
-S58_T42 = ("rails at THREEWAY", "a SPIRAL 6 above its CATCH")
 COLBYS_KINDS = frozenset(PRO_VERTICAL_STARTER_SET.tiles)
 # His set's towers and double balconies are structural pieces, counted outside `tiles`.
 COLBYS_NODES = COLBYS_KINDS | TOWERS | {TileKind.DOUBLE_BALCONY}
@@ -342,7 +342,7 @@ def _cells(course: Course, tiles: Sequence[PlacedTile],
             reasons.append("two tiles in one cell")
             continue
         gap = h(upper) - h(t)
-        if gap != LEVEL_DROP_GAP:
+        if gap not in LEVEL_DROP_GAPS[upper.kind]:
             reasons.append(f"a {upper.kind.name} {gap} above its CATCH")
         below[key] = t
     return Cells(by_cell, below, height, tuple(reasons))
@@ -427,15 +427,9 @@ def _rail_reasons(
 
 
 # --- holding the census to the checker -------------------------------------------------
-
-# Refused at the launch, once the walk has its starter: the switch's two-marble guard.
-AT_LAUNCH = "marbles on a course with a switch"
-
-
-def refused_before_walk(verdict: TrackVerdict) -> bool:
-    """UNMEASURED for a whole-course reason, before the walk launches."""
-    return (verdict.status is TrackStatus.UNMEASURED and verdict.at is None
-            and AT_LAUNCH not in verdict.reason)
+# `refused_before_walk` is the audit's: UNMEASURED with no doorway. Since s59-t5 the
+# switch guard's refusal at the launch names a doorway, so it counts as inside the
+# walk with no check on its text.
 
 
 def check_agreement(courses: Iterable[Audited]) -> list[str]:
@@ -685,11 +679,10 @@ def blocker_report(app: Sequence[Audited]) -> list[str]:
     lines += [f"  {n:4}  {k}" for k, n in need.most_common(20)]
     colbys = {a.code for a in app if colbys_kinds_only(a.course)} & blocked.keys()
     for title, first, among in (
-        ("s58-t42's two first (measured, waiting on its branch), then towers",
-         (*S58_T42, TOWERS_LABEL), blocked),
+        ("towers first", (TOWERS_LABEL,), blocked),
         ("most tracks first", (), blocked),
-        ("s58-t42's two, then towers, tracks built only from kinds in Colby's set",
-         (*S58_T42, TOWERS_LABEL), {c: b for c, b in blocked.items() if c in colbys}),
+        ("towers first, tracks built only from kinds in Colby's set",
+         (TOWERS_LABEL,), {c: b for c, b in blocked.items() if c in colbys}),
     ):
         steps = rules_in_order(among, first)
         reached = sum(1 for b in among.values() if not b)
@@ -713,14 +706,12 @@ def what_if_walk(course: Course) -> TrackVerdict:
     """The tower model, walked as far as what-ifs reach; never a claim about the course.
 
     On top of s58-t16's reading and towers modelled: small levels read as large (#46),
-    a piece with no rule stops the marble (`STOP_RULES`), a STRAIGHT rail may join a
-    THREEWAY (s58-t42's measured rule), and where a rail and a piece share a side the
-    marble takes the rail (the walk already does; the what-if lifts the refusal before it).
-    A saved course works, so an INVALID here is the model and a saved course disagreeing.
+    a piece with no rule stops the marble (`STOP_RULES`), and where a rail and a piece
+    share a side the marble takes the rail (the walk already does; the what-if lifts the
+    refusal before it). A saved course works, so an INVALID here is the model and a saved
+    course disagreeing.
     """
-    with (patch.object(track_graph, "_side_by_side_at_two_heights", lambda *_: None),
-          patch.object(track_graph, "RAIL_PIECES",
-                       track_graph.RAIL_PIECES | {TileKind.THREEWAY})):
+    with patch.object(track_graph, "_side_by_side_at_two_heights", lambda *_: None):
         return check_course(small_as_large(modelled(course)), STOP_RULES)
 
 

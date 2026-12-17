@@ -4,9 +4,10 @@
     uv run python -m scripts.probe_two_marbles                # build, upload, print the code
 
 The app loads a marble only where the launch pad has a valid connection
-(Colby, s44), and the checker refuses a two-connection pad on a course with a
-switch because nobody has measured how many marbles load or which leaves first
-(D104, #27). Here each test is one launch pad at rotation 0 using two of its
+(Colby, s44), and the checker refused a two-connection pad on a course with a
+switch because nobody had measured how many marbles load or which leaves first
+(D104, #27). Since s59-t5 it refuses one only where two of its marbles reach the
+same switch. Here each test is one launch pad at rotation 0 using two of its
 three ports, {0,2}, {2,4} or {0,4}; the third faces an empty cell. Each used
 port runs through the same number of straight X-intersections (D099) into its
 own goal rail, so travel time is the same on both routes: in a frame where one

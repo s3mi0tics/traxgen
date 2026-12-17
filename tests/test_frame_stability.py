@@ -1,15 +1,17 @@
 """Tests for the pixel-stability predicate -- the Unity-surface synchronization.
 
-All offline, and deliberately so. The two waits this exists for (`after_load`,
-`after_render_load`) sit in front of a Unity game surface that `uiautomator`
-cannot see, so `wait_for_node` is blind to them and only the pixels can answer.
+All offline, and deliberately so. The wait this exists for, `load_course`'s
+wait for the course to hold still (it replaced the fixed `after_render_load`
+sleep in s58-t12), sits in front of a Unity game surface that `uiautomator`
+cannot see, so `wait_for_node` is blind to it and only the pixels can answer.
 The frames below are *synthesised*, not captured, which bounds what these tests
 can prove: they grade the **sequencing logic** -- how many consecutive quiet
 samples are required, what resets the streak, what a timeout does -- and they
-prove nothing about what a real GraviTrax frame's noise floor is. That number is
-unmeasured (see `FRAME_STABILITY_TOLERANCE`) and the first live run calibrates
-it. Saying so here rather than dressing a synthetic fixture as evidence is the
-same discipline as `observations.md` #24.
+prove nothing about what a real GraviTrax frame's noise floor is. That number
+was measured from frames on disk in s58-t12, not here: 0.05, with the frames
+named beside `FRAME_STABILITY_TOLERANCE` in `android.py`. Saying so here rather
+than dressing a synthetic fixture as evidence is the same discipline as
+`observations.md` #24.
 
 `wait_until` takes injectable `clock` and `sleep_fn`, so none of this costs real
 elapsed time. That injection seam is what makes a timing test a unit test: the
@@ -230,9 +232,9 @@ def test_the_tolerance_is_inclusive_at_its_own_boundary() -> None:
 def test_every_observed_difference_is_recorded_for_calibration() -> None:
     """The predicate is also the instrument that measures its own threshold.
 
-    `FRAME_STABILITY_TOLERANCE` is a pre-declared guess, not a measurement. This
-    is what lets the first live run replace it with the real noise floor instead
-    of the number surviving because nobody looked (observations #18).
+    `FRAME_STABILITY_TOLERANCE` is 0.05, measured in this metric from frames on
+    disk (s58-t12). Recording every difference is what lets a live run check that
+    number, instead of the number surviving because nobody looked (observations #18).
     """
     predicate = FrameStability(required=3, tolerance=0.0)
     for fill in (40, 40, 52, 52):

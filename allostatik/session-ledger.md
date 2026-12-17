@@ -646,3 +646,4 @@ TASK-OPEN s59-t15 base=43ab702 scope=README.md,scripts/deliver.py,scripts/tower_
 TASK-CLOSED s59-t15 DONE
 TASK-OPEN s59-t16 base=ec6c29c scope=scripts/plan_unknowns.py,tests/test_plan_unknowns.py,scripts/night_plans/,allostatik/knowledge/docs/s60-unknowns.md
 TASK-CLOSED s59-t16 DONE
+TASK-OPEN s59-t17 base=29a95cc scope=traxgen/switch_state.py,tests/test_switch_state.py,traxgen/track_graph.py,tests/test_track_graph.py,traxgen/route_search.py,tests/test_route_search.py,tests/test_switch_guard.py

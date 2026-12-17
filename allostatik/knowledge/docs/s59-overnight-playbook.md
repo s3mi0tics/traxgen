@@ -39,3 +39,7 @@ D132's rules, with Colby's s59 swap rule in place of the swap stop (`s59-colby-c
 ## Change of plan, 01:25: no night tonight
 
 The control render (s59-t9) failed twice before it reached the course: GraviTrax died at launch under memory pressure (#70). Then Claude Code itself stopped the render and the keep-awake command, because the Mac ran critically low on memory. Its note says not to restart either without Colby. A night is a background command too, so it would be stopped the same way. The proof night and `s58-t63`'s merge carry over to a Mac with memory freed (Docker Desktop's 10 GB VM quit, or a restart). The rest of the night is merges, light text work and the morning report. No more emulator work tonight.
+
+## Where it stands, 04:15
+
+Every task is closed (s59-t1 to t24; t9 and t17 STOPPED for Colby). The whole suite on main passes: 2,474 tests. The morning report is `Claude outputs/traxgen-s59-morning-report-2026-12-17.md`, and the close draft is `Claude outputs/s59-close-draft.md`. Nothing more runs tonight. The first heartbeat at or after 07:00 sends the morning report to Colby's phone with SendUserFile, once. Later heartbeats do nothing.

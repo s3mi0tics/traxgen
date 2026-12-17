@@ -1,0 +1,23 @@
+[
+  {"name": "pillar-curve", "probe": ["VL4BDE5IV2", "4AZJZQAS4C"], "runs": 1,
+   "judge": "scripts.probe_pillar_curve --judge",
+   "declared": "both finish, the trail ending in the GOAL_BASIN: VL4BDE5IV2 (pillar_curve, a CURVE on a pillar's top cell) and 4AZJZQAS4C (level_curve, the control, a CURVE on a level corner above no pillar)"},
+  {"name": "threeway-replay", "probe": ["RODC9VKI8M", "VNDQ7FUKNG"], "runs": 1,
+   "judge": "scripts.probe_threeway_rail --judge",
+   "declared": "every test on both boards reads as: rule holds, each trail ending in its GOAL_BASIN, as s58-t29 read them; control_beside finished"},
+  {"name": "spiral-replay", "probe": ["8O8UQ8QA4R", "984PBD5KZV"], "runs": 1,
+   "judge": "scripts.probe_spiral_height --judge",
+   "declared": "gap6_level6 (8O8UQ8QA4R) and gap6_level7 (984PBD5KZV) read as: rule holds, the trail out of the CATCH ending in the GOAL_BASIN, as s58-t29 read them; the judge prints the gap-7 controls from their s58-t29 runs"},
+  {"name": "cover", "args": ["--cover", "--count", "4", "--candidates", "8"],
+   "min_handed_out": 4},
+  {"name": "plain", "args": ["--count", "4", "--candidates", "8"],
+   "min_handed_out": 4},
+  {"name": "rails", "args": ["--rails", "--max-rails", "2", "--count", "4", "--candidates", "8"],
+   "min_handed_out": 4},
+  {"name": "levels", "args": ["--levels", "--count", "4", "--candidates", "8"],
+   "min_handed_out": 4},
+  {"name": "with-climb", "args": ["--with-climb", "--count", "2", "--candidates", "4"],
+   "min_handed_out": 2},
+  {"name": "palette", "args": ["--count", "1", "--candidates", "4"],
+   "min_handed_out": 1, "random_palette": true}
+]

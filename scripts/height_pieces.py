@@ -192,12 +192,17 @@ TESTS: tuple[Test, ...] = (
 
 
 def rail_cells(t: Test, centre: HexVector) -> list[HexVector]:
+    """The cells each rail steps through in its direction, its far end included. A rail
+    whose far end is not on that line (a BERNOULLI rail turns) raises ValueError."""
     out = []
     for a, _, b, _, d in t.rails:
         c, end = centre + HexVector(*a), centre + HexVector(*b)
-        while c != end:
+        for _ in range(c.distance_to(end)):
             c = c.neighbor(d)
             out.append(c)
+        if c != end:
+            raise ValueError(f"{t.name}: the rail {a} -> {b} is not a straight line in "
+                             f"direction {d}")
     return out
 
 

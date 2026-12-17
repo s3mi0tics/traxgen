@@ -111,6 +111,15 @@ def before_fixes(course: Course) -> str | None:
     return None
 
 
+def grounded(course: Course) -> Course:
+    """Baseplates at layer_height 0, as `heights.layer_base` reads them. The checker reads
+    -0.2 as the ground since s58-t16; `tower_census` still reads courses through this."""
+    layers = tuple(dataclasses.replace(layer, layer_height=0.0)
+                   if layer.layer_kind in BASEPLATE_LAYER_KINDS else layer
+                   for layer in course.layer_construction_data)
+    return dataclasses.replace(course, layer_construction_data=layers)
+
+
 def small_as_large(course: Course) -> Course:
     """Every SMALL_LAYER read as a LARGE_LAYER (#46)."""
     large = LayerKind.LARGE_LAYER

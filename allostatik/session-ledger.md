@@ -640,3 +640,4 @@ TASK-CLOSED s59-t9 STOPPED
 TASK-OPEN s59-t13 base=2dc6259 scope=scripts/deliver.py,tests/test_deliver.py,scripts/night.py,tests/test_night.py,scripts/night_report.py,tests/test_night_report.py,scripts/night_coverage.py,tests/test_night_coverage.py
 TASK-CLOSED s59-t13 DONE
 TASK-CLOSED s59-t4 DONE
+TASK-OPEN s59-t14 base=befdefd scope=scripts/swap_evidence.py

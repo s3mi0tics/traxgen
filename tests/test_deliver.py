@@ -289,6 +289,15 @@ def test_depth_3_with_rails_spreads_over_pads_and_kinds_quickly(
     assert all(len(c.route.middle) == 3 for c in found)
 
 
+def test_a_rails_round_picks_routes_down_rails(
+    eight_deep: tuple[list[deliver.Candidate], float],
+) -> None:
+    """s58's night round 3 (`--rails`, depth 3) placed no rail in any of its ten picks
+    (s58-t67), so it played the plain round's courses (s59-t2)."""
+    found, _ = eight_deep
+    assert any(c.route.rails for c in found)
+
+
 # --- level courses, read by trail (s55-t40) --------------------------------------
 
 
@@ -595,6 +604,24 @@ def test_dry_run_without_cover_prints_todays_picks_and_touches_no_device(
     today = deliver.candidates(_small(), 4, 2)
     assert [line.split()[1] for line in lines] == [c.sha256[:12] for c in today]
     assert not any("covers" in line for line in lines)
+
+
+def test_dry_run_with_a_seed_prints_other_picks_and_the_same_seed_the_same_ones(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The night runner gives each round its own `--seed` (s59-t2)."""
+    def picks(*seed: str) -> list[str]:
+        rc = deliver.main(["--dry-run", "--pieces", COVER_PIECES, "--count", "2",
+                           "--max-pieces", "2", *seed],
+                          upload=_no_device, play_all=_no_device, out_root=tmp_path)
+        assert rc == 0
+        return [line.split()[1] for line in capsys.readouterr().out.splitlines()]
+
+    today, one, two = picks(), picks("--seed", "1"), picks("--seed", "2")
+    assert one == picks("--seed", "1")
+    assert one != today and one != two
+    assert len(one) == len(two) == 4
+    assert not list(tmp_path.iterdir())
 
 
 def test_dry_run_with_cover_names_what_each_pick_covers(

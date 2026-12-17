@@ -593,6 +593,43 @@ def test_sample_routes_asks_check_only_of_routes_it_considers() -> None:
     assert len(asked) == len(set(asked)) < 20  # never asked twice, never of every route
 
 
+# --- a rails sample holds rails, and a seed draws other picks (s59-t2) -----------------
+
+
+def test_sample_routes_with_rails_picks_routes_down_rails_and_flat_ones() -> None:
+    """s58's rails round placed no rail: a rail adds no middle piece and no kind, and
+    `order_key` puts fewer rails first, so every start picked a flat route (s59-t2)."""
+    picks = sample_routes(
+        PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=1, n=6,
+        rails=True, max_rails=2,
+    )
+    assert len(picks) == 6
+    assert any(r.rails for r in picks)
+    assert any(not r.rails for r in picks)  # `rails` allows them; it does not require them
+
+
+def test_a_seed_draws_other_picks_and_the_same_seed_the_same_ones() -> None:
+    """A night's rounds with the same flags drew the same ten courses (s58-t67): a seed
+    varies the picks, and the same seed repeats them, so a resumed night draws its own."""
+    def sample(seed: int | None) -> list[Route]:
+        return sample_routes(
+            PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=1, n=5,
+            seed=seed,
+        )
+
+    unseeded, one, two = sample(None), sample(1), sample(2)
+    assert one == sample(1)
+    assert len(set(one) & set(two)) <= 1
+    assert unseeded == sample_routes(
+        PRO_VERTICAL_STARTER_SET, plate_offsets=STANDARD_SQUARE, max_middle=1, n=5
+    )
+    for picks in (one, two):
+        assert len(picks) == 5
+        assert len({r.tiles[0][1] for r in picks}) == 5
+        assert all(len(r.middle) == 1 for r in picks)
+        assert set(picks) <= set(_candidates(PRO_VERTICAL_STARTER_SET, PLATES, 1))
+
+
 def test_the_shared_moves_agree_with_the_rules_they_were_lifted_from() -> None:
     """`race_search` takes these moves from here, so each is pinned against the rule it states."""
     plates = tuple(HexVector(y=y, x=x) for y, x in STANDARD_SQUARE)

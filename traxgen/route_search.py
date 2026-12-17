@@ -31,6 +31,7 @@ search on the standard square only.
 from __future__ import annotations
 
 import dataclasses
+import random
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -649,10 +650,11 @@ def sample_routes(
     levels: bool = False,
     accept: Callable[[Route], bool] = lambda _r: True,
     check: Callable[[Route], bool] = lambda _r: True,
+    seed: int | None = None,
 ) -> list[Route]:
     """Up to `n` VALID routes that `accept` and `check` pass, each from a different start
-    (launch pad or level), spread evenly over the starts and over the middle kinds, and
-    as long as each start allows.
+    (launch pad or level), spread evenly over the starts, the middle kinds and the rail
+    counts, and as long as each start allows.
 
     Walks only the starts it visits, never the whole candidate list (s55-t41). Pick
     `i` comes from start `i * len(starts) // n`, or the first later start not yet
@@ -660,19 +662,29 @@ def sample_routes(
     that `accept` passes, the checker and validator call VALID, and `check` passes:
     the most middle pieces first, then the route holding the kind the picks so far
     use least (s55-t55: by `order_key` alone, every depth-3 pick was curves), then
-    `order_key`. So a pick is the deepest its start reaches. `accept` sees every route
-    of a visited start, so it should be cheap; `check` sees only the routes considered
-    as picks. A first pass takes only starts reaching `max_middle`; if that leaves
-    fewer than `n`, a second takes shallower ones. Deterministic. Fewer than `n` when
-    fewer starts have a pick.
+    the rail count the picks so far use least (s59-t2: a rail adds no middle piece
+    and no kind, so a `rails` sample picked only flat routes), then `order_key`. So a
+    pick is the deepest its start reaches. `accept` sees every route of a visited
+    start, so it should be cheap; `check` sees only the routes considered as picks. A
+    first pass takes only starts reaching `max_middle`; if that leaves fewer than `n`,
+    a second takes shallower ones. Fewer than `n` when fewer starts have a pick.
+
+    Deterministic for a given `seed`. Without one the picks are those above. With one
+    (s59-t2: a night's rounds with the same flags drew the same courses), the picks
+    are shifted along the starts by a seeded amount, and a start's last ties are broken
+    in a seeded shuffle of `order_key`'s order, so two seeds draw different routes.
     """
     starts = _starts(
         inventory, _plates(plate_offsets), max_middle, rails, max_rails, min_rails, levels
     )
-    # Per visited start: its accepted routes in `order_key` order, each with its middle kinds.
+    # Per visited start: its accepted routes in `order_key` order, each with its middle
+    # kinds, and the rank that breaks its last ties (`order_key`'s, or seeded).
     pools: dict[int, list[tuple[Route, frozenset[TileKind]]]] = {}
+    ties: dict[int, list[int]] = {}
     passed: dict[Route, bool] = {}
     used: Counter[TileKind] = Counter()
+    rails_used: Counter[int] = Counter()
+    shift = random.Random(seed).randrange(len(starts)) if seed is not None and starts else 0
 
     def good(route: Route) -> bool:
         if route not in passed:
@@ -685,9 +697,13 @@ def sample_routes(
                 (r, frozenset(k for k, _, _ in r.middle))
                 for r in sorted((r for r in starts[i][1]() if accept(r)), key=order_key)
             ]
+            ties[i] = list(range(len(pools[i])))
+            if seed is not None:
+                random.Random(f"{seed}:{i}").shuffle(ties[i])
         ranked = sorted(
             range(len(pools[i])),
-            key=lambda j: (-len(pools[i][j][0].middle), kind_spread_key(used, pools[i][j][1]), j),
+            key=lambda j: (-len(pools[i][j][0].middle), kind_spread_key(used, pools[i][j][1]),
+                           rails_used[len(pools[i][j][0].rails)], ties[i][j]),
         )
         return next((pools[i][j][0] for j in ranked if good(pools[i][j][0])), None)
 
@@ -696,7 +712,7 @@ def sample_routes(
         for k in range(n):
             if len(picks) >= n:
                 break
-            first = k * len(starts) // n
+            first = k * len(starts) // n + shift
             for j in range(first, first + len(starts)):
                 i = j % len(starts)
                 if i in picks:
@@ -705,6 +721,7 @@ def sample_routes(
                 if route is not None and (not full_depth or len(route.middle) == max_middle):
                     picks[i] = route
                     used.update({kind for kind, _, _ in route.middle})
+                    rails_used[len(route.rails)] += 1
                     break
     return list(picks.values())
 

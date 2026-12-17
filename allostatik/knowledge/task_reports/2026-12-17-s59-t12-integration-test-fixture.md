@@ -1,8 +1,8 @@
 # s59-t12 — integration: a deliver test's fake readings miss the planted level miss
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** _written at close_
+**In one paragraph:** A test fixture, not the grader, broke when s59-t1 and s59-t3 met: the test's fake readings were written for two grader codes, and every boot now plays three, so its hidden-goal reading went to the planted level miss and the grader correctly refused the boot. One added fake reading fixes it.
 
 ## Open (written before the work)
 
@@ -19,10 +19,10 @@
 
 ## Close
 
-- **What happened:**
-- **What changed:**
-- **Evidence:**
-- **Decisions made inside the task:**
-- **For the record:**
-- **Friction:**
-- **Next:**
+- **What happened:** The test gave `9SJW2ZA42P` the reading meant for the first candidate. With `check_course` faked to VALID, option 3 labelled the planted miss unverified valid and the grader failed its own check, which is the grader working as it should.
+- **What changed:** `tests/test_deliver.py`, one line.
+- **Evidence:** `s59-t12: in scope`; `tests/test_deliver.py`: 46 passed.
+- **Decisions made inside the task:** None.
+- **For the record:** Nothing beyond s59-t1's merge note (trail fakes need one reading per grader code).
+- **Friction:** None.
+- **Next:** Merge s59-t11.

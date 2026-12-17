@@ -721,6 +721,7 @@ def test_a_course_whose_goal_is_hidden_is_stored_in_the_goal_hidden_bucket(
     the bucket in one step."""
     readings = iter([
         TrailReading(False, "1 of 1 trails end outside a goal"),  # the planted miss
+        TrailReading(False, "1 of 1 trails end outside a goal"),  # the planted level miss
         TrailReading(None, "goal (0, 1) is drawn under a level, so the last frame cannot"
                      " tell", goal_hidden=True),
         TrailReading(True, "1 of 1 trails end in a goal"),

@@ -776,12 +776,13 @@ def test_each_round_runs_deliver_in_a_named_folder_with_its_log(tmp_path: Path) 
     _rc, data, _ = _night(tmp_path, [ROUND8, {**ROUND8, "name": "again"}], fake)
     first, second = data["rounds"]
     for call, row in zip(fake.calls, data["rounds"], strict=True):
-        assert call[:-2] == ROUND8["args"]
+        assert call[:-4] == ROUND8["args"]
+        assert call[-4:-2] == ["--seed", _seed(row["args"])]  # s59-t2
         assert call[-2:] == ["--out", row["folder"]]
         assert Path(row["folder"]).parent == tmp_path / "deliver"
     assert first["folder"] != second["folder"]
     assert [log.name for log in fake.logs] == ["round_01.log", "round_02.log"]
-    assert first["args"] == ROUND8["args"]
+    assert first["args"][:-2] == ROUND8["args"]
     assert first["exit_code"] == 0
     assert first["uploads"] == 8
     assert first["met"] is True

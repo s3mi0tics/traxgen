@@ -9,14 +9,15 @@
 (`night_coverage`'s missing set): greedy set cover over routes the checker, the
 validator and the trail reader all take, then today's spread sampling for any slots
 left. `--dry-run` prints the picks, and with `--cover` what each covers, and stops
-before any upload.
+before any upload. `--seed` (s59-t2) draws other picks from the same settings, and the
+same seed the same ones; the night runner gives each round its own.
 
 The user story (vision.md) end to end:
 
 1. sample the standard square for routes the graph checker calls VALID within the
    palette, clear of the toolbar, `--candidates` of them on different launch pads and
-   spread over the middle kinds, each as long as its pad allows
-   (`route_search.sample_routes`, s55-t55);
+   spread over the middle kinds and, with `--rails`, the rail counts, each as long as
+   its pad allows (`route_search.sample_routes`, s55-t55, s59-t2);
 2. validate each strictly, write it, upload it;
 3. play them all in one emulator boot (`probe_finish_frames`' load, watch and
    cleanup, frames kept), two tries per course;
@@ -171,18 +172,18 @@ def trail_readable(route: Route) -> bool:
 def candidates(
     inventory: Inventory, n: int, max_middle: int, using: frozenset[TileKind] = frozenset(),
     *, rails: bool = False, rail_only: bool = False, max_rails: int = 1, min_rails: int = 0,
-    levels: bool = False, climb_only: bool = False,
+    levels: bool = False, climb_only: bool = False, seed: int | None = None,
 ) -> list[Candidate]:
     """`n` routes as strictly valid courses, each with its bytes, picked by `sample_routes`
-    (spread over launch pads and middle kinds, s55-t55); with `using`, only routes
-    holding at least one of those kinds; with `rail_only`, only routes starting down a
-    rail (which needs `rails`)."""
+    (spread over launch pads, middle kinds and rail counts, s55-t55, s59-t2; `seed` varies
+    the picks); with `using`, only routes holding at least one of those kinds; with
+    `rail_only`, only routes starting down a rail (which needs `rails`)."""
     routes = sample_routes(
         inventory, plate_offsets=STANDARD_SQUARE, max_middle=max_middle, n=n,
         rails=rails, max_rails=max_rails, min_rails=max(min_rails, 1 if rail_only else 0),
         levels=levels,
         accept=route_filter(using, rail_only=rail_only, climb_only=climb_only),
-        check=trail_readable,
+        check=trail_readable, seed=seed,
     )
     return as_candidates(inventory, routes)
 
@@ -226,6 +227,7 @@ def cover_candidates(
     inventory: Inventory, n: int, max_middle: int, using: frozenset[TileKind] = frozenset(),
     *, rails: bool = False, rail_only: bool = False, max_rails: int = 1, min_rails: int = 0,
     levels: bool = False, climb_only: bool = False, root: Path = OUT,
+    seed: int | None = None,
 ) -> CoverPlan:
     """`n` candidates aimed at the placements no handed-out course under `root` holds.
 
@@ -237,7 +239,7 @@ def cover_candidates(
     picks from them: each pick holds at least
     one missing placement no earlier pick holds. Slots left over, or all of them when
     nothing missing is reachable, go to `candidates`' spread sampling, with the same
-    flags, skipping routes already picked.
+    flags and `seed`, skipping routes already picked.
     """
     pool = cover_pool(
         inventory, seen_placements(root),
@@ -251,7 +253,7 @@ def cover_candidates(
     if len(routes) < n:
         spread = candidates(inventory, n, max_middle, using, rails=rails, rail_only=rail_only,
                             max_rails=max_rails, min_rails=min_rails, levels=levels,
-                            climb_only=climb_only)
+                            climb_only=climb_only, seed=seed)
         for c in spread:
             if len(routes) >= n:
                 break
@@ -524,6 +526,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--cover", action="store_true",
                         help="aim the picks at placements no handed-out course holds yet "
                              "(night_coverage), then fill with the usual spread sampling")
+    parser.add_argument("--seed", type=int, default=None,
+                        help="draw other picks from the same settings; the same seed draws "
+                             "the same ones (the night runner gives each round its own)")
     parser.add_argument("--dry-run", action="store_true",
                         help="print the picks (and with --cover what each covers); "
                              "no upload, no emulator")
@@ -559,7 +564,7 @@ def main(
     flags: dict = {"rails": args.rails or args.with_rail or args.min_rails > 0 or args.with_climb,
                    "rail_only": args.with_rail, "max_rails": args.max_rails,
                    "min_rails": args.min_rails, "levels": args.levels,
-                   "climb_only": args.with_climb}
+                   "climb_only": args.with_climb, "seed": args.seed}
     plan = None
     if args.cover:
         plan = cover_candidates(inventory, n, args.max_pieces, using, root=out_root, **flags)

@@ -33,11 +33,14 @@ the default rotation (`DEFAULT_ROTATION`) repeats. One deliver round:
      "min_handed_out": 4, "min_verified": 0, "random_palette": false}
 
 `args` are deliver's own flags, checked against its parser before the night starts;
-`--out`, `--dry-run` and `--no-controls` belong to the runner and are refused. The
-declared outcome: at least `min_handed_out` codes handed out (verified or unverified
-valid, D134), `min_verified` of them verified. `random_palette` adds a `--pieces`
-palette drawn from Colby's set, seeded by the night's seed and the round's number, so
-a resume draws the same one.
+`--out`, `--dry-run`, `--no-controls` and `--seed` belong to the runner and are
+refused. The declared outcome: at least `min_handed_out` codes handed out (verified or
+unverified valid, D134), `min_verified` of them verified. Every deliver round runs with
+`--seed`, the night's seed times 1000 plus the round's number, so two rounds with the
+same flags draw different courses (s59-t2: s58's round 6 replayed round 3's ten) and a
+resume draws the same ones. `random_palette` adds a `--pieces` palette drawn from
+Colby's set, seeded by the night's seed and the round's number, so a resume draws the
+same one.
 
 One probe round, told apart by its `probe` key:
 
@@ -129,7 +132,7 @@ VERIFIED = FinishLabel.VERIFIED.value
 UNVERIFIED = FinishLabel.UNVERIFIED_VALID.value
 
 # Flags the runner owns: a deliver round may not set them.
-RUNNER_FLAGS = frozenset({"--out", "--dry-run", "--no-controls"})
+RUNNER_FLAGS = frozenset({"--out", "--dry-run", "--no-controls", "--seed"})
 DELIVER_KEYS = frozenset({"name", "args", "min_handed_out", "min_verified", "random_palette"})
 PROBE_KEYS = frozenset({"name", "probe", "runs", "judge", "declared"})
 
@@ -271,14 +274,16 @@ class Plan:
     seed: int
 
     def round_at(self, i: int) -> Round | None:
-        """Round `i` (from 0) as it will run, a deliver round's palette drawn; None past
-        the end of a plan run once."""
+        """Round `i` (from 0) as it will run, a deliver round with its own `--seed` and,
+        if asked, a drawn palette; None past the end of a plan run once."""
         if not self.repeat and i >= len(self.rounds):
             return None
         rnd = self.rounds[i % len(self.rounds)]
-        if isinstance(rnd, DeliverRound) and rnd.random_palette:
-            pieces = random_palette(random.Random(f"{self.seed}:{i}"))
-            rnd = replace(rnd, args=(*rnd.args, "--pieces", pieces))
+        if isinstance(rnd, DeliverRound):
+            drawn = ("--seed", str(self.seed * 1000 + i + 1))
+            if rnd.random_palette:
+                drawn += ("--pieces", random_palette(random.Random(f"{self.seed}:{i}")))
+            rnd = replace(rnd, args=(*rnd.args, *drawn))
         return rnd
 
 
@@ -952,7 +957,8 @@ def main(
                         help="run the plan again until a stop rule ends the night")
     parser.add_argument("--until", default=None, help="HH:MM, the end of the window")
     parser.add_argument("--seed", type=int, default=None,
-                        help="seed for random palettes (default: the night's stamp)")
+                        help="seed for random palettes and each deliver round's --seed "
+                             "(default: the night's stamp)")
     parser.add_argument("--resume", type=Path, default=None,
                         help="a night folder: carry on from its night.json")
     parser.add_argument("--swap-limit-gb", type=float, default=None,

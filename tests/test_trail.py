@@ -15,13 +15,21 @@ import pytest
 from PIL import Image, ImageDraw
 
 from traxgen import trail as trail_mod
-from traxgen.android import DEFAULT_SCREENSHOT_DIR, FinishReading, FinishStatus, judge_finish
+from traxgen.android import (
+    DEFAULT_SCREENSHOT_DIR,
+    FinishReading,
+    FinishStatus,
+    judge_finish,
+    placement_of,
+)
 from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
 from traxgen.hex import HEX_DIRECTIONS, HexVector
 from traxgen.layout import TilePlacement, build_course, owning_plate
 from traxgen.parser import parse_course
 from traxgen.ring_board import screen_position
+from traxgen.route_search import Route, course_of
+from traxgen.serializer import serialize_course
 from traxgen.track_graph import TrackStatus, TrackVerdict, check_course
 from traxgen.trail import (
     GAP_PX,
@@ -36,6 +44,7 @@ from traxgen.trail import (
     decide_finish,
     drop_column,
     earlier_frames,
+    goals_under_level,
     judge_trail,
     label_run,
     read_run,
@@ -796,9 +805,11 @@ def test_the_hidden_goal_height_boards_under_three_labels() -> None:
         before = (folder / "before.png").read_bytes()
         parsed = parse_course((HEIGHT_CASES.parent / case["file"]).read_bytes())
         reading = read_run(before, shots, parsed)
-        assert reading.finished is not False, case["name"]
+        assert reading.finished is None and reading.goal_hidden, case["name"]
         got = label_run(reading, judge_finish(before, shots), placement="active",
                         rules=check_course(parsed))
+        # Only an unverified-valid board is in the goal-hidden bucket (s59).
+        assert got.goal_hidden is (got.label is FinishLabel.UNVERIFIED_VALID), case["name"]
         finished = not case["name"].endswith("_rail")
         table[(finished, got.label.value)] = table.get((finished, got.label.value), 0) + 1
     assert table.get((False, "verified"), 0) == table.get((False, "unverified valid"), 0) == 0
@@ -884,10 +895,173 @@ def test_a_marble_still_in_the_funnel_is_not_read_as_arrived() -> None:
 def test_tonights_hidden_goal_finishes_are_unverified_valid(code: str) -> None:
     """Their marble rests inside the drop piece's column (s58-t45), so the reader cannot
     tell its arrival from the drop by where the trail grew: no verdict. The rules pass
-    them, so they are still handed out, marked unverified valid."""
+    them, so they are still handed out, labelled unverified valid in the goal-hidden
+    bucket (s59): their goal is drawn under the raised part of the route."""
     parsed, before, shots, meta = _played(code)
+    layout, _ = trail_mod.layout_and_hidden(parsed)
+    assert earlier_frames(before, shots, layout) is None  # s58-t45, asked or not
     reading = read_run(before, shots, parsed)
-    assert reading.finished is None and reading.frame is None
+    assert reading.finished is None and reading.frame is None and reading.goal_hidden
     got = label_run(reading, judge_finish(before, shots), placement=meta["placement"],
                     rules=check_course(parsed))
-    assert got.label is FinishLabel.UNVERIFIED_VALID
+    assert got.label is FinishLabel.UNVERIFIED_VALID and got.goal_hidden
+
+
+# --- the goal-hidden bucket (Colby's calls 3 and 5, s59) ---------------------------
+
+# E6YBPSFZ9B's route (s55-t69): pad and DROP on a level, CATCH below, a switch, and a
+# goal rail on the ground that the level's plate is drawn over.
+E6_ROUTE = Route(
+    (
+        (TileKind.STARTER, HexVector(y=-2, x=1), 0),
+        (TileKind.DROP, HexVector(y=-2, x=2), 1),
+        (TileKind.CATCH, HexVector(y=-2, x=2), 3),
+        (TileKind.SWITCH_LEFT, HexVector(y=-1, x=2), 0),
+        (TileKind.GOAL_RAIL, HexVector(y=0, x=1), 5),
+    ),
+    (),
+    HexVector(y=-2, x=0),
+)
+E6 = course_of(E6_ROUTE, plate_offsets=STANDARD_SQUARE)
+
+
+def _last_frame_reads(monkeypatch: pytest.MonkeyPatch, finished: bool | None) -> list[int]:
+    """The last frame says `finished`; earlier frames would verify. Returns their calls."""
+    asked: list[int] = []
+
+    def earlier(*_a):
+        asked.append(1)
+        return TrailReading(True, "earlier frames: in", frame=1)
+
+    monkeypatch.setattr(trail_mod, "earlier_frames", earlier)
+    monkeypatch.setattr(trail_mod, "judge_trail",
+                        lambda *_a: TrailReading(finished, "the last frame"))
+    return asked
+
+
+def test_the_level_plate_is_drawn_over_e6s_goal_and_over_no_flat_goal() -> None:
+    assert trail_mod.layout_and_hidden(E6)[1] == ()  # not under the raised route
+    assert goals_under_level(E6) == ((0, 1),)
+    assert goals_under_level(course(ROUTE)) == ()
+
+
+@pytest.mark.parametrize("finished", [False, None])
+def test_under_a_level_a_miss_or_no_verdict_is_goal_hidden_and_asks_no_earlier_frames(
+    monkeypatch: pytest.MonkeyPatch, finished: bool | None,
+) -> None:
+    """Option 3: a seen miss under a level's plate is "cannot tell". Earlier frames are
+    not asked there, nor where the last frame says nothing: a hidden goal is the rules'
+    alone (call 3), even where earlier frames would see the marble come in."""
+    asked = _last_frame_reads(monkeypatch, finished)
+    got = read_run(b"", [b""], E6)
+    assert got.finished is None and got.goal_hidden
+    assert got.reason.startswith("goal (0, 1) is drawn under a level, so the last frame")
+    assert not asked
+
+
+def test_a_trail_seen_to_end_in_a_goal_under_a_level_stays_a_finish(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked = _last_frame_reads(monkeypatch, True)
+    got = read_run(b"", [b""], E6)
+    assert got.finished is True and not got.goal_hidden and not asked
+
+
+def test_a_seen_miss_in_clear_view_stays_a_miss(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = _last_frame_reads(monkeypatch, False)
+    got = read_run(b"", [b""], course(ROUTE))
+    assert got.finished is False and not got.goal_hidden and not asked
+
+
+@pytest.mark.parametrize("finished", [True, False, None])
+def test_a_goal_under_the_raised_route_is_goal_hidden_whatever_any_frame_says(
+    monkeypatch: pytest.MonkeyPatch, finished: bool | None,
+) -> None:
+    asked = _last_frame_reads(monkeypatch, finished)
+    monkeypatch.setattr(trail_mod, "layout_and_hidden", lambda _c: (ONE, ((-2, 3),)))
+    got = read_run(b"", [b""], course(ROUTE))
+    assert got.finished is None and got.goal_hidden and not asked
+    assert "drawn under the raised part of the route" in got.reason
+
+
+HIDDEN = TrailReading(None, "goal (0, 1) is drawn under a level", goal_hidden=True)
+
+
+@pytest.mark.parametrize(
+    ("reading", "placement", "rules", "label", "mark"),
+    [
+        (HIDDEN, "active", VALID, FinishLabel.UNVERIFIED_VALID, True),
+        (HIDDEN, "active", INVALID, FinishLabel.REJECTED, False),
+        (HIDDEN, "inactive", VALID, FinishLabel.REJECTED, False),
+        (UNREAD, "active", VALID, FinishLabel.UNVERIFIED_VALID, False),
+        (TrailReading(True, "1 of 1 trails end in a goal"), "active", VALID,
+         FinishLabel.VERIFIED, False),
+    ],
+)
+def test_only_an_unverified_valid_course_with_its_goal_hidden_carries_the_mark(
+    reading, placement, rules, label, mark,
+) -> None:
+    got = label_run(reading, MISS, placement=placement, rules=rules)
+    assert (got.label, got.goal_hidden) == (label, mark)
+
+
+E6_RUN = DEFAULT_SCREENSHOT_DIR / "deliver" / "20261201-065004"
+E6_SHA256 = "bc2750ce3e1c1eda9a0e448bfa360552a37294a1756a86eefe785839d8357a00"
+
+
+def test_e6ybpsfz9b_finished_reads_cannot_tell_and_goes_out_in_the_goal_hidden_bucket() -> None:
+    """s58-t6's one run the rule changes: it finished, its trail fades under the level's
+    frame, and the last frame read a miss, rejected before s59. Earlier frames alone see
+    it come in at frame 1, but a hidden goal is the rules' alone: unverified valid."""
+    folder = E6_RUN / "E6YBPSFZ9B"
+    if not (folder / "frames.json").exists():
+        pytest.skip("no saved run of E6YBPSFZ9B on this machine")
+    data = (E6_RUN / "c3.course").read_bytes()
+    assert hashlib.sha256(data).hexdigest() == E6_SHA256
+    parsed = parse_course(data)
+    meta = json.loads((folder / "frames.json").read_text())
+    before = (folder / "before.png").read_bytes()
+    shots = [(folder / f"after_{i:02d}.png").read_bytes() for i in range(meta["frames"])]
+    assert judge_trail(before, shots[-1], trail_layout(parsed)).finished is False
+    layout, _ = trail_mod.layout_and_hidden(parsed)
+    seen = earlier_frames(before, shots, layout)
+    assert seen is not None and seen.frame == 1
+    reading = read_run(before, shots, parsed)
+    assert reading.finished is None and reading.goal_hidden
+    got = label_run(reading, judge_finish(before, shots), placement=placement_of(meta),
+                    rules=check_course(parsed))
+    assert got.label is FinishLabel.UNVERIFIED_VALID and got.goal_hidden
+
+
+# deliver's planted level miss (branch s58-t20, Colby's call 2): a CATCH turned two
+# sides away from its goal, uploaded as 9SJW2ZA42P.
+LEVEL_MISS = Route(
+    (
+        (TileKind.STARTER, HexVector(y=-2, x=1), 0),
+        (TileKind.DROP, HexVector(y=-1, x=0), 5),
+        (TileKind.CATCH, HexVector(y=-1, x=0), 3),
+        (TileKind.GOAL_RAIL, HexVector(y=-1, x=-1), 4),
+    ),
+    level=HexVector(y=-3, x=2),
+)
+LEVEL_MISS_SHA256 = "6c0a8da4275edfdac89f2e812b4a1b743c76b086fdfb413ecdaf3cdfb549ccf2"
+
+
+def test_the_planted_level_miss_is_still_a_seen_miss_and_rejected() -> None:
+    """Its goal is drawn clear of the level, so option 3 leaves its miss seen: the grader
+    that plays it in every boot still sees it rejected."""
+    parsed = course_of(LEVEL_MISS, plate_offsets=STANDARD_SQUARE,
+                       title="traxgen-lm-drop_catch_turned")
+    assert hashlib.sha256(serialize_course(parsed)).hexdigest() == LEVEL_MISS_SHA256
+    assert goals_under_level(parsed) == () and trail_mod.layout_and_hidden(parsed)[1] == ()
+    folder = DEFAULT_SCREENSHOT_DIR / "finish_frames" / "9SJW2ZA42P"
+    if not (folder / "frames.json").exists():
+        pytest.skip("no saved run of 9SJW2ZA42P on this machine")
+    meta = json.loads((folder / "frames.json").read_text())
+    before = (folder / "before.png").read_bytes()
+    shots = [(folder / f"after_{i:02d}.png").read_bytes() for i in range(meta["frames"])]
+    reading = read_run(before, shots, parsed)
+    assert reading.finished is False and not reading.goal_hidden
+    got = label_run(reading, judge_finish(before, shots), placement=placement_of(meta),
+                    rules=check_course(parsed))
+    assert got.label is FinishLabel.REJECTED

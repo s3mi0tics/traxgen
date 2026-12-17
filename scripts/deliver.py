@@ -26,7 +26,9 @@ The user story (vision.md) end to end:
    end in the goal; **unverified valid** when the track rules (`check_course`) call it
    VALID, its play button read active and the reader cannot tell; **rejected** when a
    trail is seen to end elsewhere, the button is pale, or the run never played. The
-   burst is recorded beside the label and never decides it;
+   burst is recorded beside the label and never decides it. An unverified-valid
+   course whose goal the camera cannot see is marked `goal_hidden` in its row and in
+   deliver.json's `goal_hidden` list: the bucket the rules verify later (Colby, s59);
 5. hand out verified and unverified-valid codes, verified first, at most `--count`,
    each labelled (Colby, s57: "use our valid track rules as a higher priority than
    can we see the ending. The ending is just for verification."). A seen miss is never
@@ -333,6 +335,7 @@ def judge(candidate: Candidate, folder: Path, record: dict[str, object]) -> dict
         "label": labelled.label.value,
         "label_reason": labelled.reason,
         "label_burst": labelled.burst,
+        "goal_hidden": labelled.goal_hidden,
         "delivered": labelled.label in HANDED_OUT,
     }
 
@@ -588,7 +591,8 @@ def main(
         {"palette": inventory.name, "count": args.count, **grader, "rows": rows,
          "delivered": [r["code"] for r in delivered],
          "unverified": [r["code"] for r in delivered
-                        if r.get("label") == FinishLabel.UNVERIFIED_VALID.value]},
+                        if r.get("label") == FinishLabel.UNVERIFIED_VALID.value],
+         "goal_hidden": [r["code"] for r in delivered if r.get("goal_hidden")]},
         indent=2) + "\n")
     for r in rows:
         print(f"{r['name']} {r['code']}: {r.get('label')} ({r.get('label_reason')}); "

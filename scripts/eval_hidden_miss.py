@@ -20,6 +20,14 @@ is one `occlusion_census.hidden_by` says a see-through level is drawn over (s57-
 - ``earlier-only``: on such a course, earlier frames may overturn a seen miss to
   verified; when they cannot say, the miss stands and the run is rejected.
 
+**Since s59-t3, ``today`` is the answer.** Colby picked option 3 (#44): `trail.read_run`
+reads a seen miss whose goal a level's plate is drawn over (`trail.goals_under_level`,
+this script's former ``plate_hidden``) as "cannot tell", marked goal hidden, and asks
+no earlier frames, since a hidden goal is the track rules' alone (call 3). So the two
+wrappers find no seen miss under a level left to change, and every column reads as
+``today``. The script still scores the labelled runs; its table is the before/after
+check for a change to the reader.
+
 **The runs.** `score_trail_maps.labelled_runs()`, the 142 s57-t21 scored, with
 `E6YBPSFZ9B` labelled finished as s57-t2 found (its manifest says missed). The play
 button comes from each run's frames.json. A rule changes a run only where its
@@ -37,7 +45,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import re
 import sys
 import time
@@ -51,8 +58,6 @@ from scripts.score_trail_maps import Run, labelled_runs
 from traxgen import trail
 from traxgen.android import judge_finish, placement_of
 from traxgen.domain import Course
-from traxgen.heights import layer_base
-from traxgen.hex import HexVector
 from traxgen.parser import parse_course
 from traxgen.track_graph import check_course
 
@@ -78,38 +83,6 @@ def level_hidden(course: Course) -> tuple[Cell, ...]:
         return ()
     things = oc.hiders(course)
     return tuple(g.cell for g in oc.goals_of(course) if "level" in oc.hidden_by(g, things))
-
-
-def plate_hidden(course: Course) -> tuple[Cell, ...]:
-    """The goals within half a cell step of a level's cell, the level standing higher.
-
-    The one part of `level_hidden` the reader lacks: its own hidden rule
-    (`trail.layout_and_hidden`) already covers pieces on a level and the line from a
-    raised pad to a drop piece. This is the candidate library change, about a dozen
-    lines in `layout_and_hidden`; it agrees with `level_hidden` wherever the reader
-    reads the course (`print_reach`, the tests).
-    """
-    out = []
-    for g in oc.goals_of(course):
-        for layer in course.layer_construction_data:
-            r = oc.LEVEL_RADIUS.get(layer.layer_kind)
-            if r is None or layer_base(layer) <= g.height:
-                continue
-            c = layer.world_hex_position
-            cells = [
-                HexVector(y=c.y + dy, x=c.x + dx)
-                for dy in range(-r, r + 1)
-                for dx in range(-r, r + 1)
-                if HexVector(y=c.y + dy, x=c.x + dx).distance_to(c) <= r
-            ]
-            if any(
-                math.dist(g.point, trail.screen_point((v.y, v.x), layer_base(layer)))
-                < trail.HANDOFF_PX
-                for v in cells
-            ):
-                out.append(g.cell)
-                break
-    return tuple(out)
 
 
 def read_with(
@@ -282,10 +255,10 @@ def print_runs(all_cases: Sequence[Case], scored: Sequence[Scored], everything: 
     readable = [c for c in hidden if oc.reader_refusal(c.course) is None]
     print(
         f"the reader refuses {len(hidden) - len(readable)} of them as hidden already;"
-        f" plate_hidden finds the same goals on"
-        f" {sum(1 for c in readable if plate_hidden(c.course) == c.hidden)} of the"
+        f" goals_under_level finds the same goals on"
+        f" {sum(1 for c in readable if trail.goals_under_level(c.course) == c.hidden)} of the"
         f" {len(readable)} it reads, and flags"
-        f" {sum(1 for c in all_cases if plate_hidden(c.course) and not c.hidden)}"
+        f" {sum(1 for c in all_cases if trail.goals_under_level(c.course) and not c.hidden)}"
         " labelled runs level_hidden does not"
     )
     print()
@@ -333,8 +306,8 @@ class Reach:
     valid: int = 0
     readable: int = 0  # VALID and read by the trail reader: deliver's default plays
     under_level: int = 0  # readable, with a goal under a level: where the rule acts
-    plate_agrees: int = 0  # of those, the routes `plate_hidden` finds the same goals on
-    plate_extra: int = 0  # readable routes `plate_hidden` flags and `level_hidden` does not
+    plate_agrees: int = 0  # of those, the routes `goals_under_level` finds the same goals on
+    plate_extra: int = 0  # readable routes `goals_under_level` flags and `level_hidden` does not
     by_shape: Counter[str] = field(default_factory=Counter)  # under_level, by route shape
     by_goal: Counter[tuple[str, int]] = field(default_factory=Counter)
     readable_by_shape: Counter[str] = field(default_factory=Counter)
@@ -368,7 +341,7 @@ def search_reach(
         form = oc.shape(route)
         out.readable += 1
         out.readable_by_shape[form] += 1
-        under, plate = level_hidden(course), plate_hidden(course)
+        under, plate = level_hidden(course), trail.goals_under_level(course)
         if plate and not under:
             out.plate_extra += 1
         if under:
@@ -402,7 +375,7 @@ def print_reach(r: Reach, stride: int, max_middle: int, max_rails: int) -> None:
         + (", ".join(f"{k}@r{rot} {n}" for (k, rot), n in sorted(r.by_goal.items())) or "none")
     )
     print(
-        f"plate_hidden finds the same goals on {r.plate_agrees} of {r.under_level};"
+        f"goals_under_level finds the same goals on {r.plate_agrees} of {r.under_level};"
         f" flags {r.plate_extra} readable routes level_hidden does not"
     )
 

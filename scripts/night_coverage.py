@@ -25,7 +25,9 @@ top-level ``delivered`` list (a row marked delivered beyond ``--count``, or in a
 boot whose grader failed, was played and not handed out). Since s57-t21 a handed-out
 course is *verified* (its trail seen to end in the goal) or *unverified valid* (the
 rules pass, the button is active, the reader cannot tell): coverage counts both, and
-the placements only unverified courses hold are listed on their own line. A row
+the placements only unverified courses hold are listed on their own line. An
+unverified course whose goal the camera cannot see (the row's ``goal_hidden``, s59)
+is listed with ``goal hidden``: the bucket the rules verify later. A row
 with no ``label`` was written before s57-t21, when only verified courses were
 handed out, and reads as verified. Three layouts are read:
 rows with ``rails`` (from, direction, drop), rows with the older single
@@ -74,6 +76,9 @@ class HandedOut:
     palette: str | None
     route: Route
     label: str = VERIFIED
+    # Unverified valid because the camera cannot see the goal (deliver.json's
+    # `goal_hidden`, s59); rows written before s59 lack it.
+    goal_hidden: bool = False
 
 
 def placements(route: Route) -> set[Placement]:
@@ -136,6 +141,7 @@ def handed_out(root: Path, since: str | None = None) -> Iterator[HandedOut]:
                     manifest.get("palette"),
                     route_of(row),
                     row.get("label", VERIFIED),
+                    row.get("goal_hidden", False),
                 )
 
 
@@ -362,10 +368,12 @@ def main(argv: list[str] | None = None, *, root: Path = DELIVER_ROOT) -> int:
 
     runs = len({c.stamp for c in courses})
     unverified = [c for c in courses if c.label != VERIFIED]
+    hidden = sum(1 for c in unverified if c.goal_hidden)
     print(
         f"{len(courses)} handed-out course(s) from {runs} deliver run(s) under {root}"
         + (f" since {args.since}" if args.since else "")
         + f": {len(courses) - len(unverified)} verified, {len(unverified)} unverified valid"
+        + (f" ({hidden} goal hidden)" if hidden else "")
     )
     lines, missing = report(wanted, seen, kinds, shaky)
     print("\n".join(lines))
@@ -386,7 +394,7 @@ def main(argv: list[str] | None = None, *, root: Path = DELIVER_ROOT) -> int:
             + ", ".join(label(p) for p in want_shaky)
         )
     for c in unverified:
-        print(f"  unverified: {c.code} ({c.stamp})")
+        print(f"  unverified: {c.code} ({c.stamp})" + (", goal hidden" if c.goal_hidden else ""))
 
     status = 0
     print(

@@ -85,9 +85,10 @@ def test_e6s_goal_is_under_a_level_and_a_flat_courses_is_not() -> None:
 
 
 def test_the_level_plate_alone_finds_e6s_goal() -> None:
-    """The candidate library change: half a step from a level's cell, nothing else."""
-    assert ehm.plate_hidden(E6) == ((0, 1),)
-    assert ehm.plate_hidden(FLAT) == ()
+    """The library rule (s59-t3, this script's former plate_hidden): half a step from a
+    level's cell, nothing else."""
+    assert trail.goals_under_level(E6) == ((0, 1),)
+    assert trail.goals_under_level(FLAT) == ()
 
 
 def test_where_the_reader_reads_the_plate_finds_what_level_hidden_finds() -> None:
@@ -111,7 +112,7 @@ def test_where_the_reader_reads_the_plate_finds_what_level_hidden_finds() -> Non
                 continue
             if ehm.oc.reader_refusal(course) is not None:
                 continue
-            assert ehm.plate_hidden(course) == ehm.level_hidden(course), (y, x)
+            assert trail.goals_under_level(course) == ehm.level_hidden(course), (y, x)
             under += bool(ehm.level_hidden(course))
             clear += not ehm.level_hidden(course)
     assert under >= 1 and clear >= 1
@@ -229,10 +230,14 @@ def test_the_labelled_set_and_its_goals_under_a_level(labelled) -> None:
 
 
 @needs_disk
-def test_no_run_but_e6_can_change_label(labelled) -> None:
-    """A rule changes a run only where its goal is under a level and the last frame reads
-    a seen miss. The reader refuses 13 of the 18 as hidden, so their last frame is never a
-    seen miss (`trail.read_run`); of the 5 it reads, only E6YBPSFZ9B is a miss today."""
+def test_option_3_moves_only_e6_and_into_the_goal_hidden_bucket(labelled) -> None:
+    """Since s59-t3 ``today`` is option 3 (Colby's call 5). A goal under a level changes a
+    run only where the last frame does not see a trail end in it. The reader refuses 13 of
+    the 18 as hidden under the raised route (`trail.read_run`); of the 5 it reads, 4 end
+    in the goal in the last frame, and E6YBPSFZ9B, a seen miss rejected before s59, now
+    reads "cannot tell", marked goal hidden. Its earlier frames would see it come in at
+    frame 1 (s58-t6), but a hidden goal is the rules' alone (call 3), so it goes out
+    unverified valid, and the two wrappers find no seen miss left to change."""
     under = [c for c in labelled if c.hidden]
     readable = [c for c in under if oc_refusal(c) is None]
     assert len(under) - len(readable) == 13
@@ -242,20 +247,19 @@ def test_no_run_but_e6_can_change_label(labelled) -> None:
     scored = {c.name: ehm.score(c) for c in readable}
     today = {n: s.readings[Rule.TODAY].finished for n, s in scored.items()}
     assert today == {
-        "5G54M37F4X": True, "AE9JFGXT6M": True, "E6YBPSFZ9B": False,
+        "5G54M37F4X": True, "AE9JFGXT6M": True, "E6YBPSFZ9B": None,
         "FJ3Q3YSONC": True, "WRHWR4OWJN": True,
     }
     for name, s in scored.items():
-        assert ehm.plate_hidden(s.case.course) == s.case.hidden, name
+        assert trail.goals_under_level(s.case.course) == s.case.hidden, name
         if name != "E6YBPSFZ9B":
             assert {s.labels[r].label for r in Rule} == {trail.FinishLabel.VERIFIED}, name
+            assert not any(s.labels[r].goal_hidden for r in Rule), name
     e6 = scored["E6YBPSFZ9B"]
-    # Today rejected, a seen miss. Its earlier frames see the trail come into the goal
-    # and stop there (frame 1: 120 of 132 new pixels), so both rules verify it.
-    assert e6.labels[Rule.TODAY].label is trail.FinishLabel.REJECTED
-    for rule in (Rule.CANNOT_TELL, Rule.EARLIER_ONLY):
-        assert e6.labels[rule].label is trail.FinishLabel.VERIFIED, rule
-        assert e6.readings[rule].frame == 1, rule
+    for rule in Rule:
+        assert e6.readings[rule].goal_hidden and e6.readings[rule].frame is None, rule
+        assert e6.labels[rule].label is trail.FinishLabel.UNVERIFIED_VALID, rule
+        assert e6.labels[rule].goal_hidden, rule
 
 
 def oc_refusal(case: ehm.Case) -> str | None:

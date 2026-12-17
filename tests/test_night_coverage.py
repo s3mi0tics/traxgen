@@ -278,6 +278,29 @@ def test_unverified_valid_courses_count_and_are_listed_apart(tmp_path, fixed_wan
     assert "unverified: BBBBBBBBBB" in out
 
 
+def test_a_goal_hidden_course_is_listed_with_its_mark(tmp_path, fixed_wanted, capsys):
+    """Colby's call 3: deliver.json's row carries `goal_hidden`; coverage counts the course
+    like any unverified-valid one and names the bucket. A row from before s59 lacks it."""
+    turned = [FLAT[0], FLAT[1], ["GOAL_RAIL", [-5, 5], 1]]
+    write_run(
+        tmp_path,
+        "20261201-000000",
+        [
+            row("AAAAAAAAAA", turned, label="unverified valid"),
+            row("BBBBBBBBBB", FLAT, label="unverified valid", goal_hidden=True),
+        ],
+        ["AAAAAAAAAA", "BBBBBBBBBB"],
+        unverified=["AAAAAAAAAA", "BBBBBBBBBB"],
+        goal_hidden=["BBBBBBBBBB"],
+    )
+    assert [c.goal_hidden for c in nc.handed_out(tmp_path)] == [False, True]
+    assert nc.main([], root=tmp_path) == 0
+    out = capsys.readouterr().out
+    assert "0 verified, 2 unverified valid (1 goal hidden)" in out
+    assert "  unverified: AAAAAAAAAA (20261201-000000)\n" in out
+    assert "  unverified: BBBBBBBBBB (20261201-000000), goal hidden\n" in out
+
+
 def test_a_rejected_row_never_counts(tmp_path, fixed_wanted, capsys):
     # deliver never lists a rejected code as delivered; the label alone changes nothing.
     write_run(

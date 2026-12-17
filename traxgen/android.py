@@ -1036,6 +1036,7 @@ def wait_for_stable_frame(
     step: str = "the screen",
     max_no_frame_run: int = MENU_WAIT_MAX_NO_FRAME_RUN,
     timeout_frame_dir: Path | None = None,
+    keep: Path | None = None,
     sample_fn: Callable[[], bytes | None] | None = None,
     sleep_fn: Callable[[float], None] | None = None,
     clock: Callable[[], float] | None = None,
@@ -1044,7 +1045,9 @@ def wait_for_stable_frame(
     """Poll the screen until it stops changing; return the predicate that watched it.
 
     Returns rather than discards the `FrameStability` so the caller can record
-    `differences`, the data the tolerance was set from.
+    `differences`, the data the tolerance was set from. With `keep`, the frame
+    that completed the still run is written there (s58-t63), so the frame a
+    caller keeps is one this wait compared; a timed-out wait writes nothing.
 
     With `refuse_near_white`, a mostly near-white frame (a splash or loading
     screen, `FRAME_MAX_WHITE_FRACTION`) restarts the streak: a still loading
@@ -1129,6 +1132,10 @@ def wait_for_stable_frame(
         _report_step(on_step, step, clock() - start, polls, "device_silent")
         raise
     _report_step(on_step, step, clock() - start, polls, "settled")
+    if keep is not None:
+        assert last_frame is not None  # the run ended on a frame, or it would not have ended
+        keep.parent.mkdir(parents=True, exist_ok=True)
+        keep.write_bytes(last_frame)
     return stability
 
 
@@ -1701,7 +1708,7 @@ def load_course(
     - `UiConditionTimeout` when a poll runs out (s58-t12): the share link's
       dialog never appeared, or the course never held still on a frame that
       is not near-white. Each names its step and saves its last frame beside
-      `out_path`;
+      `out_path`, and nothing is written to `out_path` (s58-t63);
     - `OracleFrameError` on a mostly near-white frame (a splash or loading
       screen, 2026-08-07), whether or not the caller wants a placement reading;
     - `RefusedScreenError` on a known dead screen: the build tutorial
@@ -1739,14 +1746,21 @@ def load_course(
     tap(ctx, "loaded_track_hex")
     # The editor is bit-exact once drawn; a loading screen is near-white and the
     # main menu is too (`FRAME_STABILITY_TOLERANCE`), so neither can end this.
+    # The frame kept is the one that ends the still run (s58-t63). Until then a
+    # separate screencap followed three still samples and nothing compared it: on
+    # 2026-12-08 it caught the build tutorial's banner sliding beside the crane
+    # button, and the control hashed wrong. Asking for one sample more keeps the
+    # frame where that screencap was, now required to agree with the three before
+    # it; a frame that moved restarts the run, inside the same bound.
     wait_for_stable_frame(
         ctx,
+        required=FRAME_STABILITY_REQUIRED_SAMPLES + 1,
         refuse_near_white=True,
         step="the course after loaded_track_hex",
         timeout_frame_dir=out_path.parent,
+        keep=out_path,
         on_step=on_step,
     )
-    screencap(ctx, out_path)
 
     # The closing bracket: the app was in front immediately after the frame was
     # taken. It is not proof of what the frame contains, and nothing here can be.

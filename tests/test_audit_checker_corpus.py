@@ -57,10 +57,11 @@ def test_fixtures_are_the_corpus_bytes() -> None:
 
 def test_an_app_saved_baseplate_was_refused_before_s58_t16() -> None:
     """QCRMPL7P75: the app saved its baseplate at -0.2, which the checker read as a raised
-    layer until s58-t16. Read as the ground, every route ends in the goal basin."""
+    layer until s58-t16. Read as the ground, every route ends in the goal basin. VALID on
+    'as is', so it needs only the baseplate half, not the held pillar-top one (s59-t4)."""
     course = parse_course(QCRMPL7P75)
     verdicts = acc.audit(course)
-    assert [v.status for v in verdicts] == [U, V, V, V]
+    assert [v.status for v in verdicts] == [U, V, V, V, V]
     assert "is raised and not a level" in verdicts[0].reason
     assert not acc.is_generated(course)
 
@@ -68,7 +69,7 @@ def test_an_app_saved_baseplate_was_refused_before_s58_t16() -> None:
 def test_a_step_between_neighbours_stays_unmeasured_on_every_rung() -> None:
     """CABTUQ77JR: past the baseplate refusal the walk meets a CROSS 2 above its neighbour."""
     verdicts = acc.audit(parse_course(CABTUQ77JR))
-    assert [v.status for v in verdicts] == [U, U, U, U]
+    assert [v.status for v in verdicts] == [U, U, U, U, U]
     assert verdicts[-1].at is not None
     assert "side by side at heights 2 and 0" in verdicts[-1].reason
 
@@ -111,15 +112,34 @@ def dead_end_course(layer_height: float = 0.0):
 def test_a_dead_end_reads_invalid_on_every_rung_and_is_described() -> None:
     course = dead_end_course()
     verdicts = acc.audit(course)
-    assert [v.status for v in verdicts] == [BAD, BAD, BAD, BAD]
+    assert [v.status for v in verdicts] == [BAD, BAD, BAD, BAD, BAD]
     assert verdicts[-1].reason == "dead end: nothing behind this doorway"
-    text = acc.describe(acc.Audited("DEADEND", course, verdicts), 3)
+    text = acc.describe(acc.Audited("DEADEND", course, verdicts), 4)
     assert "0 goal(s), 1 STARTER" in text
     assert "CURVE r5 on BASE_LAYER_PIECE" in text
     assert acc.is_generated(course)
 
 
-def test_before_fixes_makes_the_two_refusals_s58_t16_lifted() -> None:
+def test_pillar_tops_allowed_keeps_pillars_under_drop_pieces() -> None:
+    from traxgen.domain import PillarConstructionData
+
+    course = dead_end_course()
+    layer = course.layer_construction_data[0]
+    under = lambda pos: PillarConstructionData(layer.layer_id, pos, layer.layer_id, pos)  # noqa: E731
+    with_pillars = dataclasses.replace(course, pillar_construction_data=(
+        under(HexVector(y=-1, x=0)), under(HexVector(y=-3, x=3))))
+    kept = acc.pillar_tops_allowed(with_pillars).pillar_construction_data
+    assert kept == (under(HexVector(y=-3, x=3)),)  # the CURVE's is gone; an empty cell's stays
+    drop = dataclasses.replace(with_pillars, layer_construction_data=(dataclasses.replace(
+        layer, cell_construction_datas=tuple(
+            dataclasses.replace(c, tree_node_data=dataclasses.replace(
+                c.tree_node_data, construction_data=dataclasses.replace(
+                    c.tree_node_data.construction_data, kind=TileKind.DROP)))
+            for c in layer.cell_construction_datas)),))
+    assert len(acc.pillar_tops_allowed(drop).pillar_construction_data) == 2
+
+
+def test_before_fixes_makes_the_checker_s_two_old_refusals() -> None:
     """A baseplate off 0.0, and any tile on a pillar's top cell; nothing else."""
     from traxgen.domain import PillarConstructionData
 

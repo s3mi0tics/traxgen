@@ -965,13 +965,13 @@ def _level_route_with(kind: TileKind | None) -> Course:
     tile touches no route piece."""
     from itertools import islice
 
+    from traxgen.boards import STANDARD_SQUARE
     from traxgen.domain import (
         CellConstructionData,
         TileTowerConstructionData,
         TileTowerTreeNodeData,
     )
     from traxgen.inventory import PRO_VERTICAL_STARTER_SET
-    from traxgen.plates import STANDARD_SQUARE
     from traxgen.route_search import LEVEL_ID, LEVEL_PILLARS, _candidates, _plates
     from traxgen.route_search import course_of as route_course
 
@@ -990,11 +990,14 @@ def _level_route_with(kind: TileKind | None) -> Course:
     return dataclasses.replace(course, layer_construction_data=layers)
 
 
-def test_a_piece_on_a_pillar_top_other_than_a_drop_piece_is_walked() -> None:
-    """Saved courses put CURVEs on pillar tops in 23% of level tiles (s58-t10); only a drop
-    piece, which drops into the pillar's own cell, keeps the s55-t38 refusal."""
+def test_a_curve_on_a_pillar_top_waits_for_its_render() -> None:
+    """Colby's call 6 (s59): no render has played a CURVE on a pillar's top cell, so the
+    checker still refuses it, though the route beside it is VALID. Branch s59-t4-pillar
+    flips PILLAR_TOPS_TAKE_NON_DROP_PIECES and turns this into a VALID."""
     assert check_course(_level_route_with(None)).status is TrackStatus.VALID
-    assert check_course(_level_route_with(TileKind.CURVE)).status is TrackStatus.VALID
+    verdict = check_course(_level_route_with(TileKind.CURVE))
+    assert verdict.status is TrackStatus.UNMEASURED
+    assert verdict.reason.startswith("a CURVE on the level cell above a pillar")
 
 
 @pytest.mark.parametrize(

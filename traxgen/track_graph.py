@@ -31,7 +31,8 @@ another piece, a stacked cell, a pillar, a wall, a raised layer, another rail
 kind, a rail end on a pillar or above a piece's ground port -- reads UNMEASURED.
 
 Since s58-t16, a baseplate at layer_height -0.2, as the app saves it, is the
-ground, and only a drop piece on a pillar's top cell is refused.
+ground. Every piece on a pillar's top cell is still refused until a render of a
+CURVE there flips PILLAR_TOPS_TAKE_NON_DROP_PIECES (Colby's call 6, s59).
 """
 
 from __future__ import annotations
@@ -107,6 +108,10 @@ LEVEL_KINDS = frozenset({LayerKind.LARGE_LAYER})
 # reads both as the ground. s58-t10: 5,052 app-saved baseplates at -0.2, none at
 # another height. A baseplate at any other height reads UNMEASURED.
 BASEPLATE_HEIGHTS: tuple[float, ...] = (0.0, -0.2)
+# False: every piece on a pillar's top cell reads UNMEASURED. True: only a drop piece
+# does (s58-t16). Colby's call 6 (s59) holds it False until one render of a CURVE on a
+# pillar's top cell finishes; branch s59-t4-pillar flips it, with its tests.
+PILLAR_TOPS_TAKE_NON_DROP_PIECES = False
 
 # The CANNON: in by side 2, out by side 5 (D114). The rail out of its side 5 may
 # climb: a lone marble went up 6 small stackers over 3 cells, and flat over 2
@@ -359,11 +364,12 @@ def check_course(course: Course, rules: Mapping[TileKind, PieceRule] = PIECE_RUL
     tops = {
         (p.upper_layer_id, p.upper_cell_local_position) for p in course.pillar_construction_data
     }
-    # Only a drop piece keeps the refusal: s55-t37's empty board had a DROP there.
+    # A drop piece always keeps the refusal: s55-t37's empty board had a DROP there.
     # Saved courses put other pieces on pillar tops all the time and drop pieces almost
     # never (s58-t10: CURVE 2,045 of 8,753 level tiles; DROP 0 of 153, funnel 0 of 63,
-    # SPIRAL 10 of 362). No render has played a non-drop piece there.
-    on_top = [t for t in tiles if (t.layer_id, t.local_pos) in tops and t.kind in DROP_ENTRANCES]
+    # SPIRAL 10 of 362), but no render has played a non-drop piece there yet.
+    on_top = [t for t in tiles if (t.layer_id, t.local_pos) in tops
+              and (t.kind in DROP_ENTRANCES or not PILLAR_TOPS_TAKE_NON_DROP_PIECES)]
     if on_top:
         return TrackVerdict(
             TrackStatus.UNMEASURED,

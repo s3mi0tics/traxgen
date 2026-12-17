@@ -11,16 +11,21 @@ may be wrong, or a saved course that does not finish. Zero renders.
 `track_graph.check_course` runs on every v3-v5 corpus course, on a ladder of
 readings, each rung after ``as is`` adding one change to the one before:
 
-1. ``before s58-t16``: the checker as it was before s58-t16 lifted two refusals (an
-   app-saved baseplate at layer_height -0.2, any tile on a pillar's top cell), which
+1. ``before s58-t16``: the checker as it was before s58-t16 (an app-saved baseplate
+   at layer_height -0.2 refused, any tile on a pillar's top cell refused), which
    s58-t10 found shut the checker out of every app-saved course. The two refusals
    are made first, then `check_course` runs; that gives the old verdict exactly.
+   The pillar-top one is the checker's own until PILLAR_TOPS_TAKE_NON_DROP_PIECES.
 2. ``as is``: the checker unchanged.
 3. ``unruled pieces stop``: a piece with no rule catches the marble wherever it
    enters, so a route ends there. What is left are dead ends among measured pieces.
 4. ``small levels``: a SMALL_LAYER read as a LARGE_LAYER (#46; D131 assumes it).
+5. ``pillar tops``: a tile other than a drop piece may stand on a pillar's top cell,
+   as s58-t16 proposed and Colby's call 6 (s59) holds until a render of a CURVE
+   there. The corpus holds them in hundreds of courses; drop pieces almost never
+   (this script's pillar-top table).
 
-Rungs 3 and 4 are what-ifs for reading more of the corpus, never claims about it.
+Rungs 3 to 5 are what-ifs for reading more of the corpus, never claims about it.
 A duplicate is a file whose GUID an earlier file carries (GUID 0 is no GUID and
 never a duplicate); the totals count each course once. SkyTrax (v7) files parse to
 another type that the checker does not read; v2 files are refused by the parser.
@@ -87,10 +92,11 @@ STOP_RULES: Mapping[TileKind, PieceRule] = {
 # --- readings of a course: each rung of the ladder -----------------------------------
 
 def before_fixes(course: Course) -> str | None:
-    """The refusal the checker made before s58-t16 and makes no longer, or None.
+    """The refusal the checker made before s58-t16, or None.
 
     Before s58-t16 the checker refused any baseplate whose layer_height is not 0.0
-    (the app saves -0.2) and any tile on a pillar's top cell (now only drop pieces).
+    (the app saves -0.2) and any tile on a pillar's top cell. The checker still makes
+    the second until PILLAR_TOPS_TAKE_NON_DROP_PIECES, then for drop pieces only.
     Made ahead of `check_course`, these give its old verdict: where neither fires, the
     old and new checker walk the same course the same way."""
     for layer in course.layer_construction_data:
@@ -112,6 +118,19 @@ def small_as_large(course: Course) -> Course:
                    if layer.layer_kind is LayerKind.SMALL_LAYER else layer
                    for layer in course.layer_construction_data)
     return dataclasses.replace(course, layer_construction_data=layers)
+
+
+def pillar_tops_allowed(course: Course) -> Course:
+    """Pillars under a tile that is not a drop piece removed. The checker reads pillars only
+    to refuse courses, so this lifts the pillar-top refusal for those tiles and nothing else."""
+    tops = {(t.layer_id, t.local_pos) for t in placed_tiles(course) if t.kind not in DROP_ENTRANCES}
+    pillars = tuple(p for p in course.pillar_construction_data
+                    if (p.upper_layer_id, p.upper_cell_local_position) not in tops)
+    return dataclasses.replace(course, pillar_construction_data=pillars)
+
+
+def _small_levels_and_pillar_tops(course: Course) -> Course:
+    return pillar_tops_allowed(small_as_large(course))
 
 
 def _as_is(course: Course) -> Course:
@@ -140,6 +159,7 @@ LADDER: tuple[Rung, ...] = (
     Rung("as is", _as_is, PIECE_RULES),
     Rung("unruled pieces stop", _as_is, STOP_RULES),
     Rung("small levels", small_as_large, STOP_RULES),
+    Rung("pillar tops", _small_levels_and_pillar_tops, STOP_RULES),
 )
 
 
@@ -424,8 +444,8 @@ def generated_courses(max_middle: int = 3) -> Iterator[tuple[str, str, Course]]:
     """(source, name, course): every search candidate at deliver's default depth (rails,
     one rail, levels, the standard square), then every labelled run on disk."""
     from scripts.score_trail_maps import labelled_runs
+    from traxgen.boards import STANDARD_SQUARE
     from traxgen.inventory import PRO_VERTICAL_STARTER_SET
-    from traxgen.plates import STANDARD_SQUARE
     from traxgen.route_search import _candidates, _plates, course_of
 
     plates = _plates(STANDARD_SQUARE)

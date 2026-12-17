@@ -10,8 +10,9 @@ Reads `night.json` and each round's `deliver.json` (a round's recorded folder is
 first; if it is gone, the deliver folder of the same name beside the night folder).
 `--also` adds deliver folders run outside the runner. Prints rounds and how each
 ended, the codes (verified first, one per line, each once however many rounds list
-it), coverage of the placements the search can make, uploads, boots, the stop reason,
-and the night's tokens (`night_tokens`, from the window's transcripts).
+it), coverage of the placements the search can make, uploads, boots, each swap wait
+after three dead boots (s59), the stop reason, and the night's tokens (`night_tokens`,
+from the window's transcripts).
 
 Read-only: it never boots, uploads or writes.
 """
@@ -28,7 +29,7 @@ from datetime import datetime
 from pathlib import Path
 
 from scripts import night_coverage, night_tokens
-from scripts.night import BOOTED, Outcome, count_uploads
+from scripts.night import BOOTED, Outcome, count_uploads, gb
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 
 VERIFIED = night_coverage.VERIFIED
@@ -120,6 +121,20 @@ def round_line(r: dict) -> str:
             f"{r['uploads']} uploads, {r['seconds'] / 60:.0f} min")
 
 
+def swap_wait_line(wait: dict) -> str:
+    """One swap wait (s59): its dead boots, swap at its first and last check, its end."""
+    match [c["swap_mb"] for c in wait["checks"]]:
+        case []:
+            span = "no check"
+        case [only]:
+            span = f"1 check, swap {gb(only)}"
+        case [first, *between, last]:
+            span = f"{len(between) + 2} checks, swap {gb(first)} to {gb(last)}"
+    rounds = ", ".join(str(i) for i in wait["dead_rounds"])
+    return (f"swap wait after dead boots in rounds {rounds}: {span}; "
+            f"{wait['result'] or 'not ended'}")
+
+
 def tokens_line(night: dict, night_folder: Path, project_dir: Path | None) -> str:
     """Tokens for the night's window, or why they are not measured."""
     try:
@@ -189,6 +204,7 @@ def build(night_folder: Path, also: list[Path], *, wanted: Callable[[], set] | N
     out.append(coverage_line(rep.courses, wanted))
     out.append(f"uploads: {rep.uploads} (cap {night.get('upload_cap', '?')})")
     out.append(f"boots: {rep.boots} ({rep.dead_boots} dead)")
+    out += [swap_wait_line(w) for w in night.get("swap_waits", [])]
     stopped = night.get("stopped")
     out.append("stopped: " + (f"{stopped['reason']}: {stopped['detail']}" if stopped
                               else "not recorded (the night may still be running)"))

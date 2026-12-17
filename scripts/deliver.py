@@ -37,17 +37,18 @@ The user story (vision.md) end to end:
 
 The grader checks itself in every boot (s55-t73, the gap s55-t44 named): before the
 candidates, the same boot loads the control `KN6F459ZR3`, whose screenshot must hash
-to `android.CONTROLS` (D115), and plays a planted miss, `NEJM79WSO7` (the s54-t6
-`miss` course, a goal rail turned one step, #81), which the judge must not call
-finished. If either check fails, nothing is handed out: deliver.json says
-`grader: failed: ...` and the exit is 5. `--no-controls` skips both, for debugging;
-its deliver.json says `grader: skipped`.
+to `android.CONTROLS` (D115), and plays two planted misses, which the judge must not
+call finished: `NEJM79WSO7` (the s54-t6 `miss` course, a goal rail turned one step,
+#81) and `9SJW2ZA42P` (s58-t4's drop into a turned catch on a level; s58-t20). If any
+check fails, or a planted miss never plays, nothing is handed out: deliver.json says
+`grader: failed: ...` and the exit is 5. `--no-controls` skips all three, for
+debugging; its deliver.json says `grader: skipped`.
 
 Output: screenshots/deliver/<stamp>/ (or `--out`) with each course, its frames,
 uploads.json (rewritten after every upload, so a run that dies in its boot still says
 what it uploaded; s58-t2), played.json (codes and runs, written before judging),
 deliver.json (with the verdicts and the grader, each grader check's `problems` beside
-it) and grader/<code>/ for the control's and the planted miss's frames.
+it) and grader/<code>/ for the control's and the planted misses' frames.
 The last stdout lines are the delivered share codes, one per line, a verified code
 alone and an unverified one followed by `unverified valid`. Exit 0 when at
 least `--count` were delivered, 3 when fewer, 5 when the grader failed its own check
@@ -132,6 +133,23 @@ PLANTED_MISS_TILES: tuple[tuple[TileKind, HexVector, int], ...] = (
     (TileKind.GOAL_RAIL, HexVector(y=-4, x=3), 1),
 )
 PLANTED_MISS_SHA256 = "d3e4f89241c162ce780f8a3ef2ce7a49b3de13db76987833ff2ab9a6d8cf36d7"
+# The planted level miss (s58-t4, played s58-t15): a launch pad on a level, a DROP piece
+# and a CATCH turned two sides away from its goal, so the marble leaves the CATCH onto
+# bare plate; the trail is seen to miss. `scripts.probe_level_miss`'s `drop_catch_turned`,
+# written out for the same reason as the ground miss. The sha256 pins it to the bytes
+# uploaded as 9SJW2ZA42P.
+PLANTED_LEVEL_MISS_CODE = "9SJW2ZA42P"
+PLANTED_LEVEL_MISS_ROUTE = Route(
+    tiles=(
+        (TileKind.STARTER, HexVector(y=-2, x=1), 0),
+        (TileKind.DROP, HexVector(y=-1, x=0), 5),
+        (TileKind.CATCH, HexVector(y=-1, x=0), 3),
+        (TileKind.GOAL_RAIL, HexVector(y=-1, x=-1), 4),
+    ),
+    level=HexVector(y=-3, x=2),
+)
+PLANTED_LEVEL_MISS_TITLE = "traxgen-lm-drop_catch_turned"
+PLANTED_LEVEL_MISS_SHA256 = "6c0a8da4275edfdac89f2e812b4a1b743c76b086fdfb413ecdaf3cdfb549ccf2"
 
 # `play(code, folder)` loads one course in the running boot, plays it, saves
 # before.png and after_NN.png into `folder`, and returns a record; a record with
@@ -273,6 +291,18 @@ def planted_miss() -> Candidate:
     return Candidate("planted_miss", None, course, data)  # type: ignore[arg-type]
 
 
+def planted_level_miss() -> Candidate:
+    """The planted level miss as a candidate, refused if its bytes are not `9SJW2ZA42P`'s."""
+    course = course_of(PLANTED_LEVEL_MISS_ROUTE, plate_offsets=STANDARD_SQUARE,
+                       title=PLANTED_LEVEL_MISS_TITLE)
+    data = serialize_course(course)
+    found = hashlib.sha256(data).hexdigest()
+    if found != PLANTED_LEVEL_MISS_SHA256:
+        raise RuntimeError(
+            f"planted level miss rebuilt to sha256 {found}, not {PLANTED_LEVEL_MISS_SHA256}")
+    return Candidate("planted_level_miss", PLANTED_LEVEL_MISS_ROUTE, course, data)
+
+
 def grade_control(folder: Path, record: dict[str, object]) -> list[str]:
     """What is wrong with this boot's control load; empty when it rendered as always."""
     if "error" in record:
@@ -282,7 +312,8 @@ def grade_control(folder: Path, record: dict[str, object]) -> list[str]:
 
 
 def grade_planted_miss(
-    miss: Candidate, folder: Path, record: dict[str, object]
+    miss: Candidate, folder: Path, record: dict[str, object],
+    code: str = PLANTED_MISS_CODE,
 ) -> tuple[list[str], dict[str, object]]:
     """What is wrong with this boot's planted miss, and its verdict. It must have played,
     and the judge must neither call it finished (by trail or by burst) nor label it
@@ -292,7 +323,7 @@ def grade_planted_miss(
     except Exception as exc:
         verdict = {"verdict": "error", "source": f"{type(exc).__name__}: {exc}",
                    "delivered": False}
-    name = f"planted miss {PLANTED_MISS_CODE}"
+    name = f"planted miss {code}"
     if verdict["verdict"] in ("no run", "error"):
         return [f"{name} not judged: {verdict['source']}"], verdict
     if verdict.get("label") == FinishLabel.UNVERIFIED_VALID.value:
@@ -365,11 +396,13 @@ def play_and_judge(
     rows: list[dict[str, object]] = []
     plan: list[tuple[str, Path]] = []
     uploaded: list[dict[str, object]] = []
-    miss = None
+    miss = level_miss = None
     if controls:
         miss = planted_miss()
+        level_miss = planted_level_miss()
         (out / "planted_miss.course").write_bytes(miss.data)
-        for code in (CONTROL_CODE, PLANTED_MISS_CODE):
+        (out / "planted_level_miss.course").write_bytes(level_miss.data)
+        for code in (CONTROL_CODE, PLANTED_MISS_CODE, PLANTED_LEVEL_MISS_CODE):
             folder = out / "grader" / code
             folder.mkdir(parents=True, exist_ok=True)
             plan.append((code, folder))
@@ -397,13 +430,15 @@ def play_and_judge(
     # Written before any judging, so a judge that fails cannot lose the codes (s55-t32).
     (out / "played.json").write_text(json.dumps(rows, indent=2) + "\n")
     grader: dict[str, object] = {"grader": "skipped"}
-    if miss is not None:
-        (control_code, control_dir), (miss_code, miss_dir) = graded
+    if miss is not None and level_miss is not None:
+        (control_code, control_dir), (miss_code, miss_dir), (lm_code, lm_dir) = graded
         control_record = records.get(control_code, {"error": "not played"})
         miss_record = records.get(miss_code, {"error": "not played"})
+        lm_record = records.get(lm_code, {"error": "not played"})
         control_problems = grade_control(control_dir, control_record)
         miss_problems, miss_verdict = grade_planted_miss(miss, miss_dir, miss_record)
-        problems = control_problems + miss_problems
+        lm_problems, lm_verdict = grade_planted_miss(level_miss, lm_dir, lm_record, lm_code)
+        problems = control_problems + miss_problems + lm_problems
         grader = {
             "grader": "failed: " + "; ".join(problems) if problems else "ok",
             "control": {"code": control_code, "folder": str(control_dir.relative_to(out)),
@@ -414,6 +449,10 @@ def play_and_judge(
                              "sha256": miss.sha256,
                              "folder": str(miss_dir.relative_to(out)), **miss_verdict,
                              "problems": miss_problems},
+            "planted_level_miss": {"code": lm_code, "file": "planted_level_miss.course",
+                                   "sha256": level_miss.sha256,
+                                   "folder": str(lm_dir.relative_to(out)), **lm_verdict,
+                                   "problems": lm_problems},
         }
     for row, c, (code, folder) in zip(rows, cands, plan, strict=True):
         record = records.get(code, {"error": "not played"})
@@ -517,7 +556,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-rails", type=int, default=1, help="most rails per route")
     parser.add_argument("--min-rails", type=int, default=0, help="fewest rails per route")
     parser.add_argument("--no-controls", action="store_true",
-                        help="skip the per-boot control and planted miss (debugging only; "
+                        help="skip the per-boot control and planted misses (debugging only; "
                              "the grader is then unchecked)")
     parser.add_argument("--with", dest="using", default=None,
                         help="only routes holding at least one of these kinds, KIND,...")

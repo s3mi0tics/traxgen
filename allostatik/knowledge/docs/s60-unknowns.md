@@ -1,6 +1,6 @@
 # The next unknowns, for the s60 night
 
-Written by s59-t16, 2026-12-17. Every count in the ranking is printed by `uv run python -m scripts.plan_unknowns`.
+Written by s59-t16, 2026-12-17. Every count in the ranking is printed by `uv run python -m scripts.plan_unknowns`. s59-t18 added the paragraph on rails falling into a catch.
 
 ## What this page is
 
@@ -116,6 +116,8 @@ Two marbles at one switch. Which marble gets there first is the game's timing. N
 Towers. A piece on a tower, the tower's height and rails to it are three unknowns at once. No track is held back by towers alone.
 
 Balconies, rails that end on balconies, and two tiles in one cell. Each needs a model of the pieces first, not one board.
+
+A rail falling into a catch. s59-t16 read some saved rails as running down into a catch's way out. That read was not kept, but it probably gave two pieces of one kind in one cell the same height, even when one sat on a level above the other. Read piece by piece, 409 saved rail ends meet a catch. 328 fall away from it, 76 are flat, and 5 fall into it. All 5 are in tracks with towers. None uses only your piece types, and no search course has one. A board would also have to guess where the marble leaves the catch. So this waits for a tower model. `uv run python -m scripts.plan_unknowns --catch-rails` prints these counts.
 
 ## Next in line
 

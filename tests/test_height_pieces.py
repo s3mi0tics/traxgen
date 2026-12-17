@@ -5,14 +5,63 @@ Path: traxgen/tests/test_height_pieces.py
 
 from __future__ import annotations
 
+import signal
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 import scripts.height_pieces as hp
 from traxgen.heights import LEVEL_RAISE, tile_heights
+from traxgen.hex import HexVector
 from traxgen.parser import parse_course
 from traxgen.serializer import serialize_course
 from traxgen.types import TileKind
 from traxgen.validator import Severity, validate
+
+CENTRE = HexVector(2, -1)
+
+
+@contextmanager
+def returns_within(seconds: float) -> Iterator[None]:
+    """Fail, rather than hang, if `rail_cells` loops: the s59-t16 loop grew a list without end."""
+    def stop(*_: object) -> None:
+        raise TimeoutError("rail_cells did not return")
+
+    old = signal.signal(signal.SIGALRM, stop)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, old)
+
+
+def rail(a: hp.Off, b: hp.Off, d: int) -> hp.Test:
+    return hp.Test("rail", (), rails=((a, False, b, False, d),))
+
+
+@given(st.tuples(st.integers(-4, 4), st.integers(-4, 4)), st.integers(0, 5), st.integers(0, 5))
+def test_a_straight_rail_covers_each_cell_it_steps_through(a: hp.Off, d: int, n: int) -> None:
+    stepped = [CENTRE + HexVector(*a)]
+    for _ in range(n):
+        stepped.append(stepped[-1].neighbor(d))
+    far = stepped[-1] - CENTRE
+    assert hp.rail_cells(rail(a, (far.y, far.x), d), CENTRE) == stepped[1:]
+
+
+# Far ends off the line from (0, 0): turned left or right after one step, as a BERNOULLI
+# rail is (plan_unknowns lays BERNOULLI_SMALL_LEFT as E then SE), or behind the start.
+OFF_LINE = [(d, far) for d in range(6)
+            for far in (hp.off(d, (d + 1) % 6), hp.off(d, (d - 1) % 6), hp.off((d + 3) % 6))]
+
+
+@pytest.mark.parametrize(("d", "far"), OFF_LINE)
+def test_a_rail_whose_far_end_is_off_its_line_raises(d: int, far: hp.Off) -> None:
+    with returns_within(0.5), pytest.raises(ValueError, match="not a straight line"):
+        hp.rail_cells(rail((0, 0), far, d), CENTRE)
 
 
 @pytest.mark.parametrize("test", hp.TESTS, ids=lambda t: t.name)

@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 import scripts.plan_unknowns as pu
-from scripts.height_pieces import E, build, off, starter_rot
+from scripts.height_pieces import E, build, off, rot_for, starter_rot
 from scripts.height_pieces import Test as Layout
 from scripts.night import ProbeRound, load_plan
 from traxgen.parser import parse_course
@@ -78,6 +78,19 @@ def test_walk_labels_drop_the_cell_and_heights() -> None:
                          "first decides its lever (s48-t4)") == "a second marble at a switch"
     unknown = pu.walk_label("cell (3, -1) holds more than one tile")
     assert unknown == "cell (y, x) holds more than one tile"
+
+
+@pytest.mark.parametrize(("catch_up", "far_up"), [(0, 0), (0, 4), (4, 0)])
+def test_catch_rail_falls_measures_each_end_from_the_catch(catch_up: int, far_up: int) -> None:
+    course = build(Layout("catch", ((K.CATCH, (0, 0), rot_for(2, E), catch_up),
+                                    (K.GOAL_BASIN, off(E, E), 0, far_up)),
+                          rails=(((0, 0), False, off(E, E), False, E),)))[1]
+    assert list(pu.catch_rail_falls(course)) == [far_up - catch_up]
+
+
+def test_catch_rail_falls_reads_the_boards_catch_under_its_drop() -> None:
+    assert list(pu.catch_rail_falls(BUILT["catch_rail"])) == [0]
+    assert list(pu.catch_rail_falls(BUILT["catch_beside"])) == []
 
 
 def test_search_tally_checks_every_stride_th_course_only() -> None:

@@ -6,6 +6,7 @@
     uv run python -m scripts.plan_unknowns --boards         # build and check the boards only
     uv run python -m scripts.plan_unknowns --upload         # also upload boards with no code
     uv run python -m scripts.plan_unknowns --judge NAME     # read a board's newest runs
+    uv run python -m scripts.plan_unknowns --catch-rails    # which way saved rails at a CATCH fall
 
 `track_graph.check_course` answers UNMEASURED where no run has measured a rule. Each
 unknown is counted in two pools:
@@ -39,11 +40,18 @@ from unittest.mock import patch
 from scripts.audit_checker_corpus import category, detail
 from scripts.height_pieces import NW, E, Test, W, build, off, rot_for, starter_rot
 from scripts.probe_rails import rail_end
-from scripts.tower_census import NOT_A_TRACK, TOWERS_LABEL, blockers, colbys_kinds_only, modelled
+from scripts.tower_census import (
+    NOT_A_TRACK,
+    TOWERS_LABEL,
+    blockers,
+    colbys_kinds_only,
+    has_towers,
+    modelled,
+)
 from traxgen import track_graph
 from traxgen.android import DEFAULT_SCREENSHOT_DIR, placement_of
 from traxgen.domain import Course, RailConstructionData
-from traxgen.heights import tile_heights
+from traxgen.heights import NodeHeight, node_heights, tile_heights
 from traxgen.hex import HexVector
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET
 from traxgen.route_search import basin_rotation
@@ -250,6 +258,45 @@ def ranking_report(search: SearchTally, stride: int, corpus: CorpusTally, top: i
     for label, forms in sorted(search.forms.items(), key=lambda kv: -sum(kv[1].values())):
         lines.append(f"  {label}: " + "; ".join(f"{f} {n}" for f, n in forms.most_common(6)))
     return "\n".join(lines)
+
+
+# --- which way saved rails at a CATCH fall (s59-t18) -----------------------------------
+# s59-t16 read some saved rails as falling into a CATCH, by a read it did not keep. Keyed
+# by kind and world cell, two CURVEs in one cell, a level's above a baseplate's, get one
+# height. Here each tile has its own layer's height.
+
+def catch_rail_falls(course: Course) -> Iterator[int]:
+    """Per rail end at a CATCH, how far the rail's other end stands above the CATCH, in
+    small stackers; above 0, the rail falls into it. An end not on a layer is skipped."""
+    cells: dict[tuple[int, HexVector], list[NodeHeight]] = {}
+    for n in node_heights(course):
+        cells.setdefault((n.layer.layer_id, n.cell.local_hex_position), []).append(n)
+    for rail in course.rail_construction_data:
+        ends = [cells.get((e.retainer_id, e.cell_local_hex_pos), [])
+                for e in (rail.exit_1_identifier, rail.exit_2_identifier)]
+        for here, there in (ends, ends[::-1]):
+            catch = [n.height for n in here if n.kind is K.CATCH]
+            if catch and there:
+                yield max(n.height for n in there) - catch[0]
+
+
+def catch_rail_report(courses: Iterable[Course]) -> list[str]:
+    ways: Counter = Counter()
+    into: Counter = Counter()
+    for course in courses:
+        towers, colby = has_towers(course), colbys_kinds_only(course)
+        for fall in catch_rail_falls(course):
+            way = "into" if fall > 0 else "flat" if fall == 0 else "out of"
+            ways[way] += 1
+            if way == "into":
+                into["colby"] += colby
+                into["towers"] += towers
+    return [
+        f"rail ends at a CATCH: {sum(ways.values())}; falling out of it {ways['out of']}, "
+        f"flat {ways['flat']}, falling into it {ways['into']}",
+        f"of the {ways['into']} falling into it: in tracks of Colby's kinds "
+        f"{into['colby']}, in courses with towers {into['towers']}",
+    ]
 
 
 # --- the boards ------------------------------------------------------------------------
@@ -531,9 +578,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--boards", action="store_true", help="the boards only, no ranking")
     parser.add_argument("--upload", action="store_true", help="upload boards with no code yet")
     parser.add_argument("--judge", metavar="BOARD", choices=[b.name for b in BOARDS])
+    parser.add_argument("--catch-rails", action="store_true",
+                        help="which way the app-saved rails at a CATCH fall")
     args = parser.parse_args(argv)
     if args.judge:
         print("\n".join(judge(args.judge)))
+        return 0
+    if args.catch_rails:
+        print("\n".join(catch_rail_report(app_saved_courses())))
         return 0
     if not (args.boards or args.upload):
         search = search_tally(deliver_candidates(), args.stride)

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -35,9 +36,12 @@ class Meter:
 
 
 def default_project_dir(repo: Path | None = None) -> Path:
-    """Claude Code's folder for a repo: slashes (and dots) become dashes."""
+    """Claude Code's folder for a repo: slashes (and dots) become dashes. It sits under
+    `$CLAUDE_CONFIG_DIR` when that is set (the `claude-max` account, s59), else `~/.claude`."""
     path = str((repo or Path.cwd()).resolve())
-    return Path.home() / ".claude" / "projects" / path.replace("/", "-").replace(".", "-")
+    config = os.environ.get("CLAUDE_CONFIG_DIR")
+    root = Path(config).expanduser() if config else Path.home() / ".claude"
+    return root / "projects" / path.replace("/", "-").replace(".", "-")
 
 
 def parse_time(text: str) -> datetime:

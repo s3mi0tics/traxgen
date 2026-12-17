@@ -661,3 +661,4 @@ TASK-CLOSED s59-t22 DONE
 TASK-OPEN s59-t23 base=ee9d69f scope=scripts/deliver.py,tests/test_deliver.py
 TASK-CLOSED s59-t23 DONE
 TASK-OPEN s59-t24 base=476e7da scope=scripts/night_tokens.py,tests/test_night_tokens.py
+TASK-CLOSED s59-t24 DONE

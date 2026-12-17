@@ -1,8 +1,8 @@
 # s59-t24 — night_tokens reads the transcripts of the account it runs under
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** _written at close_
+**In one paragraph:** `night_tokens` now finds the transcripts of the account it runs under: `$CLAUDE_CONFIG_DIR` when set, `~/.claude` otherwise. The `--project-dir` workaround plan.md names is no longer needed on the Max account.
 
 ## Open (written before the work)
 
@@ -19,10 +19,10 @@
 
 ## Close
 
-- **What happened:**
-- **What changed:**
-- **Evidence:**
-- **Decisions made inside the task:**
-- **For the record:**
-- **Friction:**
-- **Next:**
+- **What happened:** Run in this session, the default prints `/Users/colbykauk/.claude-max/projects/-Users-colbykauk-Claude-Projects-traxgen`.
+- **What changed:** `scripts/night_tokens.py` (`default_project_dir`), `tests/test_night_tokens.py` (two tests).
+- **Evidence:** `s59-t24: in scope`; `tests/test_night_tokens.py`: 7 passed; ruff clean after `--fix` sorted one import.
+- **Decisions made inside the task:** None.
+- **For the record:** Remove plan.md's *Named, not fixed* line on `night_tokens`' default, and the matching clause in `environment.md`'s two-accounts note.
+- **Friction:** None.
+- **Next:** None.

@@ -4,6 +4,8 @@
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
+
 from scripts.night_tokens import default_project_dir, format_report, main, measure
 
 FIX = Path(__file__).parent / "fixtures" / "transcripts"
@@ -44,3 +46,16 @@ def test_report_and_cli(capsys) -> None:
 def test_default_project_dir_replaces_slashes() -> None:
     d = default_project_dir(Path("/tmp"))
     assert d.name.startswith("-") and "/" not in d.name
+
+
+def test_default_project_dir_follows_claude_config_dir(monkeypatch: pytest.MonkeyPatch,
+                                                      tmp_path: Path) -> None:
+    """s59-t24: on the claude-max account the transcripts live under its own folder."""
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "max"))
+    assert default_project_dir(Path("/tmp")).parent == tmp_path / "max" / "projects"
+
+
+def test_default_project_dir_without_config_dir_is_home_claude(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    assert default_project_dir(Path("/tmp")).parent == Path.home() / ".claude" / "projects"

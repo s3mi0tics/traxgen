@@ -623,3 +623,4 @@ TASK-OPEN s59-t6 base=5855bcf scope=allostatik/knowledge/task_reports/
 TASK-OPEN s59-t7 base=0da1220 scope=allostatik/knowledge/task_reports/
 TASK-OPEN s59-t8 base=b4ac373 scope=scripts/probe_pillar_curve.py,tests/test_probe_pillar_curve.py,scripts/night_plans/
 TASK-OPEN s59-t9 base=b25e85a scope=traxgen/android.py,tests/test_android_polling.py,tests/test_load_course.py,tests/test_render_finish.py
+TASK-CLOSED s59-t8 DONE

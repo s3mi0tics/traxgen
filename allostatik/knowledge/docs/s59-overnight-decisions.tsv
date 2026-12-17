@@ -1,0 +1,2 @@
+time	what	why	evidence	result
+00:18	Proof night runs tonight despite swap at 15.6 GB	Colby's call 1 replaced the swap stop with a dead-boot wait; free memory 33%	emulator boot 00:20: 5 device checks PASS, boot 90 s	planned

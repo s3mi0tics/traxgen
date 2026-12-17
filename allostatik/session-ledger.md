@@ -654,3 +654,4 @@ TASK-OPEN s59-t19 base=d3d264d scope=scripts/night.py,tests/test_night.py,script
 TASK-OPEN s59-t20 base=5ee905e scope=scripts/sweep_side_hex_rot.py,scripts/sweep_starter_rotation.py,scripts/sweep_goal_rotation.py,scripts/sweep_parity_model.py,scripts/probe_plate_boundary.py,scripts/probe_plate_membership.py,tests/test_sweep_starter_rotation.py,tests/test_sweep_goal_rotation.py,tests/test_sweep_parity_model.py,tests/test_run_sweep_queue.py
 TASK-CLOSED s59-t19 DONE
 TASK-CLOSED s59-t20 DONE
+TASK-OPEN s59-t21 base=bdee4d8 scope=scripts/probe_plate_boundary.py,tests/test_probe_plate_boundary.py,tests/test_sweep_starter_rotation.py

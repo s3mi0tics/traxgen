@@ -54,10 +54,18 @@ rendered byte-identical to its reference (s58-t28).
 early on any of the stop rules in D132:
 
 - the 750-upload cap for a night
-- swap use over 5 GB before a boot (`--swap-limit-gb` changes the limit)
-- three dead boots in a row
+- three dead boots in a row that a swap wait does not clear (below)
 - a failed grader check
 - a round that misses its declared outcome twice in a row
+
+A dead boot is an emulator boot that could not play its courses. After three
+in a row, the night waits on the Mac's swap (s59-t1). It reads swap at once
+and then every 5 minutes, for up to an hour. Swap at 10 GB or less resumes the
+night. Swap still over 10 GB, or unreadable, at the hour stops it. If three
+more dead boots come before any round plays, the night stops with no second
+wait, because the first wait did not cure them (s59-t11). A plan that ends on
+three dead boots stops too, with no wait. Swap is read and recorded before
+every boot, but it no longer stops one.
 
 It rewrites `screenshots/night/<stamp>/night.json` after every round.
 `scripts.night_report` turns that record into a one-screen morning summary.
@@ -73,8 +81,8 @@ After those rounds, `scripts.night_coverage` printed `coverage: MET`
 (s58-t19). So the handed-out courses held all 95 placements that the search
 can make within its default limits. A placement is one fact about one piece
 kind in a course: its rotation, whether a rail meets it, or whether it stands
-raised. The night runner then stopped itself on the swap rule before its next
-boot (s58-t19).
+raised. The night runner then stopped itself before its next boot, on the
+5 GB swap stop it had then (s58-t19).
 
 ### What the graph checker knows
 

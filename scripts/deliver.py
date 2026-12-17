@@ -1,4 +1,4 @@
-"""A palette in, share codes whose marble finished in the app out (s55-t7).
+"""A palette in, labelled share codes out: verified, or unverified valid (s55-t7, D134).
 
     uv run python -m scripts.deliver                                   # 3 codes from Colby's set
     uv run python -m scripts.deliver --count 5 --candidates 8 --max-pieces 4
@@ -564,8 +564,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="only routes starting down a rail (implies --rails)")
     parser.add_argument("--levels", action="store_true",
                         help="also start routes on a level, down a drop piece into a catch; "
-                             "handed out verified, or unverified valid when the goal is "
-                             "hidden under the level (D134)")
+                             "handed out verified, or unverified valid when the trail "
+                             "reader cannot tell, as when the goal is hidden under the "
+                             "level (D134)")
     parser.add_argument("--with-climb", action="store_true",
                         help="only routes where a cannon lifts the marble up a rail "
                              "(implies --rails)")

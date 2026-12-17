@@ -626,3 +626,4 @@ TASK-OPEN s59-t9 base=b25e85a scope=traxgen/android.py,tests/test_android_pollin
 TASK-CLOSED s59-t8 DONE
 TASK-CLOSED s59-t6 DONE
 TASK-CLOSED s59-t7 DONE
+TASK-OPEN s59-t10 base=09b8c35 scope=scripts/task_check.py,tests/test_task_check.py,scripts/close_check.py,tests/test_close_check.py,scripts/make_record_index.py,tests/test_make_record_index.py

@@ -1,0 +1,1 @@
+108. **Two rules that tie on every labelled run can still differ a lot on the courses the loop will play.** (candidate, s58) s58-t6: score a proposed rule on the search too, not only on the labelled runs. Related to #102.

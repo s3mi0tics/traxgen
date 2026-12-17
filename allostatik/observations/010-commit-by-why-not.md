@@ -1,0 +1,1 @@
+10. **Commit by "why," not by session.** Categorize the working tree by reason-for-existence and make one commit per reason (M6.a's four-cluster untangling); includes narrowing lint runs to touched files when the repo carries pre-existing debt. If explaining a commit takes two paragraphs, it's two commits.

@@ -1,0 +1,1 @@
+97. **A see-through level hides a trail by degrees.** (candidate, s57) Its frame dims the trail into 25-28 px gaps (`E6YBPSFZ9B`, s57-t2), and over a goal rail beneath it about 20 px of trail can vanish (the spiral finishes, s57-t14). A gap rule fixes the first and not the second. *How to apply:* before a reader rule for a hidden goal, check which of the two a run shows.

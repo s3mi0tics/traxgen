@@ -5,6 +5,7 @@ Path: traxgen/tests/test_trail.py
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import math
@@ -715,6 +716,42 @@ def test_earlier_frames_are_not_read_with_two_pads() -> None:
     assert earlier_frames(before, shots, two) is None
 
 
+# s58's hidden-goal layout: a drop piece 7 up over a CATCH at (-3,4), the goal at (-3,5)
+# on the ground beside it. The goal's circle holds the drop piece's column.
+DROPPED = TrailLayout(
+    (("pad -1,4", (-1, 4)),), ((-3, 5),),
+    relays=(("catch -3,4", (-3, 4)),), drops=(((-3, 4), 7),),
+)
+DROP_GOAL = screen_point((-3, 5))
+DROP_FAR = (DROP_GOAL[0] + 200, DROP_GOAL[1])
+
+
+def test_the_goals_own_point_lies_in_the_drop_pieces_column() -> None:
+    """Guards the fixture: on this layout the goal's circle and the column overlap."""
+    ((a, b),) = [drop_column(c, h) for c, h in DROPPED.drops]
+    assert trail_mod._segment_px(DROP_GOAL, a, b) < HANDOFF_PX
+
+
+def test_growth_in_a_drop_pieces_column_is_never_the_marble_arriving() -> None:
+    """s58-t30: the marble circling a funnel grows the trail inside the goal's circle,
+    in the drop piece's column, before it reaches the goal. Where a trail ending there
+    is handed on (`judge_trail`), its growth there is not arrival either."""
+    rest = (DROP_GOAL[0] - 16, DROP_GOAL[1] - 16)  # where the marble rested on s58's runs
+    before, shots = growing((DROP_FAR, (DROP_GOAL[0] + 40, DROP_GOAL[1]), 4),
+                            ((rest[0] + 7, rest[1] + 2), rest, 1))
+    final = trail_mod.growth(before, shots)[4]
+    assert final and all(math.dist(q, DROP_GOAL) <= IN_GOAL_PX for q in final)
+    assert earlier_frames(before, shots, DROPPED) is None
+
+
+def test_growth_in_the_goal_clear_of_the_drop_piece_still_finishes() -> None:
+    before, shots = growing((DROP_FAR, (DROP_GOAL[0] + 42, DROP_GOAL[1] + 2), 4),
+                            ((DROP_GOAL[0] + 36, DROP_GOAL[1] + 2),
+                             (DROP_GOAL[0] + 26, DROP_GOAL[1] + 2), 1))
+    got = earlier_frames(before, shots, DROPPED)
+    assert got is not None and got.finished is True and got.frame == 4
+
+
 def test_read_run_asks_earlier_frames_only_when_the_last_frame_cannot_tell(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -806,3 +843,51 @@ def test_the_turned_goal_runs_on_disk_stay_unread() -> None:
                         rules=check_course(parsed))
         assert got.label is FinishLabel.REJECTED, code
     assert seen == {"NEJM79WSO7", "W8IEN7MG92"}
+
+
+# --- earlier frames on s58's hidden-goal finishes (s58-t45) ------------------------
+
+DELIVER_S58 = Path("screenshots/deliver")
+# Handed out verified on 2026-12-07 through earlier frames; all three finished by eye
+# (s58-t23). (deliver folder, course file, sha256 of the course played).
+HIDDEN_GOAL_FINISHES = {
+    "MZUAK96LU6": ("20261207-224309", "c1.course",
+                   "922d2e971dc2bf441c7e44efc6e43f1729e580bdab60efc5c7dddc7f68b0c847"),
+    "TV7WBR7QUI": ("20261207-231939", "c5.course",
+                   "608f7091c01e2381ac68bd19223490d89c51224f14ea2f0acb9321f4da525dbd"),
+    "XM353ZDJNJ": ("20261207-231939", "c6.course",
+                   "59ec34da46a695c0e127ac957037e8ed6e2e8e99a3ca990d2cd5f4063bfb7765"),
+}
+
+
+def _played(code: str) -> tuple[Course, bytes, list[bytes], dict]:
+    stamp, name, sha = HIDDEN_GOAL_FINISHES[code]
+    folder = DELIVER_S58 / stamp / code
+    if not (folder / "frames.json").exists():
+        pytest.skip(f"no saved run of {code} on this machine")
+    data = (DELIVER_S58 / stamp / name).read_bytes()
+    assert hashlib.sha256(data).hexdigest() == sha, code
+    meta = json.loads((folder / "frames.json").read_text())
+    shots = [(folder / f"after_{i:02d}.png").read_bytes() for i in range(meta["frames"])]
+    return parse_course(data), (folder / "before.png").read_bytes(), shots, meta
+
+
+def test_a_marble_still_in_the_funnel_is_not_read_as_arrived() -> None:
+    """s58-t30's cut test: XM353ZDJNJ's run cut after frame 5, the marble gone down the
+    funnel's hole and not yet at the goal, read verified before s58-t45."""
+    parsed, before, shots, _ = _played("XM353ZDJNJ")
+    layout, _ = trail_mod.layout_and_hidden(parsed)
+    assert earlier_frames(before, shots[:6], layout) is None
+
+
+@pytest.mark.parametrize("code", sorted(HIDDEN_GOAL_FINISHES))
+def test_tonights_hidden_goal_finishes_are_unverified_valid(code: str) -> None:
+    """Their marble rests inside the drop piece's column (s58-t45), so the reader cannot
+    tell its arrival from the drop by where the trail grew: no verdict. The rules pass
+    them, so they are still handed out, marked unverified valid."""
+    parsed, before, shots, meta = _played(code)
+    reading = read_run(before, shots, parsed)
+    assert reading.finished is None and reading.frame is None
+    got = label_run(reading, judge_finish(before, shots), placement=meta["placement"],
+                    rules=check_course(parsed))
+    assert got.label is FinishLabel.UNVERIFIED_VALID

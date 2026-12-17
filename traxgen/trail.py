@@ -561,6 +561,16 @@ def earlier_frames(
     along its own trail grows nothing new; that case is the track rules' to refuse
     (`label_run` counts this reading only on a course the checker calls VALID).
 
+    Growth in a drop piece's column (`drop_column`, within HANDOFF_PX) is the marble
+    handed on to the CATCH, as `judge_trail` reads a trail ending there, so it never
+    counts as arriving. Where the goal is drawn beside a drop piece, its circle holds
+    the drop piece's column, and the marble circling the bowl grows the trail inside
+    the circle before it reaches the goal (s58-t30: `XM353ZDJNJ` read finished at
+    frame 5, the marble still in the funnel). Where the marble rests in the goal is
+    drawn there too (s58-t23's three, by eye): on all 13 hidden-goal finishes this
+    reading verified before s58-t45, the last growth lies in the column, so they now
+    get no verdict here.
+
     One launch pad and one goal only: with several marbles the last growth is one
     marble's. Never a miss: a trail that stops outside the goal here is still no
     verdict, since this reader is used only where the last frame was unclear.
@@ -569,12 +579,17 @@ def earlier_frames(
         return None
     goal = layout.goals[0]
     point = screen_point(goal, dict(layout.heights).get(goal, 0))
+    columns = [drop_column(cell, h) for cell, h in layout.drops]
     grew = growth(before_png, frames)
     growing = [i for i, px in enumerate(grew) if px]
     if not growing:
         return None
     final = growing[-1]
-    inside = sum(1 for q in grew[final] if math.dist(q, point) <= IN_GOAL_PX)
+    inside = sum(
+        1 for q in grew[final]
+        if math.dist(q, point) <= IN_GOAL_PX
+        and all(_segment_px(q, a, b) > HANDOFF_PX for a, b in columns)
+    )
     share = inside / len(grew[final])
     came_in = any(
         math.dist(q, point) > IN_GOAL_PX for i in growing[:-1] for q in grew[i]
@@ -597,7 +612,9 @@ def read_run(before_png: bytes, frames: Sequence[bytes], course: Course) -> Trai
     drawn under the raised part of the route makes the last frame unable to tell in
     either direction: on the 13 height boards whose goal is hidden, 8 of 10 finishes
     end outside the goal on screen and all 3 misses end inside it (s57-t21). There,
-    and wherever the last frame is unread, `earlier_frames` may say finished. A trail
+    and wherever the last frame is unread, `earlier_frames` may say finished, though
+    not from growth in a drop piece's column. On those boards the last growth lies in
+    that column, so they read no verdict (s58-t45). A trail
     the last frame sees ending outside every goal on a course whose goal is in clear
     view stays a miss: earlier frames never overrule it. Nor are they asked where the
     last frame saw a trail reach a goal in clear view and still could not tell, as at

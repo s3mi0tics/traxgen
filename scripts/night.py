@@ -60,11 +60,17 @@ Stop rules (D132, with Colby's s59 swap rule), each with its reason in night.jso
 - after a round: a grader alarm (deliver exit 5 where a grader check ran and
   failed: the control, the planted miss or the planted level miss); a deliver round's
   declared outcome missed twice running;
-- three dead boots in a row, of either kind, start a swap wait (Colby, s59, call 1):
-  swap (`sysctl -n vm.swapusage`'s `used =`) and free memory are read at once and then
-  every 5 minutes for up to an hour, each check written to night.json's `swap_waits`.
-  Swap at 10 GB or less resumes the night and restarts the dead-boot count; swap still
-  over 10 GB at the hour stops it. The window still ends the night during a wait.
+- three dead boots in a row, of either kind: at the plan's end they stop the night,
+  since nothing is left to boot. Otherwise the window and the upload cap are checked
+  as before a round, then a swap wait starts (Colby, s59, call 1): swap (`sysctl -n
+  vm.swapusage`'s `used =`) and free memory are read at once and then every 5 minutes
+  for up to an hour, each check written to night.json's `swap_waits`. Swap at 10 GB or
+  less resumes the night and restarts the dead-boot count; swap still over 10 GB, or
+  unreadable, at the hour stops it. The window still ends the night during a wait.
+- three more dead boots in a row after a wait resumed the night, with no round played
+  since, stop it with no second wait (s59-t11): the wait did not cure them, so swap is
+  not what kills these boots (an app update that preflight refuses, say). This is
+  D132's three-dead-boots stop, kept for the dead boots Colby's wait cannot help.
 
 Swap no longer stops a boot (D132's 5 GB stop is gone): it is read before every boot
 and recorded with free memory and the load averages, and decides nothing there.
@@ -81,12 +87,14 @@ in its round and stops nothing: the frames are kept, so it can be run again by h
 night.json is rewritten when the night starts, when a round starts, after every round
 and at every swap check, so a crash loses no finished round. `--resume` carries on
 from it: uploads and the window carry over; the dead-boot and missed-outcome counts
-restart, since a resume is someone deciding to go on. A night.json from before s59
-(with `swap_limit_mb`) resumes under the s59 rule.
+restart, and so does the rule against a second wait, since a resume is someone
+deciding to go on. A swap wait the runner died in is closed as interrupted. A
+night.json from before s59 (with `swap_limit_mb`) resumes under the s59 rule.
 
-Exit 0 when the window, the upload cap or the plan ends the night; 4 dead boots with
-swap still over 10 GB; 5 grader alarm; 6 missed twice; 130 interrupted; 2 usage.
-(3 was D132's swap stop before a boot, retired in s59.)
+Exit 0 when the window, the upload cap or the plan ends the night; 4 dead boots (at
+the plan's end, still there after an hour's swap wait, or back with no played round
+after a wait); 5 grader alarm; 6 missed twice; 130 interrupted; 2 usage. (3 was D132's
+swap stop before a boot, retired in s59.)
 """
 
 from __future__ import annotations
@@ -134,18 +142,20 @@ SWAP_RULE = (f"swap: read before each boot, never a stop there; after "
              f"{DEAD_BOOTS_IN_A_ROW} dead boots in a row, read every "
              f"{SWAP_CHECK_EVERY.seconds // 60} min for up to "
              f"{SWAP_WAIT_FOR.seconds // 3600} h: {SWAP_LINE_MB // 1024} GB or less resumes "
-             f"the night, still over {SWAP_LINE_MB // 1024} GB at the hour stops it")
+             f"the night, still over {SWAP_LINE_MB // 1024} GB at the hour stops it; "
+             f"{DEAD_BOOTS_IN_A_ROW} more dead boots before a round plays stop it with no "
+             f"second wait")
 
 # A round's time. The 16 deliver folders of s55 on disk, folder creation to
 # deliver.json: 4 candidates 214-345 s, 6 330-369 s, 8 428-471 s, about 46 s a
 # candidate plus 78 s. They played no control or planted miss (s55-t73 came after),
 # and the folder appears only after the search, which `--cover` stretches by up to
 # ~100 s (s57-t18). So the estimate rounds up: 120 s fixed and 60 s a play, the
-# grader's two plays included; a slower round tonight raises it. A probe round has no
+# grader's plays included; a slower round tonight raises it. A probe round has no
 # search and its own judge; the same model holds it, by its plays.
 ROUND_FIXED_S = 120
 PLAY_S = 60
-GRADER_PLAYS = 2
+GRADER_PLAYS = 3  # the control, the planted miss, the planted level miss (s58-t20)
 
 VERIFIED = FinishLabel.VERIFIED.value
 UNVERIFIED = FinishLabel.UNVERIFIED_VALID.value
@@ -179,7 +189,7 @@ class Stop(StrEnum):
     TIME = "time window"
     UPLOADS = "upload cap"
     PLAN_DONE = "plan finished"
-    DEAD_BOOTS = "three dead boots in a row, and swap still over 10 GB an hour later"
+    DEAD_BOOTS = "dead boots"  # three in a row that no swap wait cleared; the detail says why
     GRADER = "grader alarm"
     MISSED_TWICE = "declared outcome missed twice running"
     INTERRUPTED = "interrupted"
@@ -210,7 +220,7 @@ class DeliverRound:
 
     @property
     def plays(self) -> int:
-        """Its candidates and the grader's two."""
+        """Its candidates and the grader's."""
         return self.uploads_at_most + GRADER_PLAYS
 
     def plan_line(self) -> str:
@@ -702,6 +712,21 @@ def dead_boots_in_a_row(done: Sequence[RoundResult]) -> list[RoundResult] | None
     return None
 
 
+def dead_boots_stop(dead: Sequence[RoundResult], rnd: Round | None,
+                    since_wait: Sequence[RoundResult] | None) -> tuple[Stop, str] | None:
+    """The stop for three dead boots in a row that a swap wait cannot help: the plan has
+    no round left to boot, or a wait already resumed the night (`since_wait` holds the
+    rounds after it; None: no wait has) and no round has played since. None: Colby's
+    swap wait decides."""
+    rounds = ", ".join(str(r.index) for r in dead)
+    if rnd is None:
+        return Stop.DEAD_BOOTS, f"rounds {rounds}, the plan's last: no round left to boot"
+    if since_wait is not None and not any(r.outcome is Outcome.PLAYED for r in since_wait):
+        return Stop.DEAD_BOOTS, (f"rounds {rounds}, after a swap wait resumed the night, "
+                                 "with no round played since: the wait did not cure them")
+    return None
+
+
 def stop_after(done: Sequence[Result]) -> tuple[Stop, str] | None:
     """A rule the rounds so far have met: grader alarm, missed twice."""
     if not done:
@@ -903,8 +928,15 @@ def wait_out_swap(night: Night, dead: Sequence[RoundResult], *,
                 break
             due = start + SWAP_CHECK_EVERY * len(wait.checks)
             if due - start > SWAP_WAIT_FOR:
-                stop = Stop.DEAD_BOOTS, (f"rounds {rounds}; swap {gb(swap)} at {at:%H:%M}, "
-                                         f"{len(wait.checks)} checks over an hour")
+                unread = sum(c.swap_mb is None for c in wait.checks)
+                said = f"over {SWAP_LINE_MB // 1024} GB"
+                if unread == len(wait.checks):
+                    said = "unreadable"
+                elif unread:
+                    said += " or unreadable"
+                stop = Stop.DEAD_BOOTS, (f"rounds {rounds}; swap {said} at every check for an "
+                                         f"hour ({len(wait.checks)} checks, the last "
+                                         f"{gb(swap)} at {at:%H:%M})")
                 break
             if due > night.until:
                 stop = Stop.TIME, (f"the window ends {night.until:%H:%M}, during the swap "
@@ -926,27 +958,34 @@ def run_night(night: Night, *, since: int, deliver: DeliverRunner, probe: ProbeR
               load_avg: Callable[[], list[float] | None] = lambda: None) -> Stop:
     """Rounds until a stop rule; `since` is the first round the after-round rules
     count (a resume restarts them). A swap wait that resumes restarts the dead-boot
-    count alone."""
+    count alone, and the next three dead boots stop the night unless a round played
+    between."""
     i = len(night.rounds)
     dead_since = since
+    waited = False  # a swap wait has resumed the night since `since`
     while True:
         stop = stop_after(night.rounds[since:])
         if stop is not None:
             break
         rnd = night.plan.round_at(i)
+        dead = dead_boots_in_a_row(night.rounds[dead_since:])
+        if dead is not None:
+            stop = dead_boots_stop(dead, rnd, night.rounds[dead_since:] if waited else None)
+            if stop is not None:
+                break
         if rnd is None:
             stop = Stop.PLAN_DONE, f"{i} rounds"
             break
-        dead = dead_boots_in_a_row(night.rounds[dead_since:])
+        stop = stop_before(rnd, night.rounds, now(), night.until)
+        if stop is not None:
+            break
         if dead is not None:
             stop = wait_out_swap(night, dead, swap_mb=swap_mb, memory_free=memory_free,
                                  now=now, sleep=sleep, out=out)
             if stop is not None:
                 break
-            dead_since = len(night.rounds)
-        stop = stop_before(rnd, night.rounds, now(), night.until)
-        if stop is not None:
-            break
+            dead_since, waited = len(night.rounds), True
+            continue  # the wait took time: the window is checked again
         # Recorded only (s58-t31, t64): none of these stops a boot since s59.
         before: dict[str, object] = {
             "swap_mb": read_or_none(swap_mb), "memory_free_pct": read_or_none(memory_free),
@@ -1077,6 +1116,9 @@ def main(
         left = night.running
         finish_round(night, int(left["index"]) - 1, round_from_json(left["round"]),
                      datetime.fromisoformat(str(left["started"])), start, None)
+    for wait in night.swap_waits:  # the runner died mid-wait: close it as Ctrl-C would
+        if wait.result is None:
+            wait.result = Stop.INTERRUPTED.value
     if args.resume is not None:
         night.resumes.append({"at": start.isoformat(timespec="seconds"),
                               "after_round": len(night.rounds)})

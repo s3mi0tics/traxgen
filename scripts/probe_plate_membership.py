@@ -810,7 +810,6 @@ def main(argv: list[str] | None = None) -> int:
     _write_sidecar(sidecar, cells, meta)
 
     budget_seconds = args.budget_minutes * 60.0
-    first_render = True
     for cell in _render_order(cells) if aborted is None else []:
         if cell.code is None:
             continue
@@ -831,15 +830,14 @@ def main(argv: list[str] | None = None) -> int:
                 screenshot_dir=args.output_dir,
                 screenshot_name=f"{cell.label}_{cell.code}",
                 cleanup=True,
-                expect_disclaimer=first_render,
                 detect_placement=True,
+                by_link=True,
             )
         except AndroidAutomationError as exc:
             cell.render_error = f"{type(exc).__name__}: {exc}"
             print(f"  {cell.label}: render FAILED: {exc}", file=sys.stderr)
             _write_sidecar(sidecar, cells, meta)
             continue
-        first_render = False
         cell.placement = result.placement
         cell.screenshot = str(result.screenshot)
         print(f"  {cell.label}: play button = {cell.placement}", file=sys.stderr)
@@ -876,8 +874,8 @@ def main(argv: list[str] | None = None) -> int:
                 screenshot_dir=args.output_dir,
                 screenshot_name=f"{control.label}_{control.code}_FINAL",
                 cleanup=True,
-                expect_disclaimer=False,
                 detect_placement=True,
+                by_link=True,
             )
             final_placement = result.placement
             meta["final_control_placement"] = final_placement

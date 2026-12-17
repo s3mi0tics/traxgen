@@ -180,7 +180,6 @@ def main(argv: list[str] | None = None) -> int:
 
     # Phase 2: render each uploaded variant and classify the play button.
     if not args.no_render:
-        first_render = True
         for entry in results:
             if entry["code"] is None:
                 continue
@@ -194,14 +193,12 @@ def main(argv: list[str] | None = None) -> int:
                     screenshot_dir=args.screenshot_dir,
                     screenshot_name=name,
                     cleanup=True,
-                    # Disclaimer only appears on the first load of an app session.
-                    expect_disclaimer=first_render,
                     detect_placement=True,
+                    by_link=True,
                 )
             except AndroidAutomationError as exc:
                 print(f"  rot={entry['rot']}: render failed: {exc}", file=sys.stderr)
                 continue
-            first_render = False
             entry["placement"] = rr.placement
             entry["screenshot"] = str(rr.screenshot)
             print(f"  rot={entry['rot']}: play button = {rr.placement}", file=sys.stderr)

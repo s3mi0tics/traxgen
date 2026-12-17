@@ -650,3 +650,4 @@ TASK-OPEN s59-t17 base=29a95cc scope=traxgen/switch_state.py,tests/test_switch_s
 TASK-OPEN s59-t18 base=046058e scope=scripts/height_pieces.py,tests/test_height_pieces.py,scripts/plan_unknowns.py,tests/test_plan_unknowns.py,scripts/night_plans/s60-unknowns.json,allostatik/knowledge/docs/s60-unknowns.md
 TASK-CLOSED s59-t18 DONE
 TASK-CLOSED s59-t17 STOPPED
+TASK-OPEN s59-t19 base=d3d264d scope=scripts/night.py,tests/test_night.py,scripts/night_report.py,tests/test_night_report.py

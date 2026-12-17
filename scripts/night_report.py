@@ -7,7 +7,9 @@
     uv run python -m scripts.night_report <night folder> --no-coverage   # skip the 35 s search
 
 Reads `night.json` and each round's `deliver.json` (a round's recorded folder is tried
-first; if it is gone, the deliver folder of the same name beside the night folder).
+first, relative to the night folder since s59-t19; if it is gone, as an s58 night's
+absolute path into a removed worktree is, the deliver folder of the same name beside
+the night folder).
 `--also` adds deliver folders run outside the runner. Prints rounds and how each
 ended, the codes (verified first, one per line, each once however many rounds list
 it; a code in one of Colby's buckets followed by `goal hidden` or `switch one marble`,
@@ -31,7 +33,7 @@ from datetime import datetime
 from pathlib import Path
 
 from scripts import night_coverage, night_tokens
-from scripts.night import BOOTED, Outcome, count_uploads, gb
+from scripts.night import BOOTED, Outcome, count_uploads, gb, resolve_path
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 
 VERIFIED = night_coverage.VERIFIED
@@ -74,7 +76,7 @@ def _json(path: Path) -> object:
 def resolve_folder(recorded: str, night_folder: Path) -> Path:
     """The round's deliver folder: where night.json says, else the same-named folder
     under screenshots/deliver beside screenshots/night (a worktree's copy is gone)."""
-    path = Path(recorded)
+    path = resolve_path(night_folder, recorded)
     if path.is_dir():
         return path
     return night_folder.resolve().parent.parent / "deliver" / path.name

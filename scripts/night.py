@@ -94,6 +94,11 @@ restart, and so does the rule against a second wait, since a resume is someone
 deciding to go on. A swap wait the runner died in is closed as interrupted. A
 night.json from before s59 (with `swap_limit_mb`) resumes under the s59 rule.
 
+Every path night.json holds (a deliver round's folder, a probe round's results, judge
+output and frames) is relative to the night folder (s59-t19), so a night copied to
+another checkout with its screenshots/ still finds its rounds. An s58 night.json holds
+absolute paths; `resolve_path` reads both, and a resume keeps each as it was written.
+
 Exit 0 when the window, the upload cap or the plan ends the night; 4 dead boots (at
 the plan's end, still there after an hour's swap wait, or back with no played round
 after a wait); 5 grader alarm; 6 missed twice; 130 interrupted; 2 usage. (3 was D132's
@@ -778,6 +783,17 @@ class SwapWait:
         return cls(**{**data, "checks": [SwapCheck(**c) for c in data["checks"]]})
 
 
+def record_path(night_folder: Path, path: Path) -> str:
+    """`path` as night.json holds it: relative to the night folder (s59-t19)."""
+    return os.path.relpath(path, night_folder)
+
+
+def resolve_path(night_folder: Path, recorded: str) -> Path:
+    """Where a path night.json holds is, made absolute. An s58 night.json's absolute
+    paths survive the join unchanged."""
+    return Path(os.path.abspath(night_folder / recorded))
+
+
 @dataclass
 class Night:
     folder: Path
@@ -873,11 +889,11 @@ def finish_round(night: Night, i: int, rnd: Round, started: datetime, now: datet
     result: Result
     match rnd:
         case DeliverRound():
-            folder = Path(str(running["folder"]))
-            reading = read_deliver(folder, exit_code)
+            folder = str(running["folder"])  # kept as written: an s58 resume's is absolute
+            reading = read_deliver(resolve_path(night.folder, folder), exit_code)
             result = DeliverResult(
                 **common, outcome=reading.outcome, detail=reading.detail,
-                uploads=reading.uploads, args=list(rnd.args), folder=str(folder),
+                uploads=reading.uploads, args=list(rnd.args), folder=folder,
                 handed_out=reading.handed_out, min_handed_out=rnd.min_handed_out,
                 min_verified=rnd.min_verified, met=outcome_met(rnd, reading))
         case ProbeRound():
@@ -886,10 +902,11 @@ def finish_round(night: Night, i: int, rnd: Round, started: datetime, now: datet
             result = ProbeResult(
                 **common, outcome=probed.outcome, detail=probed.detail, uploads=0,
                 probe=list(rnd.probe), runs=rnd.runs, declared=rnd.declared,
-                judge=rnd.judge, results=str(results), frames=probed.frames,
+                judge=rnd.judge, results=record_path(night.folder, results),
+                frames=[record_path(night.folder, Path(f)) for f in probed.frames],
                 loaded=probed.loaded, judge_exit=judge_exit,
                 judge_output=(None if judge_exit is None
-                              else str(night.round_file(i, JUDGE_OUTPUT))))
+                              else record_path(night.folder, night.round_file(i, JUDGE_OUTPUT))))
     night.rounds.append(result)
     night.running = None
     night.write()
@@ -1007,16 +1024,17 @@ def run_night(night: Night, *, since: int, deliver: DeliverRunner, probe: ProbeR
         night.running = {"index": i + 1, "started": started.isoformat(timespec="seconds"),
                          "before": before, "round": asdict(rnd)}
         if isinstance(rnd, DeliverRound):
-            night.running["folder"] = str(fresh_folder(deliver_root, started))
+            night.running["folder"] = record_path(night.folder,
+                                                  fresh_folder(deliver_root, started))
         night.write()
         code: int | None = None
         judged: int | None = None
         try:
             match rnd:
                 case DeliverRound():
-                    folder = night.running["folder"]
+                    folder = resolve_path(night.folder, night.running["folder"])
                     out(f"round {i + 1} {rnd.name}: deliver {shlex.join(rnd.args)} -> {folder}")
-                    code = deliver([*rnd.args, "--out", folder], night.round_file(i, LOG))
+                    code = deliver([*rnd.args, "--out", str(folder)], night.round_file(i, LOG))
                 case ProbeRound():
                     results = night.round_file(i, PROBE_RESULTS)
                     out(f"round {i + 1} {rnd.name}: probe {shlex.join(rnd.probe)} "

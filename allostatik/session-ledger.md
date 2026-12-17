@@ -621,3 +621,4 @@ TASK-OPEN s59-t4 base=3cb76ac scope=traxgen/track_graph.py,tests/test_track_grap
 TASK-OPEN s59-t5 base=4be3f3d scope=traxgen/track_graph.py,tests/test_track_graph.py,tests/test_switch_guard.py,scripts/switch_guard_census.py,tests/test_switch_guard_census.py
 TASK-OPEN s59-t6 base=5855bcf scope=allostatik/knowledge/task_reports/
 TASK-OPEN s59-t7 base=0da1220 scope=allostatik/knowledge/task_reports/
+TASK-OPEN s59-t8 base=b4ac373 scope=scripts/probe_pillar_curve.py,tests/test_probe_pillar_curve.py,scripts/night_plans/

@@ -1,0 +1,44 @@
+[
+  {
+    "name": "step-down",
+    "probe": [
+      "UZZS7P4JUP",
+      "G8N55XYU7J",
+      "PKASEE5GTD"
+    ],
+    "runs": 1,
+    "judge": "scripts.plan_unknowns --judge step-down",
+    "declared": "step0 (the control, pad and basin at one height) finishes. step2 and step5 are declared any: a trail ending in the basin says a marble steps down that far into the piece beside; no trail says the pad loads no marble there (no connection); a trail ending outside the basin says it loads and falls short"
+  },
+  {
+    "name": "rail-over",
+    "probe": [
+      "ZO4GOXNRB9",
+      "3RZDMBJI54"
+    ],
+    "runs": 1,
+    "judge": "scripts.plan_unknowns --judge rail-over",
+    "declared": "rail_clear (the control, no CURVE under the rail) finishes. rail_over_curve is declared any: a trail ending in the basin says the rail carries the marble over a lower piece beside it; a trail stopping at the CURVE's cell, or no trail, says the piece beside it gets in the way; a pale play button says the app refuses the layout"
+  },
+  {
+    "name": "catch-rail",
+    "probe": [
+      "IWG9UZCJCF",
+      "WJEF6IGLCO"
+    ],
+    "runs": 1,
+    "judge": "scripts.plan_unknowns --judge catch-rail",
+    "declared": "catch_beside (the control, the basin beside the CATCH) finishes. catch_rail is declared any: a trail out of the CATCH ending in the basin two cells on says a rail carries the marble out of a CATCH; a trail stopping at the CATCH says it does not"
+  },
+  {
+    "name": "bernoulli",
+    "probe": [
+      "53BGHGUWAD",
+      "R4TEGL8DMT",
+      "KSI4JZPSIC"
+    ],
+    "runs": 1,
+    "judge": "scripts.plan_unknowns --judge bernoulli",
+    "declared": "straight5 (the control, a STRAIGHT rail falling 5, its measured limit) finishes. bernoulli_left and bernoulli_right are declared any, each read alone: a trail ending in the basin says that rail, turning as the corpus lays it, carries the marble down 6; no trail, or one ending short of the basin, says it does not as laid here"
+  }
+]

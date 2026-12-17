@@ -170,6 +170,19 @@ def test_missing_round_folder_falls_back_to_the_same_name_beside_night(tmp_path:
     assert "AAAAAAAAAA  verified" in text
 
 
+def test_a_folder_recorded_relative_to_the_night_folder_is_read_from_there(
+    tmp_path: Path,
+) -> None:
+    """Since s59-t19 night.json holds a round's folder relative to the night folder.
+    This one is not under screenshots/deliver, and night.json lists none of its codes,
+    so the code and its placements come only from reading the folder where it says."""
+    deliver_folder(tmp_path / "elsewhere", "r1", ["AAAAAAAAAA"])
+    rounds = [round_entry(1, "cover", Path("../../elsewhere/deliver/r1"), [])]
+    lines = run(night_folder(tmp_path, rounds, STOP), tmp_path)
+    assert "AAAAAAAAAA  verified" in lines
+    assert "coverage: 1 of 3 placements missing (2 of 3 wanted held)" in lines
+
+
 def test_coverage_met_when_every_wanted_placement_is_held(tmp_path: Path) -> None:
     f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA"])
     night = night_folder(tmp_path, [round_entry(1, "c", f1, [("AAAAAAAAAA", "verified")])], STOP)

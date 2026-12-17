@@ -1136,6 +1136,58 @@ def test_a_resume_closes_a_swap_wait_the_runner_died_in(tmp_path: Path) -> None:
     assert (len(wait["checks"]), wait["result"]) == (2, "interrupted")
 
 
+def _played_then_crash(folder: Path) -> int:
+    """deliver finished its round; the runner died before it read the folder."""
+    played()(folder)
+    raise RuntimeError("the runner died before it read the round")
+
+
+def test_a_night_moved_to_another_checkout_resumes_from_its_rounds_folders(
+    tmp_path: Path,
+) -> None:
+    """s58-t25: a night ran in a worktree, which was then removed, its screenshots/
+    copied to the main checkout. The round the runner died in is read from the copy,
+    so it counts as played, not as never finished."""
+    ran = tmp_path / "worktree" / "screenshots"
+    ran.mkdir(parents=True)
+    with pytest.raises(RuntimeError):
+        _night(ran, [ROUND8] * 3, FakeDeliver([played(), _played_then_crash]))
+    moved = tmp_path / "main" / "screenshots"
+    moved.parent.mkdir()
+    ran.rename(moved)
+    rc = _resume(moved, FakeDeliver([played()]))
+    assert rc == 0
+    data = _night_json(moved)
+    assert _outcomes(data) == ["played", "played", "played"]
+    assert [len(r["handed_out"]) for r in data["rounds"]] == [4, 4, 4]
+
+
+def test_an_s58_night_json_with_absolute_folders_resumes_and_reads_back(
+    tmp_path: Path,
+) -> None:
+    """s58 wrote each deliver folder as an absolute path. A resume reads the round it
+    died in from its absolute path and keeps both old paths as written; the new round
+    is relative. Every folder in that mixed file is found again on load."""
+    with pytest.raises(RuntimeError):
+        _night(tmp_path, [ROUND8] * 3, FakeDeliver([played(), _played_then_crash]))
+    folder = next((tmp_path / "night").iterdir())
+    data = json.loads((folder / "night.json").read_text())
+    absolute = [str(tmp_path / "deliver" / Path(entry["folder"]).name)
+                for entry in (data["rounds"][0], data["running"])]
+    data["rounds"][0]["folder"], data["running"]["folder"] = absolute
+    (folder / "night.json").write_text(json.dumps(data))
+    rc = _resume(tmp_path, FakeDeliver([played()]))
+    assert rc == 0
+    after = _night_json(tmp_path)
+    assert _outcomes(after) == ["played", "played", "played"]
+    assert [r["folder"] for r in after["rounds"][:2]] == absolute
+    assert not Path(after["rounds"][2]["folder"]).is_absolute()
+    found = [night.resolve_path(folder, r.folder) for r in night.Night.load(folder).rounds]
+    assert found[:2] == [Path(p) for p in absolute]
+    assert len(set(found)) == 3
+    assert all((f / "deliver.json").is_file() for f in found)
+
+
 def test_an_interrupt_records_the_round_and_stops(tmp_path: Path) -> None:
     def interrupted(folder: Path) -> int:
         _uploaded(folder, 2, 8)
@@ -1155,8 +1207,9 @@ def test_each_round_runs_deliver_in_a_named_folder_with_its_log(tmp_path: Path) 
     for call, row in zip(fake.calls, data["rounds"], strict=True):
         assert call[:-4] == ROUND8["args"]
         assert call[-4:-2] == ["--seed", _seed(row["args"])]  # s59-t2
-        assert call[-2:] == ["--out", row["folder"]]
-        assert Path(row["folder"]).parent == tmp_path / "deliver"
+        out = Path(call[-1])
+        assert call[-2] == "--out" and out.parent == tmp_path / "deliver"
+        assert row["folder"] == f"../../deliver/{out.name}"  # from the night folder, s59-t19
     assert first["folder"] != second["folder"]
     assert [log.name for log in fake.logs] == ["round_01.log", "round_02.log"]
     assert first["args"][:-2] == ROUND8["args"]
@@ -1333,11 +1386,13 @@ def test_a_night_runs_a_deliver_round_and_a_probe_round(tmp_path: Path) -> None:
     assert [log.name for log in deliver.logs + probe.logs] == ["round_01.log", "round_02.log"]
     rnd = data["rounds"][1]
     assert (rnd["uploads"], rnd["plays"], rnd["loaded"]) == (0, 4, 4)
-    assert rnd["frames"] == [str(night.FRAMES_ROOT / label)
-                             for label in _labels(PROBE["probe"], 2)]
-    assert Path(rnd["results"]).name == "round_02_probe.json"
+    # Every path relative to the night folder (s59-t19): the round's files sit beside it.
+    folder = next((tmp_path / "night").iterdir())
+    assert [night.resolve_path(folder, f) for f in rnd["frames"]] == [
+        night.FRAMES_ROOT / label for label in _labels(PROBE["probe"], 2)]
+    assert (rnd["results"], rnd["judge_output"]) == ("round_02_probe.json", "round_02_judge.txt")
     assert rnd["judge_exit"] == 0
-    assert Path(rnd["judge_output"]).read_text().startswith("rail-edge")
+    assert (folder / rnd["judge_output"]).read_text().startswith("rail-edge")
     assert rnd["declared"] == PROBE["declared"]
     assert (rnd["swap_mb"], rnd["memory_free_pct"]) == (2000.0, 59.0)
     assert data["uploads"] == 8

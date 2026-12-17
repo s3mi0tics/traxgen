@@ -848,6 +848,40 @@ def test_random_palettes_are_drawn_from_the_set_and_repeat_on_resume() -> None:
         build_parser().parse_args(["--pieces", text])
 
 
+def _seed(argv: list[str]) -> str:
+    return argv[argv.index("--seed") + 1]
+
+
+def test_each_deliver_round_draws_with_its_own_seed_and_a_resume_draws_it_again(
+    tmp_path: Path,
+) -> None:
+    """s58: round 6 replayed round 3's ten courses, so 5 of 22 hand-outs were repeats
+    (s58-t67). Each round now gets `--seed`, from the night's seed and its number, kept
+    in night.json; a crashed night, resumed, hands its later rounds the same seeds."""
+    (tmp_path / "whole").mkdir()
+    (tmp_path / "crashed").mkdir()
+    whole = FakeDeliver([played(), played(), played()])
+    _night(tmp_path / "whole", [ROUND8] * 3, whole, extra=("--seed", "7"))
+    seeds = [_seed(call) for call in whole.calls]
+    assert len(set(seeds)) == 3
+    data = _night_json(tmp_path / "whole")
+    assert [_seed(r["args"]) for r in data["rounds"]] == seeds
+    assert data["plan"][0]["args"] == ROUND8["args"]  # the plan as written
+
+    def crash(folder: Path) -> int:
+        raise RuntimeError("the runner died mid-round")
+
+    first = FakeDeliver([played(), crash])
+    with pytest.raises(RuntimeError):
+        _night(tmp_path / "crashed", [ROUND8] * 3, first, extra=("--seed", "7"))
+    folder = next((tmp_path / "crashed" / "night").iterdir())
+    resumed = FakeDeliver([played()])
+    night.main(["--resume", str(folder)], deliver=resumed, swap_mb=lambda: 0.0,
+               now=Clock(START + timedelta(hours=1)), night_root=tmp_path / "crashed" / "night",
+               deliver_root=tmp_path / "crashed" / "deliver", out=lambda line: None)
+    assert [_seed(c) for c in first.calls + resumed.calls] == seeds
+
+
 def test_random_palette_holds_one_to_four_middle_kinds() -> None:
     for seed in range(50):
         counts = parse_pieces(night.random_palette(random.Random(seed)))
@@ -872,6 +906,7 @@ def test_repeat_runs_the_plan_again(tmp_path: Path) -> None:
     {**ROUND8, "args": ["--count", "4", "--out", "x"]},
     {**ROUND8, "args": ["--count", "4", "--no-controls"]},
     {**ROUND8, "args": ["--dry-run"]},
+    {**ROUND8, "args": ["--count", "4", "--seed", "3"]},  # the runner draws it (s59-t2)
     {**ROUND8, "args": ["--colour", "red"]},
     {**ROUND8, "args": ["--pieces", "FOO=1"]},
     {**ROUND8, "min_handed": 4},

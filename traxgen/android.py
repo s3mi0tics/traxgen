@@ -1793,10 +1793,10 @@ def render_course(
 
     LOADING. `by_link=True` opens the course from its share link
     (`open_share_link`, s41-t4), so nothing is typed: the typed route garbled
-    codes in s41-t3. It is opt-in here, so the campaign scripts keep the route
-    their records were measured on until a live sweep has run on links;
-    `scripts/render_course.py` defaults to the link. `expect_disclaimer` only
-    applies to the typed route.
+    codes in s41-t3. It is opt-in here, the library default until a live sweep
+    has run on links (D094); every campaign script passes it since s59-t20 and
+    t21, and `scripts/render_course.py` defaults to it. `expect_disclaimer`
+    only applies to the typed route.
 
     FINISH. With `detect_finish=True`, after the frame is captured and has
     passed both the closing foreground check and the refused-screen check, play

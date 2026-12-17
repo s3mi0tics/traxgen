@@ -39,9 +39,9 @@ behind (D089). Without it the queue runs on an emulator someone else booted
 and leaves it up. Either way a sweep never boots or kills anything: it takes
 the device it is given. What a sweep does own is the app: before its first
 render it relaunches GraviTrax and waits until the main menu is recognised,
-and its sidecar records that wait and the app version. That also guarantees
-each sweep's first render meets a fresh app session whose disclaimer is on
-screen for the unconditional disclaimer tap. A wait that fails is a harness
+and its sidecar records that wait and the app version, so each sweep's first
+render meets a fresh app session; the campaigns open each course by share link
+(s59-t20, t21), so no disclaimer tap is made. A wait that fails is a harness
 abort in the sweep's sidecar, which stops the queue.
 
 Until s57-t19 the queue reset the app and then slept `SETTLE_SECONDS` before

@@ -631,3 +631,4 @@ TASK-CLOSED s59-t1 DONE
 TASK-CLOSED s59-t5 DONE
 TASK-OPEN s59-t11 base=00816a6 scope=scripts/night.py,tests/test_night.py,scripts/night_report.py,tests/test_night_report.py
 TASK-CLOSED s59-t10 DONE
+TASK-CLOSED s59-t2 DONE

@@ -134,7 +134,7 @@ BOOTS: tuple[Boot, ...] = (
     Boot("s53-t6 boot 2", "2026-11-30 10:00", Outcome.CLEAN, 4.6, None, None, None,
          ((TR + "2026-11-30-s53-t6-phone-log.md",
            "one clean boot (20.4 s, Metal), every course first attempt"),
-          ("allostatik/plan.md", "11-30, 4 boots, 3 good (4.3-4.6 GB swap)")),
+          ("allostatik/log.md", "11-30, 4 boots, 3 good (4.3-4.6 GB swap)")),
          "the 4.3-4.6 GB range is untimed"),
     Boot("s53-t7", "2026-11-30 10:24", Outcome.DEAD, 5.16, 3, None, None,
          ((TR + "2026-11-30-s53-t7-trail-decides.md",
@@ -195,7 +195,7 @@ BOOTS: tuple[Boot, ...] = (
 
 UNREAD: tuple[Unread, ...] = (
     Unread("s50, an accidental boot", 1, "outcome not kept",
-           (("allostatik/plan.md",
+           (("allostatik/log.md",
              "a third boot was an accident (#71) whose screens were not kept"),)),
     Unread("s53-t6 boot 1", 1, "excluded: the script's own bug, not the device",
            ((TR + "2026-11-30-s53-t6-phone-log.md",

@@ -641,3 +641,4 @@ TASK-OPEN s59-t13 base=2dc6259 scope=scripts/deliver.py,tests/test_deliver.py,sc
 TASK-CLOSED s59-t13 DONE
 TASK-CLOSED s59-t4 DONE
 TASK-OPEN s59-t14 base=befdefd scope=scripts/swap_evidence.py
+TASK-CLOSED s59-t14 DONE

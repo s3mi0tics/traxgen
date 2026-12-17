@@ -1,8 +1,8 @@
 # s59-t14 — swap_evidence cites two quotes that s58's close moved from plan.md to log.md
 
-**Status:** OPEN
+**Status:** DONE
 
-**In one paragraph:** _written at close_
+**In one paragraph:** The full suite's one failure was older than s59: s58's close moved the text two swap-evidence citations quote from `plan.md` to `log.md`, so the citation check failed. Both citations now name `log.md`; the quotes are unchanged.
 
 ## Open (written before the work)
 
@@ -19,10 +19,10 @@
 
 ## Close
 
-- **What happened:**
-- **What changed:**
-- **Evidence:**
-- **Decisions made inside the task:**
-- **For the record:**
-- **Friction:**
-- **Next:**
+- **What happened:** The full suite on main after every s59 merge: `1 failed, 2411 passed`; the failure named two quotes missing from `plan.md`. Each occurs once in `log.md` and was already absent from `plan.md` at c363da4.
+- **What changed:** `scripts/swap_evidence.py`, two file names.
+- **Evidence:** `s59-t14: in scope`; `tests/test_swap_evidence.py`: 11 passed.
+- **Decisions made inside the task:** None.
+- **For the record:** A close that moves text between canonical files can break a test that cites it; s58's close did, unseen until s59 ran the whole suite.
+- **Friction:** None.
+- **Next:** None.

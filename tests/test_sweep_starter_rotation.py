@@ -29,6 +29,7 @@ Path: traxgen/tests/test_sweep_starter_rotation.py
 
 from __future__ import annotations
 
+import ast
 import dataclasses
 import hashlib
 import json
@@ -544,6 +545,55 @@ def test_no_campaign_sleeps_a_fixed_settle(module: str) -> None:
     assert not any("sleep(SETTLE_SECONDS" in line for line in code)
     assert not any("import" in line and "SETTLE_SECONDS" in line for line in code)
     assert not any(line.strip() == "SETTLE_SECONDS," for line in code)
+
+
+def _render_calls(module: str) -> list[ast.Call]:
+    """Every `render_course(...)` call in a campaign's source."""
+    source = (Path(__file__).parents[1] / "scripts" / f"{module}.py").read_text()
+    return [
+        node
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "render_course"
+    ]
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        "probe_plate_membership",
+        pytest.param(
+            "probe_plate_boundary",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="s59-t20 held it back: the fake device in "
+                "tests/test_probe_plate_boundary.py never shows the link dialog",
+            ),
+        ),
+        "sweep_goal_rotation",
+        "sweep_parity_model",
+        "sweep_side_hex_rot",
+        "sweep_starter_rotation",
+    ],
+)
+def test_every_campaign_render_opens_its_course_by_share_link(module: str) -> None:
+    """Every `render_course` call in a campaign passes `by_link=True` (s59-t20).
+
+    Left out, the library falls back to the typed route, which garbled codes in
+    s41-t3. `probe_half_hole` renders through `probe_plate_boundary.render_arm`.
+    """
+    calls = _render_calls(module)
+    assert calls, f"no render_course call found in scripts/{module}.py"
+    typed = [
+        call.lineno
+        for call in calls
+        if not any(
+            kw.arg == "by_link" and isinstance(kw.value, ast.Constant) and kw.value.value is True
+            for kw in call.keywords
+        )
+    ]
+    assert typed == [], f"scripts/{module}.py, lines {typed}: pass by_link=True"
 
 
 # --- moved from tests/test_graph.py (s58-t7): they build courses with `build_variant` ---

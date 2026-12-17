@@ -573,7 +573,9 @@ def _fake_code(payload: bytes) -> str:
     return "FAKE" + hashlib.sha256(payload).hexdigest()[:6].upper()
 
 
-def _fake_world(tmp_path, monkeypatch, fake_adb: FakeAdb) -> list[str]:
+def _fake_world(
+    tmp_path, monkeypatch, fake_adb: FakeAdb, routes: list[bool] | None = None
+) -> list[str]:
     """Fake uploads and renders at the module seams; the device is a `FakeAdb`.
 
     The fake oracle marks exactly the payload that matches the app-certified
@@ -582,7 +584,8 @@ def _fake_world(tmp_path, monkeypatch, fake_adb: FakeAdb) -> list[str]:
     every other direction is dead. The campaign start is NOT faked: the real
     `reset_to_main_menu` and `read_app_version` run against `fake_adb`, so a
     menu wait that passes or fails is the real wait's verdict. Returns the
-    list of codes `render_course` was asked for.
+    list of codes `render_course` was asked for. `by_link` has no default, so
+    a call that leaves it out fails; `routes`, when given, collects its value.
     """
     certified = _fake_code(serialize_course(generate_minimal()))
     rendered: list[str] = []
@@ -596,10 +599,13 @@ def _fake_world(tmp_path, monkeypatch, fake_adb: FakeAdb) -> list[str]:
         screenshot_dir=None,
         screenshot_name=None,
         cleanup=True,
-        expect_disclaimer=False,
         detect_placement=True,
+        *,
+        by_link,
     ):
         rendered.append(code)
+        if routes is not None:
+            routes.append(by_link)
         shot = tmp_path / f"{screenshot_name}.png"
         shot.touch()
         return RenderResult(
@@ -630,6 +636,21 @@ def test_main_persists_verdict_and_abort_reason_into_the_sidecar(tmp_path, monke
     assert meta["verdict_detail"].startswith("no rotation connects")
     assert meta["aborted"] is None
     assert meta["final_control_placement"] == "active"
+
+
+@pytest.mark.integration
+def test_every_render_opens_its_course_by_share_link(tmp_path, monkeypatch) -> None:
+    """Every cell and the closing bracket load by share link, never the typed
+    route that garbled codes in s41-t3 (s59-t20, plan.md item 16)."""
+    routes: list[bool] = []
+    rendered = _fake_world(
+        tmp_path, monkeypatch, FakeAdb(screencap_png=MAIN_MENU_PNG), routes
+    )
+
+    assert sweep_mod.main(["--output-dir", str(tmp_path / "sweep_s0")]) == 0
+
+    assert len(rendered) == len(build_cells()) + 1  # every cell, plus the closing bracket
+    assert routes == [True] * len(rendered)
 
 
 @pytest.mark.integration

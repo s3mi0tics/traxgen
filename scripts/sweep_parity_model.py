@@ -426,7 +426,6 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     _write_sidecar(sidecar, cells, meta)
 
-    first_render = True
     for cell in _render_order(cells):
         if cell.code is None:
             continue
@@ -438,15 +437,14 @@ def main(argv: list[str] | None = None) -> int:
                 screenshot_dir=args.output_dir,
                 screenshot_name=f"{cell.name}_{cell.code}",
                 cleanup=True,
-                expect_disclaimer=first_render,
                 detect_placement=True,
+                by_link=True,
             )
         except AndroidAutomationError as exc:
             cell.render_error = f"{type(exc).__name__}: {exc}"
             print(f"  {cell.name}: render FAILED: {exc}", file=sys.stderr)
             _write_sidecar(sidecar, cells, meta)
             continue
-        first_render = False
         cell.placement = result.placement
         cell.screenshot = str(result.screenshot)
         flag = "" if cell.kind == "control" else ("  MET" if cell.met else "  MISSED")
@@ -474,8 +472,8 @@ def main(argv: list[str] | None = None) -> int:
                 screenshot_dir=args.output_dir,
                 screenshot_name=f"{control.name}_{control.code}_FINAL",
                 cleanup=True,
-                expect_disclaimer=False,
                 detect_placement=True,
+                by_link=True,
             )
             bracket = result.placement
             meta["final_control_placement"] = bracket

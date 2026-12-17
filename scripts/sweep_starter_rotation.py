@@ -636,11 +636,9 @@ def main(argv: list[str] | None = None) -> int:
 
     # Phase 2: render. Control first, then the s=0 replication -- both are known
     # actives, so a harness problem costs two renders rather than ten. The app
-    # is relaunched first and the main menu recognised, so the first render
-    # meets a fresh app session whose disclaimer is on screen.
+    # is relaunched first and the main menu recognised.
     assert ctx is not None
     budget_seconds = args.budget_minutes * 60.0
-    first_render = True
     aborted: str | None = None
     if not start_campaign(ctx, meta, args.output_dir):
         aborted = "harness"
@@ -668,16 +666,14 @@ def main(argv: list[str] | None = None) -> int:
                 screenshot_dir=args.output_dir,
                 screenshot_name=f"{cell.label}_{cell.code}",
                 cleanup=True,
-                # The disclaimer only appears on the first load of an app session.
-                expect_disclaimer=first_render,
                 detect_placement=True,
+                by_link=True,
             )
         except AndroidAutomationError as exc:
             cell.render_error = f"{type(exc).__name__}: {exc}"
             print(f"  {cell.label}: render FAILED: {exc}", file=sys.stderr)
             _write_sidecar(sidecar, cells, meta)
             continue
-        first_render = False
         cell.placement = result.placement
         cell.screenshot = str(result.screenshot)
         print(f"  {cell.label}: play button = {cell.placement}", file=sys.stderr)
@@ -716,8 +712,8 @@ def main(argv: list[str] | None = None) -> int:
                 screenshot_dir=args.output_dir,
                 screenshot_name=f"{control.label}_{control.code}_FINAL",
                 cleanup=True,
-                expect_disclaimer=False,
                 detect_placement=True,
+                by_link=True,
             )
             meta["final_control_placement"] = result.placement
             meta["final_control_screenshot"] = str(result.screenshot)

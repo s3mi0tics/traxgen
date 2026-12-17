@@ -1018,6 +1018,34 @@ def test_min_verified_counts_only_verified_codes(tmp_path: Path) -> None:
     assert labels == ["verified", "unverified valid", "unverified valid", "unverified valid"]
 
 
+def test_night_json_keeps_colbys_buckets_beside_each_handed_out_code(tmp_path: Path) -> None:
+    """s59-t13: deliver.json's `goal_hidden` and `switch_one_marble` lists reach every
+    handed-out entry, true or false, so the buckets outlive the round's folder. A
+    deliver.json from before the lists gives entries with no mark keys."""
+    def marked(folder: Path) -> int:
+        played(handed=3, unverified=2)(folder)
+        manifest = json.loads((folder / "deliver.json").read_text())
+        manifest["goal_hidden"] = ["UP00000002"]
+        manifest["switch_one_marble"] = ["UP00000000", "UP00000002"]
+        _write(folder, "deliver.json", manifest)
+        return 0
+
+    rnd = {**ROUND8, "min_handed_out": 1}
+    _rc, data, _ = _night(tmp_path, [rnd, rnd], FakeDeliver([marked, played(handed=1)]))
+    assert data["rounds"][0]["handed_out"] == [
+        {"code": "UP00000000", "label": "verified",
+         "goal_hidden": False, "switch_one_marble": True},
+        {"code": "UP00000001", "label": "unverified valid",
+         "goal_hidden": False, "switch_one_marble": False},
+        {"code": "UP00000002", "label": "unverified valid",
+         "goal_hidden": True, "switch_one_marble": True},
+    ]
+    assert data["rounds"][1]["handed_out"] == [{"code": "UP00000000", "label": "verified"}]
+    assert data["handed_out"][2] == {"code": "UP00000002", "label": "unverified valid",
+                                     "goal_hidden": True, "switch_one_marble": True,
+                                     "round": 1}
+
+
 # --- night.json, crashes and resumes ---------------------------------------------------
 
 

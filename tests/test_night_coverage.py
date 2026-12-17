@@ -293,12 +293,40 @@ def test_a_goal_hidden_course_is_listed_with_its_mark(tmp_path, fixed_wanted, ca
         unverified=["AAAAAAAAAA", "BBBBBBBBBB"],
         goal_hidden=["BBBBBBBBBB"],
     )
-    assert [c.goal_hidden for c in nc.handed_out(tmp_path)] == [False, True]
+    assert [c.marks for c in nc.handed_out(tmp_path)] == [frozenset(), {"goal_hidden"}]
     assert nc.main([], root=tmp_path) == 0
     out = capsys.readouterr().out
-    assert "0 verified, 2 unverified valid (1 goal hidden)" in out
+    assert "0 verified, 2 unverified valid (1 goal hidden)\n" in out
     assert "  unverified: AAAAAAAAAA (20261201-000000)\n" in out
     assert "  unverified: BBBBBBBBBB (20261201-000000), goal hidden\n" in out
+
+
+def test_a_switch_one_marble_course_is_counted_and_listed_with_its_mark(
+    tmp_path, fixed_wanted, capsys,
+):
+    """Colby's call 8: deliver.json's row carries `switch_one_marble`, verified or not.
+    The first line counts the bucket; an unverified line names every mark it holds."""
+    turned = [FLAT[0], FLAT[1], ["GOAL_RAIL", [-5, 5], 1]]
+    write_run(
+        tmp_path,
+        "20261201-000000",
+        [
+            row("AAAAAAAAAA", turned, label="verified", switch_one_marble=True),
+            row("BBBBBBBBBB", FLAT, label="unverified valid", goal_hidden=True,
+                switch_one_marble=True),
+            row("CCCCCCCCCC", FLAT, label="unverified valid", goal_hidden=False,
+                switch_one_marble=False),
+        ],
+        ["AAAAAAAAAA", "BBBBBBBBBB", "CCCCCCCCCC"],
+        unverified=["BBBBBBBBBB", "CCCCCCCCCC"],
+        goal_hidden=["BBBBBBBBBB"],
+        switch_one_marble=["AAAAAAAAAA", "BBBBBBBBBB"],
+    )
+    assert nc.main([], root=tmp_path) == 0
+    out = capsys.readouterr().out
+    assert "1 verified, 2 unverified valid (1 goal hidden); 2 switch one marble\n" in out
+    assert "  unverified: BBBBBBBBBB (20261201-000000), goal hidden, switch one marble\n" in out
+    assert "  unverified: CCCCCCCCCC (20261201-000000)\n" in out
 
 
 def test_a_rejected_row_never_counts(tmp_path, fixed_wanted, capsys):

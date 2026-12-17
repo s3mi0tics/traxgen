@@ -8,13 +8,14 @@ placements are injected, so the 35 s search never runs here.
 from __future__ import annotations
 
 import json
+import shutil
 from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 
 from scripts import night_report
-from scripts.night import Stop, SwapCheck, SwapWait
+from scripts.night import Stop, SwapCheck, SwapWait, read_deliver
 from traxgen.types import TileKind
 
 ROW_TILES = [["STARTER", [0, 0], 0], ["GOAL_RAIL", [0, 1], 3]]
@@ -22,7 +23,7 @@ ROW_TILES = [["STARTER", [0, 0], 0], ["GOAL_RAIL", [0, 1], 3]]
 
 def deliver_folder(
     root: Path, name: str, codes: list[str], unverified: tuple[str, ...] = (),
-    goal_hidden: tuple[str, ...] = (),
+    goal_hidden: tuple[str, ...] = (), switch_one_marble: tuple[str, ...] = (),
 ) -> Path:
     folder = root / "deliver" / name
     folder.mkdir(parents=True)
@@ -31,6 +32,8 @@ def deliver_folder(
                 "unverified": list(unverified)}
     if goal_hidden:  # deliver writes the list from s59 on
         manifest["goal_hidden"] = list(goal_hidden)
+    if switch_one_marble:  # from s59-t13 on
+        manifest["switch_one_marble"] = list(switch_one_marble)
     (folder / "deliver.json").write_text(json.dumps(manifest))
     return folder
 
@@ -104,6 +107,45 @@ def test_a_code_in_the_goal_hidden_bucket_is_named(tmp_path: Path) -> None:
     assert "CCCCCCCCCC  verified" in lines
     assert "AAAAAAAAAA  unverified valid" in lines
     assert "BBBBBBBBBB  unverified valid, goal hidden" in lines
+
+
+def test_a_code_in_the_switch_one_marble_bucket_is_named_whatever_its_label(
+    tmp_path: Path,
+) -> None:
+    """Colby's call 8: the checker's mark spans both labels, so it is counted apart."""
+    f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA", "BBBBBBBBBB", "CCCCCCCCCC"],
+                        unverified=("BBBBBBBBBB", "CCCCCCCCCC"), goal_hidden=("BBBBBBBBBB",),
+                        switch_one_marble=("AAAAAAAAAA", "BBBBBBBBBB"))
+    rounds = [round_entry(1, "plain", f1, [("AAAAAAAAAA", "verified"),
+                                           ("BBBBBBBBBB", "unverified valid"),
+                                           ("CCCCCCCCCC", "unverified valid")])]
+    lines = run(night_folder(tmp_path, rounds, STOP), tmp_path)
+    assert ("codes: 3 (1 verified, 2 unverified valid, 1 of them goal hidden; "
+            "2 switch one marble)") in lines
+    assert "AAAAAAAAAA  verified, switch one marble" in lines
+    assert "BBBBBBBBBB  unverified valid, goal hidden, switch one marble" in lines
+    assert "CCCCCCCCCC  unverified valid" in lines
+
+
+def test_a_gone_round_folder_keeps_its_codes_marks_from_night_json(tmp_path: Path) -> None:
+    """The round's folder is removed and none of its name sits beside the night folder:
+    night.json's handed-out entries, as `night.read_deliver` writes them, still carry
+    both buckets. An entry from before s59-t13 has no mark keys and reads unmarked."""
+    f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA", "BBBBBBBBBB"],
+                        unverified=("BBBBBBBBBB",), goal_hidden=("BBBBBBBBBB",),
+                        switch_one_marble=("AAAAAAAAAA", "BBBBBBBBBB"))
+    handed = read_deliver(f1, 0).handed_out
+    old = {"code": "CCCCCCCCCC", "label": "unverified valid"}
+    rounds = [round_entry(1, "plain", tmp_path / "gone" / "r1", [], handed_out=handed),
+              round_entry(2, "plain", tmp_path / "gone" / "r2", [], handed_out=[old])]
+    night_dir = night_folder(tmp_path, rounds, STOP)
+    shutil.rmtree(f1)  # the fallback beside the night folder is gone too
+    lines = run(night_dir, tmp_path)
+    assert ("codes: 3 (1 verified, 2 unverified valid, 1 of them goal hidden; "
+            "2 switch one marble)") in lines
+    assert "AAAAAAAAAA  verified, switch one marble" in lines
+    assert "BBBBBBBBBB  unverified valid, goal hidden, switch one marble" in lines
+    assert "CCCCCCCCCC  unverified valid" in lines
 
 
 def test_round_without_deliver_json_does_not_crash(tmp_path: Path) -> None:

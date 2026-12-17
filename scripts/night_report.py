@@ -10,9 +10,10 @@ Reads `night.json` and each round's `deliver.json` (a round's recorded folder is
 first; if it is gone, the deliver folder of the same name beside the night folder).
 `--also` adds deliver folders run outside the runner. Prints rounds and how each
 ended, the codes (verified first, one per line, each once however many rounds list
-it), coverage of the placements the search can make, uploads, boots, each swap wait
-after three dead boots (s59), the stop reason, and the night's tokens (`night_tokens`,
-from the window's transcripts).
+it; a code in the goal-hidden bucket followed by `goal hidden`, s59), coverage of the
+placements the search can make, uploads, boots, each swap wait after three dead boots
+(s59), the stop reason, and the night's tokens (`night_tokens`, from the window's
+transcripts).
 
 Read-only: it never boots, uploads or writes.
 """
@@ -54,6 +55,7 @@ class Folder:
 @dataclass
 class Report:
     codes: dict[str, str] = field(default_factory=dict)  # code -> label, first seen wins
+    goal_hidden: set[str] = field(default_factory=set)  # codes in the goal-hidden bucket
     courses: list[night_coverage.HandedOut] = field(default_factory=list)
     lines: list[str] = field(default_factory=list)
     uploads: int = 0
@@ -83,17 +85,20 @@ def read_folder(path: Path) -> Folder:
 def add_codes(report: Report, manifest: dict) -> None:
     """The folder's handed-out codes, each once; a code's label is its first sighting's."""
     unverified = set(manifest.get("unverified", []))
+    hidden = set(manifest.get("goal_hidden", []))
     rows = {r.get("code"): r for r in manifest.get("rows", [])}
     for code in manifest.get("delivered", []):
         if code in report.codes:
             continue
         report.codes[code] = UNVERIFIED if code in unverified else VERIFIED
+        if code in hidden:
+            report.goal_hidden.add(code)
         if code in rows:
             # A row whose route cannot be read still counts as a code.
             with contextlib.suppress(KeyError, ValueError, TypeError):
                 report.courses.append(night_coverage.HandedOut(
                     code, "", manifest.get("palette"), night_coverage.route_of(rows[code]),
-                    report.codes[code]))
+                    report.codes[code], code in hidden))
 
 
 def probe_line(r: dict) -> str:
@@ -199,8 +204,11 @@ def build(night_folder: Path, also: list[Path], *, wanted: Callable[[], set] | N
 
     ordered = sorted(rep.codes.items(), key=lambda kv: kv[1] != VERIFIED)
     n_ver = sum(1 for _, lab in ordered if lab == VERIFIED)
-    out.append(f"codes: {len(ordered)} ({n_ver} verified, {len(ordered) - n_ver} unverified valid)")
-    out += [f"{code}  {lab}" for code, lab in ordered]
+    hidden = f", {len(rep.goal_hidden)} of them goal hidden" if rep.goal_hidden else ""
+    out.append(f"codes: {len(ordered)} ({n_ver} verified, {len(ordered) - n_ver} unverified valid"
+               f"{hidden})")
+    out += [f"{code}  {lab}" + (", goal hidden" if code in rep.goal_hidden else "")
+            for code, lab in ordered]
     out.append(coverage_line(rep.courses, wanted))
     out.append(f"uploads: {rep.uploads} (cap {night.get('upload_cap', '?')})")
     out.append(f"boots: {rep.boots} ({rep.dead_boots} dead)")

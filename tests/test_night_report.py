@@ -21,14 +21,17 @@ ROW_TILES = [["STARTER", [0, 0], 0], ["GOAL_RAIL", [0, 1], 3]]
 
 
 def deliver_folder(
-    root: Path, name: str, codes: list[str], unverified: tuple[str, ...] = ()
+    root: Path, name: str, codes: list[str], unverified: tuple[str, ...] = (),
+    goal_hidden: tuple[str, ...] = (),
 ) -> Path:
     folder = root / "deliver" / name
     folder.mkdir(parents=True)
     rows = [{"name": f"c{i}", "code": c, "tiles": ROW_TILES} for i, c in enumerate(codes)]
-    (folder / "deliver.json").write_text(json.dumps(
-        {"palette": "p", "grader": "ok", "rows": rows, "delivered": codes,
-         "unverified": list(unverified)}))
+    manifest = {"palette": "p", "grader": "ok", "rows": rows, "delivered": codes,
+                "unverified": list(unverified)}
+    if goal_hidden:  # deliver writes the list from s59 on
+        manifest["goal_hidden"] = list(goal_hidden)
+    (folder / "deliver.json").write_text(json.dumps(manifest))
     return folder
 
 
@@ -86,6 +89,21 @@ def test_summary_counts_codes_once_verified_first(tmp_path: Path) -> None:
     assert "boots: 3 (0 dead)" in text
     assert "stopped: swap over 5 GB before a boot: swap used 5.87 GB" in text
     assert "coverage: 1 of 3 placements missing (2 of 3 wanted held)" in text
+
+
+def test_a_code_in_the_goal_hidden_bucket_is_named(tmp_path: Path) -> None:
+    """Colby's call 3: an unverified-valid code whose goal the camera cannot see is
+    followed by `goal hidden`, and the summary counts them."""
+    f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA", "BBBBBBBBBB", "CCCCCCCCCC"],
+                        unverified=("AAAAAAAAAA", "BBBBBBBBBB"), goal_hidden=("BBBBBBBBBB",))
+    rounds = [round_entry(1, "levels", f1, [("AAAAAAAAAA", "unverified valid"),
+                                            ("BBBBBBBBBB", "unverified valid"),
+                                            ("CCCCCCCCCC", "verified")])]
+    lines = run(night_folder(tmp_path, rounds, STOP), tmp_path)
+    assert "codes: 3 (1 verified, 2 unverified valid, 1 of them goal hidden)" in lines
+    assert "CCCCCCCCCC  verified" in lines
+    assert "AAAAAAAAAA  unverified valid" in lines
+    assert "BBBBBBBBBB  unverified valid, goal hidden" in lines
 
 
 def test_round_without_deliver_json_does_not_crash(tmp_path: Path) -> None:

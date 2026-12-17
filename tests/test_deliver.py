@@ -713,6 +713,34 @@ def test_unverified_valid_codes_are_handed_out_labelled_after_the_verified(
     assert manifest["rows"][0]["verdict"] == "finished"  # the old reading, unchanged
 
 
+def test_a_course_whose_goal_is_hidden_is_stored_in_the_goal_hidden_bucket(
+    six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Colby's call 3: the mark is stored beside the unverified-valid label, in the row
+    and in deliver.json's `goal_hidden` list, so the later verification by rules finds
+    the bucket in one step."""
+    readings = iter([
+        TrailReading(False, "1 of 1 trails end outside a goal"),  # the planted miss
+        TrailReading(None, "goal (0, 1) is drawn under a level, so the last frame cannot"
+                     " tell", goal_hidden=True),
+        TrailReading(True, "1 of 1 trails end in a goal"),
+    ])
+    monkeypatch.setattr(deliver, "read_run", lambda *a: next(readings))
+    monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_HIT)
+    monkeypatch.setattr(deliver, "check_course", lambda c: VALID)
+    monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u, **kw: six[:2])
+    codes = iter(["AAAAAAAAA1", "AAAAAAAAA2"])
+    rc = deliver.main(["--count", "2"], upload=lambda d: next(codes),
+                      play_all=_active({}), out_root=tmp_path)
+    assert rc == 0
+    [run] = list(tmp_path.iterdir())
+    manifest = json.loads((run / "deliver.json").read_text())
+    assert [(r["label"], r["goal_hidden"]) for r in manifest["rows"]] == [
+        ("unverified valid", True), ("verified", False)]
+    assert manifest["unverified"] == manifest["goal_hidden"] == ["AAAAAAAAA1"]
+    assert manifest["planted_miss"]["goal_hidden"] is False
+
+
 def test_a_course_the_rules_refuse_is_rejected_when_the_trail_cannot_tell(
     six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

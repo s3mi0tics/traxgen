@@ -12,6 +12,9 @@ from itertools import islice
 
 import pytest
 
+import scripts.probe_spiral_height as probe_spiral_height
+from tests.test_track_graph import _level_route_with
+from traxgen import track_graph
 from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
 from traxgen.graph import PlacedTile, goal_rotation_for
@@ -22,19 +25,10 @@ from traxgen.plates import is_buildable_on_plate
 from traxgen.ring_board import ring_board
 from traxgen.route_search import Route, _plates, _starts, course_of
 from traxgen.serializer import serialize_course
-from traxgen.switch_state import (
-    FLIPPED,
-    SWITCH_ENTRANCES,
-    Outcome,
-    Pass,
-    Run,
-    check_switches,
-    is_switch_guard,
-    search,
-    verdict_of,
-)
+from traxgen.switch_state import FLIPPED, Outcome, Pass, Run, search, verdict_of
 from traxgen.track_graph import (
     PIECE_RULES,
+    SWITCH_ENTRANCES,
     SWITCH_LEFT_TRACKS,
     SWITCH_RIGHT_TRACKS,
     Board,
@@ -270,9 +264,9 @@ def test_s50_t2_six_marbles_from_three_pads_all_finish() -> None:
     """D106: every pad releases a marble per joined port, and all six reached their goals."""
     course = OGIVHBFRK7.course()
     assert check_course(course).reason == "3 starters; measured with one"
-    verdict = check_switches(course)
-    assert verdict.status is TrackStatus.VALID
-    (outcome,) = outcomes_of(course)
+    found = outcomes_of(course)
+    assert verdict_of(found).status is TrackStatus.VALID
+    (outcome,) = found
     assert len(outcome) == 6
 
 
@@ -337,11 +331,13 @@ def one_pad_two_marbles(*more: tuple[TileKind, HexVector, int]) -> Course:
 
 
 def test_d104s_two_marble_course_is_valid_when_they_never_share_a_switch() -> None:
-    """The pad's second marble runs straight into a goal; only one marble meets the switch."""
+    """The pad's second marble runs straight into a goal; only one marble meets the switch.
+    The checker's one-marble tables and the search agree."""
     out = RING[3].neighbor(2).neighbor(1)
     course = one_pad_two_marbles((G, out, goal_rotation_for(1)))
-    assert is_switch_guard(check_course(course))
-    assert check_switches(course).status is TrackStatus.VALID
+    verdict = check_course(course)
+    assert verdict.status is TrackStatus.VALID and verdict.switch_one_marble
+    assert verdict_of(outcomes_of(course)).status is TrackStatus.VALID
 
 
 def test_two_marbles_into_one_switch_where_one_order_finishes_disagree() -> None:
@@ -353,7 +349,7 @@ def test_two_marbles_into_one_switch_where_one_order_finishes_disagree() -> None
         (PAD, RING[4], 1),
         (G, RING[2], goal_rotation_for(2)),
     )
-    verdict = check_switches(course)
+    verdict = verdict_of(outcomes_of(course))
     assert verdict.status is TrackStatus.UNMEASURED
     assert verdict.reason.startswith("orders disagree: 1 of 2 ways")
 
@@ -365,9 +361,13 @@ def test_two_marbles_in_by_side_2_finish_in_either_order() -> None:
     goals = ((G, -1, 1, goal_rotation_for(4)), (G, -2, 3, goal_rotation_for(0)))
     course = board_of("t", (*pair, *goals))
     assert check_course(course).status is TrackStatus.UNMEASURED
-    verdict = check_switches(course)
+    verdict = verdict_of(outcomes_of(course))
     assert verdict.status is TrackStatus.VALID
     assert verdict.reason.endswith("(2 ways)")
+
+
+# check_course's refusal where one marble comes back into a switch it passed (D104).
+SECOND_VISIT = "a route reaches SWITCH_LEFT a second time"
 
 
 def test_a_route_back_into_its_switch_meets_the_lever_it_left() -> None:
@@ -378,8 +378,7 @@ def test_a_route_back_into_its_switch_meets_the_lever_it_left() -> None:
         (PAD, RING[0], 1), (SL, CENTRE, 0), *((VOLCANO, c, 0) for c in route),
     )
     rules = {**PIECE_RULES, VOLCANO: conveyor(route)}
-    first = check_course(course, rules)
-    assert is_switch_guard(first)
+    assert check_course(course, rules).reason.startswith(SECOND_VISIT)
     found = search(course, rules)
     assert isinstance(found, frozenset)
     ((run,),) = found
@@ -404,10 +403,14 @@ def stem_loop(second_branch_to_goal: bool) -> tuple[Course, dict]:
 
 def test_a_route_back_in_by_the_same_side_follows_the_flipped_lever() -> None:
     """In by side 2, out by 4, round, in by 2 again: the lever has flipped, so out by 0, into
-    the goal. check_course calls the second entry a loop before its switch guard can see it,
-    so it says INVALID here: a gap in D104's guard, which the search does not share."""
+    the goal. check_course does not decide it: it calls the second entry a loop, a gap in
+    D104's guard that branch s58-t56 closes by holding it as a second visit (s58-t66's
+    b0db7c3 is this assert for after that merge). Either way the search follows the lever."""
     course, rules = stem_loop(second_branch_to_goal=True)
-    assert check_course(course, rules).reason == "loop: a route comes back to this doorway"
+    assert check_course(course, rules).reason in (
+        "loop: a route comes back to this doorway",
+        f"{SECOND_VISIT}, after its lever has flipped",
+    )
     verdict = verdict_of(search(course, rules))  # type: ignore[arg-type]
     assert verdict.status is TrackStatus.VALID
 
@@ -422,21 +425,11 @@ def test_a_marble_that_meets_every_lever_as_before_is_a_loop() -> None:
     assert run.end.status is TrackStatus.INVALID and run.end.reason.startswith("loop")
 
 
-def test_the_guard_reasons_are_the_ones_check_course_gives() -> None:
-    """`is_switch_guard` matches check_course's wording for both guards, and nothing else: if
-    the wording changes, this fails rather than the census going quiet."""
-    two_pads = lone((PAD, RING[0], 1), (PAD, RING[4], 1), (SL, CENTRE, 0))
-    assert check_course(two_pads).status is TrackStatus.UNMEASURED
-    assert not is_switch_guard(check_course(two_pads))
-    assert check_course(one_pad_two_marbles()).reason.startswith("2 marbles on a course")
-    assert is_switch_guard(check_course(one_pad_two_marbles()))
-    # The second guard is test_a_route_back_into_its_switch_meets_the_lever_it_left's.
-
-
 # --- the route search -----------------------------------------------------------------------
 
-# Two of the 2,584 depth-3 candidates check_course refuses at a switch (s58-t48's census):
-# the pad's second marble is the THREEWAY's or the CURVE's, and never meets the switch.
+# Two of the 2,584 depth-3 candidates D104's old guard refused (s58-t48's census), which
+# s59-t5's narrowed guard marks: the pad's second marble is the THREEWAY's or the CURVE's,
+# and never meets the switch.
 GUARDED = (
     (PAD, -6, 4, 0), (C, -6, 5, 0), (SL, -5, 4, 1), (T, -5, 3, 5), (G, -4, 2, 5),
 )
@@ -449,20 +442,22 @@ def test_a_guarded_search_route_is_decided_without_the_order_mattering(
     last_piece: TileKind, status: TrackStatus
 ) -> None:
     """Into the THREEWAY's side 1 the second marble joins the route to the goal; the CURVE
-    turned the same way takes it in and leads nowhere. One way to end, either way."""
+    turned the same way takes it in and leads nowhere. One way to end, either way, and the
+    checker's marked verdict is the search's."""
     tiles = list(GUARDED)
     tiles[3] = (last_piece, -5, 3, 5 if last_piece is T else 4)
     route = Route(tuple((k, HexVector(y=y, x=x), r) for k, y, x, r in tiles))
     course = course_of(route, plate_offsets=STANDARD_SQUARE)
-    assert is_switch_guard(check_course(course))
+    verdict = check_course(course)
+    assert verdict.status is status and verdict.switch_one_marble
     found = outcomes_of(course)
     assert len(found) == 1
     (outcome,) = found
     assert sorted(len(r.passes) for r in outcome) == [0, 1]
-    assert check_switches(course).status is status
+    assert verdict_of(found).status is status
 
-# Kinds swapped into a route to break it: no measured rule (VOLCANO), a rail end the checker
-# has no run for (THREEWAY), a rail into a cannon, a switch, a goal, a curve.
+# Kinds swapped into a route to break it: no measured rule (VOLCANO), a THREEWAY (a rail end
+# at one had no run until s58-t42), a rail into a cannon, a switch, a goal, a curve.
 SWAPS = (TileKind.CURVE, SL, T, TileKind.CANNON, TileKind.GOAL_BASIN, VOLCANO)
 
 
@@ -482,10 +477,11 @@ def broken_routes() -> Iterator[Course]:
                         )
 
 
-def test_with_one_pad_the_search_changes_only_what_the_switch_guard_refused() -> None:
+def test_with_one_pad_the_search_gives_check_courses_answer() -> None:
     """On every one-pad course, the search gives check_course's answer -- the same refusal
-    before the walk, the same status after it -- except where check_course's switch guard
-    refused. The sample covers all three answers and a refusal made mid-walk."""
+    before the walk, the same status after it -- except where check_course refuses a route
+    back into its own switch, which the search follows. The sample covers all three answers
+    and a refusal made mid-walk."""
     seen: set[str] = set()
     for course in broken_routes():
         before = check_course(course)
@@ -494,8 +490,40 @@ def test_with_one_pad_the_search_changes_only_what_the_switch_guard_refused() ->
             assert found == before
             seen.add("before the walk")
             continue
-        if is_switch_guard(before):
+        if before.reason.startswith("a route reaches SWITCH_"):
             continue
         assert verdict_of(found).status is before.status, before
         seen.add(before.status.name)  # an UNMEASURED here was found mid-walk
     assert seen == {"before the walk", "VALID", "INVALID", "UNMEASURED"}
+
+
+def _rules_since_the_prototype() -> Iterator[tuple[str, Course, TrackStatus]]:
+    """Courses check_course decides by rules that landed after s58-t48 branched, with the
+    status it gives each: a CURVE and a DROP on a pillar's top cell (s58-t16; a CURVE there
+    waits on PILLAR_TOPS_TAKE_NON_DROP_PIECES, Colby's call 6) and s58-t42's SPIRAL probes,
+    each VALID. The route search builds none of them."""
+    curve_on_top = TrackStatus.VALID if track_graph.PILLAR_TOPS_TAKE_NON_DROP_PIECES else (
+        TrackStatus.UNMEASURED
+    )
+    yield "CURVE on a pillar top", _level_route_with(TileKind.CURVE), curve_on_top
+    yield "DROP on a pillar top", _level_route_with(TileKind.DROP), TrackStatus.UNMEASURED
+    for case in probe_spiral_height.CASES:
+        yield case.name, probe_spiral_height.build_case(case)[1], TrackStatus.VALID
+
+
+@pytest.mark.parametrize("pillar_tops", [False, True])
+def test_the_search_reads_a_course_as_check_course_does_under_every_later_rule(
+    monkeypatch: pytest.MonkeyPatch, pillar_tops: bool
+) -> None:
+    """s58-t48's setup was a copy of check_course's, which went stale (s58-t60's a3adc22
+    caught it up with s58-t16 and s58-t42). They share `track_graph.layout_of` now, so the
+    search reads every course as check_course does, with the pillar-top flag either way."""
+    monkeypatch.setattr(track_graph, "PILLAR_TOPS_TAKE_NON_DROP_PIECES", pillar_tops)
+    for name, course, status in _rules_since_the_prototype():
+        before = check_course(course)
+        assert before.status is status, (name, before)
+        found = search(course)
+        if isinstance(found, TrackVerdict):
+            assert found == before, name
+        else:
+            assert verdict_of(found).status is status, name

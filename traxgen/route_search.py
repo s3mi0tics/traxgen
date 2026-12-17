@@ -7,9 +7,10 @@ at dead ends. A route is a launch pad at rotation 0, some middle pieces, and a
 goal the last exit runs into: a GOAL_RAIL facing it, or a GOAL_BASIN turned so
 one of its ways in faces it (s55-t8). Which middle pieces exist is
 `MIDDLE_TRACKS`: the kinds `track_graph` has a measured track rule for, the
-switches included, each read with its lever where it starts. The checker passes a
-route with a switch only where no two of its pad's marbles reach one switch
-(D104, narrowed in s59-t5). Every tile sits on
+switches included, each read with its lever where it starts. Where two of a
+route's pad's marbles reach one switch, the checker passes it only if every order
+they can arrive in ends with every marble in a goal (D104; s59-t5, s59-t17).
+Every tile sits on
 a buildable cell (D066) that the app does not draw under its toolbar, so a
 render can see the whole route.
 

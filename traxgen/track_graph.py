@@ -19,7 +19,9 @@ UNMEASURED, never a guess.
 
 First build: STARTER and GOAL_RAIL, flat on baseplates, no rails; CURVE since
 s46, CROSS since s47, SWITCH_LEFT and SWITCH_RIGHT since s48, for one marble
-per switch; GOAL_BASIN since s52; THREEWAY since s55.
+per switch; GOAL_BASIN since s52; THREEWAY since s55. Where two of the pad's
+marbles reach one switch, `switch_state` decides over every order they can
+arrive in (s59-t17).
 
 Since s55-t12, tiles may stand on stackers and STRAIGHT rails join them
 (s55-t10, t11). A rail carries the marble from one piece's side to the far
@@ -168,14 +170,20 @@ CROSS_TRACKS: Mapping[int, int] = MappingProxyType({1: 4, 4: 1, 2: 5, 5: 2})
 # passes SWITCH_LEFT by 0 -> 2, its side 4 passes to 2, which is SWITCH_RIGHT's
 # table, and the mirror. So the kind is the lever's starting position, and a
 # second marble's path depends on which marble arrives first -- timing the
-# checker does not model. A course where a second marble reaches a switch reads
-# UNMEASURED. Where the pad releases several marbles and each switch is reached
-# by one, the one-marble tables decide, and the verdict carries the *switch, one
-# marble* mark (Colby's call 8, s59-t5).
+# checker does not model. Where a second marble reaches a switch, the state
+# search (`switch_state.decide`) tries every order: VALID when every order ends
+# with every marble in a goal, INVALID when every order loses one, else
+# UNMEASURED (s59-t17). Where the pad releases several marbles and each switch
+# is reached by one, the one-marble tables decide, and the verdict carries the
+# *switch, one marble* mark (Colby's call 8, s59-t5).
 SWITCH_LEFT_TRACKS: Mapping[int, int | None] = MappingProxyType({0: 2, 2: 4, 4: None})
 SWITCH_RIGHT_TRACKS: Mapping[int, int | None] = MappingProxyType({4: 2, 2: 0, 0: None})
 SWITCH_KINDS: frozenset[TileKind] = frozenset({TileKind.SWITCH_LEFT, TileKind.SWITCH_RIGHT})
-# How the reason starts where a second marble reaches a switch (s59-t5).
+# Both lever positions take a marble in by the same sides, so where a marble enters
+# a switch does not depend on its lever.
+SWITCH_ENTRANCES = frozenset(SWITCH_LEFT_TRACKS)
+# How the reason starts where a second marble reaches a switch (s59-t5); the state
+# search's finding follows it (s59-t17).
 SECOND_MARBLE = "a second marble reaches"
 
 
@@ -372,12 +380,48 @@ PIECE_RULES: Mapping[TileKind, PieceRule] = MappingProxyType(
 def check_course(course: Course, rules: Mapping[TileKind, PieceRule] = PIECE_RULES) -> TrackVerdict:
     """Walk every route from the starter; VALID only if each one ends caught by a goal.
 
-    UNMEASURED is decided before the walk: a course holding anything without a
-    rule reads UNMEASURED even if a measured route in it dead-ends. Walking the
-    measured routes first, so a known dead end could fail such a course, is
-    left until a course needs it. `rules` is injectable so tests can supply
-    pieces the record has not measured, to exercise loops.
+    UNMEASURED is decided before the walk (`layout_of`): a course holding anything
+    without a rule reads UNMEASURED even if a measured route in it dead-ends.
+    Walking the measured routes first, so a known dead end could fail such a
+    course, is left until a course needs it. `rules` is injectable so tests can
+    supply pieces the record has not measured, to exercise loops.
     """
+    found = layout_of(course, rules)
+    if isinstance(found, TrackVerdict):
+        return found
+    return _Walk(found, rules).launch(found.starters[0])
+
+
+def _height_of(tile: PlacedTile, heights: Mapping[tuple[TileKind, tuple[int, int]], int]) -> int:
+    return heights.get((tile.kind, (tile.world_pos.y, tile.world_pos.x)), 0)
+
+
+# A rail end, keyed by the world cell and the world side it leaves by: the far
+# end's cell and side, and the rail's length.
+# Each end also says whether it is on a level: a rail end names its retainer, and
+# the same world cell can hold a level piece above a baseplate piece (s55-t38).
+RailEnds = dict[tuple[tuple[int, int], int], tuple[HexVector, int, int, bool, bool]]
+
+
+@dataclass(frozen=True, slots=True)
+class Layout:
+    """A course as the walk reads it: the top piece in each cell and the CATCH under a drop
+    piece, their heights, the rails' ends, the plates, and the launch pads in (y, x) order."""
+
+    by_cell: Mapping[tuple[int, int], PlacedTile]
+    below: Mapping[tuple[int, int], PlacedTile]
+    heights: Mapping[tuple[int, int], int]
+    below_heights: Mapping[tuple[int, int], int]
+    rails: RailEnds
+    board: Board
+    starters: tuple[PlacedTile, ...]
+
+
+def layout_of(
+    course: Course, rules: Mapping[TileKind, PieceRule] = PIECE_RULES, *, every_pad: bool = False
+) -> Layout | TrackVerdict:
+    """`check_course`'s setup: the course as the walk reads it, or why the whole course reads
+    UNMEASURED. One launch pad; with `every_pad`, any number but none (D106)."""
     refusal = _unmodelled(course)
     if refusal is not None:
         return TrackVerdict(TrackStatus.UNMEASURED, refusal)
@@ -426,10 +470,13 @@ def check_course(course: Course, rules: Mapping[TileKind, PieceRule] = PIECE_RUL
     unruled = sorted({t.kind.name for t in tiles if t.kind not in rules})
     if unruled:
         return TrackVerdict(TrackStatus.UNMEASURED, f"no measured rule for {', '.join(unruled)}")
-    starters = [t for t in tiles if t.kind is TileKind.STARTER]
-    if len(starters) != 1:
+    starters = tuple(sorted(
+        (t for t in tiles if t.kind is TileKind.STARTER),
+        key=lambda t: (t.world_pos.y, t.world_pos.x),
+    ))
+    if not starters or (len(starters) > 1 and not every_pad):
         return TrackVerdict(TrackStatus.UNMEASURED, f"{len(starters)} starters; measured with one")
-    if not is_on_plate(starters[0].layer_kind, starters[0].local_pos):
+    if not all(is_on_plate(s.layer_kind, s.local_pos) for s in starters):
         return TrackVerdict(TrackStatus.UNMEASURED, "starter is off its plate's footprint")
 
     heights = {cell: _height_of(t, tile_height) for cell, t in by_cell.items()}
@@ -449,22 +496,58 @@ def check_course(course: Course, rules: Mapping[TileKind, PieceRule] = PIECE_RUL
     beside = _side_by_side_at_two_heights(by_cell, heights, rails)
     if beside is not None:
         return TrackVerdict(TrackStatus.UNMEASURED, beside)
-    walk = _Walk(
-        by_cell, rules, Board(frozenset(course_plate_positions(course))), heights, rails,
-        below, {cell: _height_of(t, tile_height) for cell, t in below.items()},
+    return Layout(
+        by_cell, below, heights, {cell: _height_of(t, tile_height) for cell, t in below.items()},
+        rails, Board(frozenset(course_plate_positions(course))), starters,
     )
-    return walk.launch(starters[0])
 
 
-def _height_of(tile: PlacedTile, heights: Mapping[tuple[TileKind, tuple[int, int]], int]) -> int:
-    return heights.get((tile.kind, (tile.world_pos.y, tile.world_pos.x)), 0)
+def released(
+    layout: Layout, rules: Mapping[TileKind, PieceRule], pad: PlacedTile
+) -> tuple[int, ...]:
+    """The world sides `pad` releases a marble by: each of its ways out where a piece takes the
+    marble in (`Through`; D106)."""
+    walk = _Walk(layout, rules)
+    through = rules[pad.kind](pad, None, layout.board)
+    return tuple(side for side in sorted(through.exits) if walk._accepts(pad, side))
 
 
-# A rail end, keyed by the world cell and the world side it leaves by: the far
-# end's cell and side, and the rail's length.
-# Each end also says whether it is on a level: a rail end names its retainer, and
-# the same world cell can hold a level piece above a baseplate piece (s55-t38).
-RailEnds = dict[tuple[tuple[int, int], int], tuple[HexVector, int, int, bool, bool]]
+def leg(
+    layout: Layout, rules: Mapping[TileKind, PieceRule], tile: PlacedTile, side: int
+) -> Doorway | TrackVerdict:
+    """Where a marble leaving `tile` by `side` goes until a lever could matter: the doorway into
+    the first switch it reaches, or its end -- VALID caught by a goal, else the walk's INVALID
+    or UNMEASURED. The state search (`switch_state`) moves each marble leg by leg."""
+    caught: list[tuple[PlacedTile, int]] = []
+
+    def noting(rule: PieceRule) -> PieceRule:
+        def run(t: PlacedTile, entered: int | None, board: Board) -> Through:
+            through = rule(t, entered, board)
+            if through.caught and entered is not None:
+                caught.append((t, entered))
+            return through
+        return run
+
+    stops = {kind: noting(rule) for kind, rule in rules.items()}
+    stops.update({kind: noting(_stop_at_switch) for kind in SWITCH_KINDS})
+    walk = _Walk(layout, stops)
+    verdict = walk._enter(tile, side)
+    if verdict is not None:
+        return verdict
+    # Every piece but the starter has at most one way on, so a leg ends exactly once.
+    (end, entered), = caught
+    door = Doorway(cell=end.world_pos, side=entered, height=walk._height(end))
+    if end.kind in SWITCH_KINDS:
+        return door
+    cell = (end.world_pos.y, end.world_pos.x)
+    return TrackVerdict(TrackStatus.VALID, f"in the {end.kind.name} at {cell}", door)
+
+
+def _stop_at_switch(tile: PlacedTile, entered: int | None, board: Board) -> Through:
+    """A switch, for one leg: it takes the marble in by a way in and ends the leg there."""
+    if entered is None or (entered - tile.hex_rotation) % 6 not in SWITCH_ENTRANCES:
+        return Through(accepts=False)
+    return Through(caught=True)
 
 
 def _rails(course: Course) -> RailEnds | str:
@@ -557,23 +640,15 @@ class _Walk:
     """One depth-first walk; `on_route` holds the doorways of the route being followed, and
     `switches_met` each switch the walk arrived at, with the doorway it first arrived by."""
 
-    def __init__(
-        self,
-        by_cell: Mapping[tuple[int, int], PlacedTile],
-        rules: Mapping[TileKind, PieceRule],
-        board: Board,
-        heights: Mapping[tuple[int, int], int] | None = None,
-        rails: RailEnds | None = None,
-        below: Mapping[tuple[int, int], PlacedTile] | None = None,
-        below_heights: Mapping[tuple[int, int], int] | None = None,
-    ) -> None:
-        self.by_cell = by_cell
+    def __init__(self, layout: Layout, rules: Mapping[TileKind, PieceRule]) -> None:
+        self.layout = layout
+        self.by_cell = layout.by_cell
         self.rules = rules
-        self.board = board
-        self.heights = heights or {}
-        self.rails = rails or {}
-        self.below = below or {}
-        self.below_heights = below_heights or {}
+        self.board = layout.board
+        self.heights = layout.heights
+        self.rails = layout.rails
+        self.below = layout.below
+        self.below_heights = layout.below_heights
         self.on_route: set[Doorway] = set()
         self.done: set[Doorway] = set()
         self.switches_met: dict[PlacedTile, Doorway] = {}
@@ -582,44 +657,39 @@ class _Walk:
         through = self.rules[starter.kind](starter, None, self.board)
         marked = False
         if any(t.kind in SWITCH_KINDS for t in self.by_cell.values()):
-            ports = [e for e in sorted(through.exits) if self._accepts(starter, e)]
+            ports = released(self.layout, self.rules, starter)
             if len(ports) > 1:
-                shared = self._second_marble_at_a_switch(starter, ports)
+                shared = self._shared_switch(starter, ports)
                 if shared is not None:
-                    return shared
+                    # The state search walks with this class, so it is imported here.
+                    from traxgen.switch_state import decide
+
+                    return decide(self.layout, self.rules, *shared)
                 marked = True
         verdict = self._leave(starter, through, at=None) or TrackVerdict(
             TrackStatus.VALID, "every route ends in a goal"
         )
         return replace(verdict, switch_one_marble=True) if marked else verdict
 
-    def _second_marble_at_a_switch(
-        self, starter: PlacedTile, ports: list[int]
-    ) -> TrackVerdict | None:
-        """UNMEASURED where two of the pad's marbles reach one switch: which arrives first
-        decides its lever (s48-t4). Each marble is walked alone, with every lever as it
-        starts, so a marble whose route joins another's counts every switch past the join.
-        Arriving counts, whether or not the switch takes the marble in or the step is measured.
+    def _shared_switch(
+        self, starter: PlacedTile, ports: tuple[int, ...]
+    ) -> tuple[PlacedTile, Doorway] | None:
+        """The first switch two of the pad's marbles reach, and the second one's doorway into
+        it: which arrives first decides its lever (s48-t4), so the state search decides the
+        course. Each marble is walked alone, with every lever as it starts, so a marble whose
+        route joins another's counts every switch past the join. Arriving counts, whether or
+        not the switch takes the marble in or the step is measured.
 
         Sound because a marble's route can differ from its walk only at a switch another
         marble passed first; with no switch shared, every route is its walk, in any order.
         """
         reached: set[PlacedTile] = set()
         for port in ports:
-            alone = _Walk(
-                self.by_cell, self.rules, self.board, self.heights, self.rails, self.below,
-                self.below_heights,
-            )
+            alone = _Walk(self.layout, self.rules)
             alone._enter(starter, port)
             for switch, door in alone.switches_met.items():
                 if switch in reached:
-                    cell = (switch.world_pos.y, switch.world_pos.x)
-                    return TrackVerdict(
-                        TrackStatus.UNMEASURED,
-                        f"{SECOND_MARBLE} the {switch.kind.name} at {cell}: which reaches it "
-                        "first decides its lever (s48-t4)",
-                        door,
-                    )
+                    return switch, door
             reached |= alone.switches_met.keys()
         return None
 

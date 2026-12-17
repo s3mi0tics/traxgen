@@ -159,3 +159,24 @@ def test_verify_reports_current_then_stale(
 
 def test_usage_error_without_a_record(tmp_path: Path) -> None:
     assert main(["--root", str(tmp_path)]) == 2
+
+
+@pytest.mark.parametrize("folder", ["decisions", "observations", "log"])
+@pytest.mark.parametrize("mode", [[], ["--verify"]])
+def test_entries_shape_writes_nothing_and_names_build_index(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], folder: str, mode: list[str]
+) -> None:
+    """In the entries shape there is no saved index, and no decisions.md to read."""
+    (tmp_path / "allostatik" / folder).mkdir(parents=True)
+    (tmp_path / "allostatik" / folder / "README.md").write_text("# rules\n", encoding="utf-8")
+    assert main([*mode, "--root", str(tmp_path)]) == 0
+    assert "build-index.sh" in capsys.readouterr().out
+    assert not (tmp_path / "allostatik" / INDEX_NAME).exists()
+
+
+def test_the_folders_decide_even_beside_the_old_files(tmp_path: Path) -> None:
+    """The shape check refuses both at once; until then the folders win, as in check-entries.sh."""
+    root = write_record(tmp_path)
+    (root / "allostatik" / "log").mkdir()
+    assert main(["--root", str(root)]) == 0
+    assert not (root / "allostatik" / INDEX_NAME).exists()

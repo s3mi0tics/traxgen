@@ -619,3 +619,4 @@ TASK-OPEN s59-t2 base=b1102c0 scope=scripts/deliver.py,tests/test_deliver.py,tra
 TASK-OPEN s59-t3 base=e865a2e scope=traxgen/trail.py,tests/test_trail.py,tests/test_probe_hidden_miss.py,scripts/probe_hidden_miss.py,scripts/eval_hidden_miss.py,tests/test_eval_hidden_miss.py,scripts/deliver.py,tests/test_deliver.py,scripts/night_coverage.py,tests/test_night_coverage.py,scripts/night_report.py,tests/test_night_report.py
 TASK-OPEN s59-t4 base=3cb76ac scope=traxgen/track_graph.py,tests/test_track_graph.py,scripts/audit_checker_corpus.py,tests/test_audit_checker_corpus.py,tests/test_probe_spiral_height.py,tests/test_probe_threeway_rail.py,scripts/probe_spiral_height.py,scripts/probe_threeway_rail.py
 TASK-OPEN s59-t5 base=4be3f3d scope=traxgen/track_graph.py,tests/test_track_graph.py,tests/test_switch_guard.py,scripts/switch_guard_census.py,tests/test_switch_guard_census.py
+TASK-OPEN s59-t6 base=5855bcf scope=allostatik/knowledge/task_reports/

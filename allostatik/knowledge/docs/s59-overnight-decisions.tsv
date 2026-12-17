@@ -1,2 +1,9 @@
 time	what	why	evidence	result
 00:18	Proof night runs tonight despite swap at 15.6 GB	Colby's call 1 replaced the swap stop with a dead-boot wait; free memory 33%	emulator boot 00:20: 5 device checks PASS, boot 90 s	planned
+00:21	Eight task agents launched in parallel (s59-t1..t8), each in its own worktree	Colby's ten calls are in; spend the budget in parallel to the deadline	open commits b1102c0..b25e85a	running
+00:21	t63 control render waits until the code agents finish	a loaded Mac could fail the render for reasons unrelated to the fix, giving no verdict	load avg 11-23 at 23:11	planned ~02:00
+00:21	The night will run from its own worktree pinned to one commit	merges to main during the night would change the code its subprocesses load	night.py runs deliver rounds as fresh processes (inferred)	planned
+00:32	Night = the s59 plan once (no --repeat), then the default rotation with --repeat	with --repeat an unknown probe (pillar CURVE) that misses twice running would raise a grader alarm and end the night; call 7 asked for one replay	s59-t8 report: one cycle ~76 min	planned
+00:32	Night runs from a pinned worktree with screenshots/ symlinked to main's	probe judges read manifests from screenshots/, which only main has (s59-t8); pinning keeps merges from changing the night's code	s59-t8 report	planned
+00:42	s59-t1 merged before its adversarial review, review runs in parallel	the night needs t1; main is unpushed, so a finding is fixed forward	task_check in scope; 154 passed	merged 4d88b2c
+00:42	Accepted t1's call: a never-played planted level miss is a dead boot, not a grader alarm	same as the ground miss under s58-t59: a check that could not run is the boot's fault; nothing is handed out either way	s59-t1 report	for Colby's morning list

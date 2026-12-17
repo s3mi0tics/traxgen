@@ -15,6 +15,7 @@ import pytest
 from PIL import Image
 
 import scripts.deliver as deliver
+import scripts.night as night
 from scripts.night_coverage import placements, reachable
 from traxgen import android
 from traxgen import trail as trail_mod
@@ -332,8 +333,11 @@ def test_the_planted_miss_is_the_course_uploaded_as_nejm79wso7() -> None:
     assert check_course(miss.course).status is TrackStatus.INVALID
 
 
+TRAIL_OUT = TrailReading(False, "out")
+
+
 def _deliver(six, tmp_path, monkeypatch, *, miss_trail, control_png=CONTROL_PNG,
-             extra=(), level_miss_trail=TrailReading(False, "out")):
+             extra=(), level_miss_trail=TRAIL_OUT):
     """deliver.main on two candidates whose trails both finish; the planted miss's
     trail is `miss_trail`. Returns (exit code, stdout, deliver.json)."""
     trails = iter([miss_trail, level_miss_trail]
@@ -491,6 +495,27 @@ def test_grader_problems_are_recorded_per_check(
     assert manifest["control"]["error"] is None
     assert manifest["control"]["problems"][0].startswith("control KN6F459ZR3: screenshot md5")
     assert manifest["planted_miss"]["problems"] == []
+
+
+@pytest.mark.integration
+def test_the_night_reads_a_boot_whose_candidates_never_loaded_as_a_dead_boot(
+    six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The grader's codes loaded and passed, then neither candidate did. Nothing was
+    judged, so it is no miss (s59-t1)."""
+    trails = iter([TrailReading(False, "out")] * 2)  # the two planted misses
+    monkeypatch.setattr(trail_mod, "judge_trail", lambda *a: next(trails))
+    monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_MISS)
+    monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u, **kw: six[:2])
+    codes = iter(["AAAAAAAAA1", "AAAAAAAAA2"])
+    rc = deliver.main(["--count", "1"], upload=lambda d: next(codes),
+                      play_all=_fake_play({0: "error", 1: "error"}), out_root=tmp_path)
+    [run] = list(tmp_path.iterdir())
+    assert rc == deliver.EXIT_SHORT
+    assert json.loads((run / "deliver.json").read_text())["grader"] == "ok"
+    reading = night.read_deliver(run, rc)
+    assert reading.outcome is night.Outcome.DEAD_BOOT
+    assert reading.detail == "the grader passed and none of its 2 candidates played"
 
 
 # --- --cover aims the picks at placements no handed-out course holds (s57-t18) ------
@@ -746,6 +771,9 @@ def test_a_level_miss_read_finished_delivers_nothing(
     assert manifest["grader"].startswith("failed: planted miss 9SJW2ZA42P read finished")
     assert manifest["planted_level_miss"]["problems"]
     assert manifest["planted_miss"]["problems"] == []
+    # The night runner reads this deliver.json as a grader alarm (s59-t1, call 2).
+    [run] = list(tmp_path.iterdir())
+    assert night.read_deliver(run, rc).outcome is night.Outcome.GRADER_ALARM
 
 
 def test_a_level_miss_that_never_played_delivers_nothing(
@@ -770,6 +798,8 @@ def test_a_level_miss_that_never_played_delivers_nothing(
     [run] = list(tmp_path.iterdir())
     grader = json.loads((run / "deliver.json").read_text())["grader"]
     assert grader.startswith("failed: planted miss 9SJW2ZA42P not judged")
+    # The check could not run: the night runner reads a dead boot, not an alarm (s58-t59).
+    assert night.read_deliver(run, rc).outcome is night.Outcome.DEAD_BOOT
 
 
 def test_a_rejected_level_miss_passes_and_both_misses_are_recorded(

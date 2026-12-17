@@ -37,17 +37,18 @@ The user story (vision.md) end to end:
 
 The grader checks itself in every boot (s55-t73, the gap s55-t44 named): before the
 candidates, the same boot loads the control `KN6F459ZR3`, whose screenshot must hash
-to `android.CONTROLS` (D115), and plays a planted miss, `NEJM79WSO7` (the s54-t6
-`miss` course, a goal rail turned one step, #81), which the judge must not call
-finished. If either check fails, nothing is handed out: deliver.json says
-`grader: failed: ...` and the exit is 5. `--no-controls` skips both, for debugging;
-its deliver.json says `grader: skipped`.
+to `android.CONTROLS` (D115), and plays two planted misses, which the judge must not
+call finished: `NEJM79WSO7` (the s54-t6 `miss` course, a goal rail turned one step,
+#81) and `9SJW2ZA42P` (s58-t4's drop into a turned catch on a level; s58-t20). If any
+check fails, or a planted miss never plays, nothing is handed out: deliver.json says
+`grader: failed: ...` and the exit is 5. `--no-controls` skips all three, for
+debugging; its deliver.json says `grader: skipped`.
 
 Output: screenshots/deliver/<stamp>/ (or `--out`) with each course, its frames,
 uploads.json (rewritten after every upload, so a run that dies in its boot still says
 what it uploaded; s58-t2), played.json (codes and runs, written before judging),
 deliver.json (with the verdicts and the grader, each grader check's `problems` beside
-it) and grader/<code>/ for the control's and the planted miss's frames.
+it) and grader/<code>/ for the control's and the planted misses' frames.
 The last stdout lines are the delivered share codes, one per line, a verified code
 alone and an unverified one followed by `unverified valid`. Exit 0 when at
 least `--count` were delivered, 3 when fewer, 5 when the grader failed its own check
@@ -555,7 +556,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-rails", type=int, default=1, help="most rails per route")
     parser.add_argument("--min-rails", type=int, default=0, help="fewest rails per route")
     parser.add_argument("--no-controls", action="store_true",
-                        help="skip the per-boot control and planted miss (debugging only; "
+                        help="skip the per-boot control and planted misses (debugging only; "
                              "the grader is then unchecked)")
     parser.add_argument("--with", dest="using", default=None,
                         help="only routes holding at least one of these kinds, KIND,...")

@@ -51,32 +51,42 @@ what the round expects, written before it runs (#53). The runner cannot read a j
 prose, so a probe round is never judged on its outcome: `declared` sits in night.json
 beside the judge's output, for the morning.
 
-Stop rules (D132), each with its reason in night.json:
+Stop rules (D132, with Colby's s59 swap rule), each with its reason in night.json:
 
 - before a round: the time window (`--until`, against the round's estimated time,
   which scales with its plays); the upload cap (750 a night, counted from each deliver
   round's uploads.json, deliver's own record; the next round's candidates must fit
-  under it, and a probe round has none); swap over 5 GB (`sysctl -n vm.swapusage`'s
-  `used =`), read before every boot;
+  under it, and a probe round has none);
 - after a round: a grader alarm (deliver exit 5 where a grader check ran and
-  failed); three dead boots in a row, of either kind; a deliver round's declared
-  outcome missed twice running.
+  failed: the control, the planted miss or the planted level miss); a deliver round's
+  declared outcome missed twice running;
+- three dead boots in a row, of either kind, start a swap wait (Colby, s59, call 1):
+  swap (`sysctl -n vm.swapusage`'s `used =`) and free memory are read at once and then
+  every 5 minutes for up to an hour, each check written to night.json's `swap_waits`.
+  Swap at 10 GB or less resumes the night and restarts the dead-boot count; swap still
+  over 10 GB at the hour stops it. The window still ends the night during a wait.
+
+Swap no longer stops a boot (D132's 5 GB stop is gone): it is read before every boot
+and recorded with free memory and the load averages, and decides nothing there.
 
 A dead boot is a round whose boot could not do its job. For deliver: it died after
-its uploads and before played.json, or exited 5 with only load failures. For a probe
-round: it printed no results, or none of its plays loaded. A dead boot is never a
-grader alarm, and it neither meets nor misses a declared outcome. A deliver round with
-no VALID route (deliver exit 3 before any upload) neither boots nor misses. A judge
-that exits non-zero is recorded in its round and stops nothing: the frames are kept,
-so it can be run again by hand.
+its uploads and before played.json, exited 5 with only load failures, or its grader
+passed and none of its candidates played. For a probe round: it printed no results,
+or none of its plays loaded. A dead boot is never a grader alarm, and it neither meets
+nor misses a declared outcome, so dead boots reach the swap wait before any other
+rule can stop the night on them. A deliver round with no VALID route (deliver exit 3
+before any upload) neither boots nor misses. A judge that exits non-zero is recorded
+in its round and stops nothing: the frames are kept, so it can be run again by hand.
 
-night.json is rewritten when the night starts, when a round starts and after every
-round, so a crash loses no finished round. `--resume` carries on from it: uploads and
-the window carry over; the dead-boot and missed-outcome counts restart, since a
-resume is someone deciding to go on.
+night.json is rewritten when the night starts, when a round starts, after every round
+and at every swap check, so a crash loses no finished round. `--resume` carries on
+from it: uploads and the window carry over; the dead-boot and missed-outcome counts
+restart, since a resume is someone deciding to go on. A night.json from before s59
+(with `swap_limit_mb`) resumes under the s59 rule.
 
-Exit 0 when the window, the upload cap or the plan ends the night; 3 swap; 4 dead
-boots; 5 grader alarm; 6 missed twice; 130 interrupted; 2 usage.
+Exit 0 when the window, the upload cap or the plan ends the night; 4 dead boots with
+swap still over 10 GB; 5 grader alarm; 6 missed twice; 130 interrupted; 2 usage.
+(3 was D132's swap stop before a boot, retired in s59.)
 """
 
 from __future__ import annotations
@@ -89,6 +99,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
@@ -110,9 +121,20 @@ NIGHT_ROOT = Path(DEFAULT_SCREENSHOT_DIR) / "night"
 REPO = Path(__file__).resolve().parents[1]
 
 UPLOAD_CAP = 750  # D132
-SWAP_LIMIT_MB = 5 * 1024  # D132's 5 GB, in the MiB sysctl reports
 DEAD_BOOTS_IN_A_ROW = 3  # D132
 MISSES_IN_A_ROW = 2  # D132
+
+# Colby's s59 swap rule (s59-colby-calls.md, call 1): after three dead boots in a row,
+# swap is read every 5 minutes for up to an hour. "Too high" is over 10 GB, the figure
+# of his one-night exception (s58-t27), in the MiB sysctl reports.
+SWAP_LINE_MB = 10 * 1024
+SWAP_CHECK_EVERY = timedelta(minutes=5)
+SWAP_WAIT_FOR = timedelta(hours=1)
+SWAP_RULE = (f"swap: read before each boot, never a stop there; after "
+             f"{DEAD_BOOTS_IN_A_ROW} dead boots in a row, read every "
+             f"{SWAP_CHECK_EVERY.seconds // 60} min for up to "
+             f"{SWAP_WAIT_FOR.seconds // 3600} h: {SWAP_LINE_MB // 1024} GB or less resumes "
+             f"the night, still over {SWAP_LINE_MB // 1024} GB at the hour stops it")
 
 # A round's time. The 16 deliver folders of s55 on disk, folder creation to
 # deliver.json: 4 candidates 214-345 s, 6 330-369 s, 8 428-471 s, about 46 s a
@@ -157,8 +179,7 @@ class Stop(StrEnum):
     TIME = "time window"
     UPLOADS = "upload cap"
     PLAN_DONE = "plan finished"
-    SWAP = "swap over 5 GB before a boot"
-    DEAD_BOOTS = "three dead boots in a row"
+    DEAD_BOOTS = "three dead boots in a row, and swap still over 10 GB an hour later"
     GRADER = "grader alarm"
     MISSED_TWICE = "declared outcome missed twice running"
     INTERRUPTED = "interrupted"
@@ -166,7 +187,7 @@ class Stop(StrEnum):
 
 EXIT_CODES: dict[Stop, int] = {
     Stop.TIME: 0, Stop.UPLOADS: 0, Stop.PLAN_DONE: 0,
-    Stop.SWAP: 3, Stop.DEAD_BOOTS: 4, Stop.GRADER: 5, Stop.MISSED_TWICE: 6,
+    Stop.DEAD_BOOTS: 4, Stop.GRADER: 5, Stop.MISSED_TWICE: 6,
     Stop.INTERRUPTED: 130,
 }
 
@@ -430,6 +451,21 @@ def read_load_avg() -> list[float] | None:
         return None
 
 
+READ_ERRORS = (OSError, ValueError, subprocess.SubprocessError)
+
+
+def read_or_none[T](read: Callable[[], T]) -> T | None:
+    """`read()`, or None when the Mac will not say. Anything else is a bug and raises."""
+    try:
+        return read()
+    except READ_ERRORS:
+        return None
+
+
+def gb(mb: float | None) -> str:
+    return "unreadable" if mb is None else f"{mb / 1024:.2f} GB"
+
+
 def run_module(argv: list[str], log: Path, results: Path | None = None) -> int:
     """`python -m <argv>` from the repo root: its output into `log`, or its stdout into
     `results` when given."""
@@ -509,6 +545,13 @@ def read_deliver(folder: Path, exit_code: int | None) -> DeliverReading:
                 return DeliverReading(Outcome.GRADER_ALARM, grader, uploads)
             return DeliverReading(Outcome.DEAD_BOOT,
                                   f"the boot could not run its grader: {grader}", uploads)
+        rows = manifest.get("rows", [])
+        if rows and all(r.get("verdict") == "no run" for r in rows):
+            # The grader's codes loaded, then not one candidate did: no judged play, so
+            # no miss (s59-t1). Two of these must not stop the night before the swap wait.
+            return DeliverReading(Outcome.DEAD_BOOT,
+                                  f"the grader passed and none of its {len(rows)} "
+                                  "candidates played", uploads)
         unverified = set(manifest.get("unverified", []))
         handed = [{"code": c, "label": UNVERIFIED if c in unverified else VERIFIED}
                   for c in manifest.get("delivered", [])]
@@ -636,10 +679,9 @@ def estimate_seconds(rnd: Round, done: Sequence[RoundResult]) -> float:
     return max(model, pace * rnd.plays)
 
 
-def stop_before(rnd: Round, done: Sequence[RoundResult], now: datetime, until: datetime,
-                swap_mb: Callable[[], float], *,
-                swap_limit_mb: float = SWAP_LIMIT_MB) -> tuple[Stop, str] | None:
-    """A rule that keeps this round from starting: window, upload cap, swap."""
+def stop_before(rnd: Round, done: Sequence[RoundResult], now: datetime,
+                until: datetime) -> tuple[Stop, str] | None:
+    """A rule that keeps this round from starting: window, upload cap."""
     need = estimate_seconds(rnd, done)
     if now + timedelta(seconds=need) > until:
         return Stop.TIME, (f"round {rnd.name} needs about {need / 60:.0f} min "
@@ -648,26 +690,24 @@ def stop_before(rnd: Round, done: Sequence[RoundResult], now: datetime, until: d
     if used + rnd.uploads_at_most > UPLOAD_CAP:
         return Stop.UPLOADS, (f"{used} uploaded tonight; round {rnd.name} may upload "
                               f"{rnd.uploads_at_most}, past {UPLOAD_CAP}")
-    try:
-        swap = swap_mb()
-    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
-        return Stop.SWAP, f"swap unreadable before the boot: {exc}"
-    if swap > swap_limit_mb:
-        return Stop.SWAP, (f"swap used {swap / 1024:.2f} GB before the boot, "
-                           f"limit {swap_limit_mb / 1024:g} GB")
+    return None
+
+
+def dead_boots_in_a_row(done: Sequence[RoundResult]) -> list[RoundResult] | None:
+    """The last three rounds that booted, when all three were dead boots."""
+    booted = [r for r in done if r.outcome in BOOTED][-DEAD_BOOTS_IN_A_ROW:]
+    if (len(booted) == DEAD_BOOTS_IN_A_ROW
+            and all(r.outcome is Outcome.DEAD_BOOT for r in booted)):
+        return booted
     return None
 
 
 def stop_after(done: Sequence[Result]) -> tuple[Stop, str] | None:
-    """A rule the rounds so far have met: grader alarm, dead boots, missed twice."""
+    """A rule the rounds so far have met: grader alarm, missed twice."""
     if not done:
         return None
     if done[-1].outcome is Outcome.GRADER_ALARM:
         return Stop.GRADER, f"round {done[-1].index}: {done[-1].detail}"
-    booted = [r for r in done if r.outcome in BOOTED][-DEAD_BOOTS_IN_A_ROW:]
-    if (len(booted) == DEAD_BOOTS_IN_A_ROW
-            and all(r.outcome is Outcome.DEAD_BOOT for r in booted)):
-        return Stop.DEAD_BOOTS, "rounds " + ", ".join(str(r.index) for r in booted)
     judged = [r for r in done if isinstance(r, DeliverResult) and r.met is not None]
     judged = judged[-MISSES_IN_A_ROW:]
     if len(judged) == MISSES_IN_A_ROW and not any(r.met for r in judged):
@@ -680,6 +720,27 @@ def stop_after(done: Sequence[Result]) -> tuple[Stop, str] | None:
 # --- the night ------------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class SwapCheck:
+    at: str
+    swap_mb: float | None  # None: unreadable, which never resumes the night
+    memory_free_pct: float | None
+
+
+@dataclass
+class SwapWait:
+    """One swap wait: Colby's s59 rule after three dead boots."""
+
+    dead_rounds: list[int]  # the three dead boots, by round index
+    started: str  # when the third one ended; the hour counts from here
+    checks: list[SwapCheck] = field(default_factory=list)
+    result: str | None = None  # "resumed", or the Stop that ended the night; None: waiting
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> SwapWait:
+        return cls(**{**data, "checks": [SwapCheck(**c) for c in data["checks"]]})
+
+
 @dataclass
 class Night:
     folder: Path
@@ -690,8 +751,7 @@ class Night:
     running: dict[str, Any] | None = None
     resumes: list[dict[str, object]] = field(default_factory=list)
     stopped: dict[str, object] | None = None
-    # D132's 5 GB unless Colby grants a night another (s58: 10 GB, one night; s58-t27).
-    swap_limit_mb: float = SWAP_LIMIT_MB
+    swap_waits: list[SwapWait] = field(default_factory=list)
 
     @property
     def path(self) -> Path:
@@ -710,10 +770,11 @@ class Night:
             "plan": [asdict(r) for r in self.plan.rounds],
             "upload_cap": UPLOAD_CAP,
             "uploads": sum(r.uploads for r in self.rounds),
-            "swap_limit_mb": self.swap_limit_mb,
+            "swap_line_mb": SWAP_LINE_MB,
             "handed_out": [{**h, "round": r.index} for r in self.rounds
                            if isinstance(r, DeliverResult) for h in r.handed_out],
             "rounds": [asdict(r) for r in self.rounds],
+            "swap_waits": [asdict(w) for w in self.swap_waits],
             "running": self.running,
             "resumes": self.resumes,
             "stopped": self.stopped,
@@ -728,13 +789,15 @@ class Night:
 
     @classmethod
     def load(cls, folder: Path) -> Night:
+        """night.json as written. An s58 file's `swap_limit_mb` is dropped: its night
+        goes on under the s59 rule."""
         data = json.loads((folder / "night.json").read_text())
         plan = Plan(tuple(round_from_json(r) for r in data["plan"]), data["repeat"],
                     data["seed"])
         return cls(folder, plan, datetime.fromisoformat(data["until"]), data["started"],
                    [result_from_json(r) for r in data["rounds"]], data.get("running"),
                    data.get("resumes", []), data.get("stopped"),
-                   data.get("swap_limit_mb", SWAP_LIMIT_MB))
+                   [SwapWait.from_json(w) for w in data.get("swap_waits", [])])
 
 
 def window_end(hhmm: str, start: datetime) -> datetime:
@@ -815,23 +878,57 @@ def summary(result: Result, night: Night) -> str:
                     f"{result.seconds / 60:.1f} min; {result.detail}")
 
 
-def recording(swap_mb: Callable[[], float], into: dict[str, object]) -> Callable[[], float]:
-    """swap_mb, noting each value it reads: the rule and the record see the same number."""
-    def read() -> float:
-        into["swap_mb"] = value = swap_mb()
-        return value
-    return read
+def wait_out_swap(night: Night, dead: Sequence[RoundResult], *,
+                  swap_mb: Callable[[], float], memory_free: Callable[[], float | None],
+                  now: Callable[[], datetime], sleep: Callable[[float], None],
+                  out: Callable[[str], None]) -> tuple[Stop, str] | None:
+    """Colby's s59 rule: swap and free memory read now and every 5 min after, each check
+    written to night.json. None as soon as swap is at or under the line: the night
+    resumes. Otherwise the stop: still over at the hour, the window's end, or Ctrl-C."""
+    start = now()
+    rounds = ", ".join(str(r.index) for r in dead)
+    wait = SwapWait([r.index for r in dead], start.isoformat(timespec="seconds"))
+    night.swap_waits.append(wait)
+    out(f"three dead boots in a row (rounds {rounds}): reading swap every "
+        f"{SWAP_CHECK_EVERY.seconds // 60} min for up to an hour")
+    stop: tuple[Stop, str] | None = None
+    try:
+        while True:
+            at = now()
+            swap = read_or_none(swap_mb)
+            wait.checks.append(SwapCheck(at.isoformat(timespec="seconds"), swap,
+                                         read_or_none(memory_free)))
+            out(f"swap check {len(wait.checks)} at {at:%H:%M}: {gb(swap)}")
+            if swap is not None and swap <= SWAP_LINE_MB:
+                break
+            due = start + SWAP_CHECK_EVERY * len(wait.checks)
+            if due - start > SWAP_WAIT_FOR:
+                stop = Stop.DEAD_BOOTS, (f"rounds {rounds}; swap {gb(swap)} at {at:%H:%M}, "
+                                         f"{len(wait.checks)} checks over an hour")
+                break
+            if due > night.until:
+                stop = Stop.TIME, (f"the window ends {night.until:%H:%M}, during the swap "
+                                   f"wait after rounds {rounds}")
+                break
+            night.write()
+            sleep(max(0.0, (due - now()).total_seconds()))
+    except KeyboardInterrupt:
+        stop = Stop.INTERRUPTED, f"during the swap wait after rounds {rounds}"
+    wait.result = "resumed" if stop is None else stop[0].value
+    night.write()
+    return stop
 
 
 def run_night(night: Night, *, since: int, deliver: DeliverRunner, probe: ProbeRunner,
               judge: JudgeRunner, swap_mb: Callable[[], float], now: Callable[[], datetime],
-              deliver_root: Path, out: Callable[[str], None],
+              sleep: Callable[[float], None], deliver_root: Path, out: Callable[[str], None],
               memory_free: Callable[[], float | None] = lambda: None,
               load_avg: Callable[[], list[float] | None] = lambda: None) -> Stop:
     """Rounds until a stop rule; `since` is the first round the after-round rules
-    count (a resume restarts them)."""
+    count (a resume restarts them). A swap wait that resumes restarts the dead-boot
+    count alone."""
     i = len(night.rounds)
-    stop_reading: dict[str, object] | None = None
+    dead_since = since
     while True:
         stop = stop_after(night.rounds[since:])
         if stop is not None:
@@ -840,24 +937,21 @@ def run_night(night: Night, *, since: int, deliver: DeliverRunner, probe: ProbeR
         if rnd is None:
             stop = Stop.PLAN_DONE, f"{i} rounds"
             break
-        before: dict[str, object] = {"swap_mb": None, "memory_free_pct": None,
-                                     "load_avg": None,
-                                     "read_at": now().isoformat(timespec="seconds")}
-
-        try:
-            before["memory_free_pct"] = memory_free()
-        except Exception:  # only swap decides a stop
-            before["memory_free_pct"] = None
-        try:
-            before["load_avg"] = load_avg()
-        except Exception:  # recorded only, decides nothing
-            before["load_avg"] = None
-        stop = stop_before(rnd, night.rounds, now(), night.until,
-                           recording(swap_mb, before),
-                           swap_limit_mb=night.swap_limit_mb)
+        dead = dead_boots_in_a_row(night.rounds[dead_since:])
+        if dead is not None:
+            stop = wait_out_swap(night, dead, swap_mb=swap_mb, memory_free=memory_free,
+                                 now=now, sleep=sleep, out=out)
+            if stop is not None:
+                break
+            dead_since = len(night.rounds)
+        stop = stop_before(rnd, night.rounds, now(), night.until)
         if stop is not None:
-            stop_reading = before
             break
+        # Recorded only (s58-t31, t64): none of these stops a boot since s59.
+        before: dict[str, object] = {
+            "swap_mb": read_or_none(swap_mb), "memory_free_pct": read_or_none(memory_free),
+            "load_avg": read_or_none(load_avg), "read_at": now().isoformat(timespec="seconds"),
+        }
         started = now()
         night.running = {"index": i + 1, "started": started.isoformat(timespec="seconds"),
                          "before": before, "round": asdict(rnd)}
@@ -890,8 +984,6 @@ def run_night(night: Night, *, since: int, deliver: DeliverRunner, probe: ProbeR
     reason, detail = stop
     night.stopped = {"reason": reason.value, "detail": detail,
                      "at": now().isoformat(timespec="seconds")}
-    if stop_reading is not None:
-        night.stopped["before"] = stop_reading
     night.write()
     out(f"stopped: {reason.value}: {detail}")
     out(f"night: {night.path}")
@@ -917,8 +1009,8 @@ def dry_run(night: Night, start: datetime, command: str, out: Callable[[str], No
     kind = "repeating" if night.plan.repeat else "run once"
     out(f"{i - first} round(s) fit by estimate before {night.until:%Y-%m-%d %H:%M} "
         f"({len(night.plan.rounds)} in the plan, {kind}); up to {uploads} of "
-        f"{UPLOAD_CAP} uploads; swap is read before each boot, limit "
-        f"{night.swap_limit_mb / 1024:g} GB")
+        f"{UPLOAD_CAP} uploads")
+    out(SWAP_RULE)
     out("run it with:")
     out(f"  {command}")
 
@@ -940,6 +1032,7 @@ def main(
     memory_free: Callable[[], float | None] = read_memory_free_pct,
     load_avg: Callable[[], list[float] | None] = read_load_avg,
     now: Callable[[], datetime] = datetime.now,
+    sleep: Callable[[float], None] = time.sleep,
     night_root: Path = NIGHT_ROOT,
     deliver_root: Path = DELIVER_ROOT,
     out: Callable[[str], None] = lambda line: print(line, flush=True),
@@ -955,9 +1048,6 @@ def main(
                         help="seed for random palettes (default: the night's stamp)")
     parser.add_argument("--resume", type=Path, default=None,
                         help="a night folder: carry on from its night.json")
-    parser.add_argument("--swap-limit-gb", type=float, default=None,
-                        help="swap limit before a boot (default: D132's 5 GB; another value "
-                             "only when Colby grants that night an exception); kept in night.json")
     parser.add_argument("--dry-run", action="store_true",
                         help="print the schedule and the command; run nothing")
     args = parser.parse_args(argv)
@@ -980,10 +1070,6 @@ def main(
             parser.error(f"--plan: {exc}")
         night = Night(night_root / start.strftime("%Y%m%d-%H%M%S"), plan,
                       window_end(args.until, start), start.isoformat(timespec="seconds"))
-    if args.swap_limit_gb is not None:
-        if args.swap_limit_gb <= 0:
-            parser.error("--swap-limit-gb must be positive")
-        night.swap_limit_mb = args.swap_limit_gb * 1024
     if args.dry_run:
         dry_run(night, start, night_command(argv), out)
         return 0
@@ -998,7 +1084,7 @@ def main(
     night.write()
     out(f"night: {night.path} until {night.until:%Y-%m-%d %H:%M}")
     stop = run_night(night, since=len(night.rounds) if args.resume else 0, deliver=deliver,
-                     probe=probe, judge=judge, swap_mb=swap_mb, now=now,
+                     probe=probe, judge=judge, swap_mb=swap_mb, now=now, sleep=sleep,
                      deliver_root=deliver_root, out=out, memory_free=memory_free,
                      load_avg=load_avg)
     return EXIT_CODES[stop]

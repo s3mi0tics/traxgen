@@ -8,11 +8,13 @@ placements are injected, so the 35 s search never runs here.
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 
 from scripts import night_report
+from scripts.night import Stop, SwapCheck, SwapWait
 from traxgen.types import TileKind
 
 ROW_TILES = [["STARTER", [0, 0], 0], ["GOAL_RAIL", [0, 1], 3]]
@@ -38,14 +40,14 @@ def round_entry(i: int, name: str, folder: Path, handed: list[tuple[str, str]], 
     return base | kw
 
 
-def night_folder(root: Path, rounds: list[dict], stopped: dict | None) -> Path:
+def night_folder(root: Path, rounds: list[dict], stopped: dict | None, **extra: object) -> Path:
     folder = root / "night" / "20261207-231939"
     folder.mkdir(parents=True)
     (folder / "night.json").write_text(json.dumps({
         "started": "2026-12-07T23:19:39", "until": "2026-12-08T02:30", "upload_cap": 750,
         "uploads": sum(r["uploads"] for r in rounds), "rounds": rounds,
         "handed_out": [{**h, "round": r["index"]} for r in rounds for h in r.get("handed_out", [])],
-        "stopped": stopped}))
+        "stopped": stopped, **extra}))
     return folder
 
 
@@ -198,3 +200,31 @@ def test_a_probe_round_is_reported_and_hands_out_nothing(tmp_path: Path) -> None
     assert "codes: 1 (1 verified, 0 unverified valid)" in text
     assert "PPPPPPPPPP" not in text.split("codes:")[1]
     assert "boots: 3 (1 dead)" in text
+
+
+def test_each_swap_wait_is_reported_with_how_it_ended(tmp_path: Path) -> None:
+    """The waits are written by night.py's own dataclasses, so the shape is the runner's."""
+    gone = tmp_path / "deliver" / "gone"
+    gone.mkdir(parents=True)
+    dead = [round_entry(i, "cover", gone, [], outcome="dead boot", met=None)
+            for i in (1, 2, 3)]
+    checks = [SwapCheck("2026-12-08T00:10:00", 12288.0, 31.0),
+              SwapCheck("2026-12-08T00:15:00", None, None),
+              SwapCheck("2026-12-08T00:20:00", 9216.0, 44.0)]
+    waits = [asdict(SwapWait([1, 2, 3], "2026-12-08T00:10:00", checks, "resumed")),
+             asdict(SwapWait([4, 5, 6], "2026-12-08T01:00:00", checks[:1],
+                             Stop.DEAD_BOOTS.value))]
+    night = night_folder(tmp_path, dead, STOP, swap_waits=waits)
+    lines = run(night, tmp_path)
+    assert lines[lines.index("boots: 3 (3 dead)") + 1:][:2] == [
+        "swap wait after dead boots in rounds 1, 2, 3: 3 checks, swap 12.00 GB to 9.00 GB; "
+        "resumed",
+        "swap wait after dead boots in rounds 4, 5, 6: 1 check, swap 12.00 GB; "
+        "three dead boots in a row, and swap still over 10 GB an hour later",
+    ]
+
+
+def test_a_night_before_s59_has_no_swap_wait_lines(tmp_path: Path) -> None:
+    f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA"])
+    night = night_folder(tmp_path, [round_entry(1, "c", f1, [("AAAAAAAAAA", "verified")])], STOP)
+    assert not any(ln.startswith("swap wait") for ln in run(night, tmp_path))

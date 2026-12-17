@@ -655,3 +655,4 @@ TASK-OPEN s59-t20 base=5ee905e scope=scripts/sweep_side_hex_rot.py,scripts/sweep
 TASK-CLOSED s59-t19 DONE
 TASK-CLOSED s59-t20 DONE
 TASK-OPEN s59-t21 base=bdee4d8 scope=scripts/probe_plate_boundary.py,tests/test_probe_plate_boundary.py,tests/test_sweep_starter_rotation.py
+TASK-CLOSED s59-t21 DONE

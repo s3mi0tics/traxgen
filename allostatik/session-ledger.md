@@ -643,3 +643,4 @@ TASK-CLOSED s59-t4 DONE
 TASK-OPEN s59-t14 base=befdefd scope=scripts/swap_evidence.py
 TASK-CLOSED s59-t14 DONE
 TASK-OPEN s59-t15 base=43ab702 scope=README.md,scripts/deliver.py,scripts/tower_census.py,tests/test_tower_census.py,scripts/probe_two_marbles.py,traxgen/route_search.py,tests/test_frame_stability.py
+TASK-CLOSED s59-t15 DONE

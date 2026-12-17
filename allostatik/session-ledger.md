@@ -659,3 +659,4 @@ TASK-CLOSED s59-t21 DONE
 TASK-OPEN s59-t22 base=46a13c5 scope=traxgen/android.py,scripts/run_sweep_queue.py
 TASK-CLOSED s59-t22 DONE
 TASK-OPEN s59-t23 base=ee9d69f scope=scripts/deliver.py,tests/test_deliver.py
+TASK-CLOSED s59-t23 DONE

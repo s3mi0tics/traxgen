@@ -551,7 +551,7 @@ def print_dry_run(cands: Sequence[Candidate], plan: CoverPlan | None) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     """deliver's command line; the night runner checks its rounds against it (s58-t2)."""
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
     parser.add_argument("--set", default="vertical-starter", choices=sorted(SETS))
     parser.add_argument("--pieces", default=None, help="the build palette, KIND=N,...")
     parser.add_argument("--count", type=int, default=3, help="share codes wanted")

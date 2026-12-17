@@ -940,3 +940,18 @@ def test_the_real_frames_of_the_level_miss_grade_as_a_pass() -> None:
         deliver.PLANTED_LEVEL_MISS_CODE)
     assert problems == []
     assert verdict["delivered"] is False and verdict["label"] == "rejected"
+
+
+@pytest.mark.parametrize("flag", ["--no-c", "--dry", "--no-controls=1"])
+def test_an_abbreviated_or_malformed_runner_flag_is_refused(flag: str) -> None:
+    """s59-t23: argparse accepted `--no-c` as `--no-controls`, so a night plan could
+    skip all three grader checks past `night.RUNNER_FLAGS`'s exact-string guard."""
+    with pytest.raises(SystemExit):
+        deliver.build_parser().parse_args([flag])
+
+
+def test_every_full_flag_a_plan_uses_still_parses() -> None:
+    args = deliver.build_parser().parse_args(
+        ["--cover", "--count", "4", "--candidates", "8", "--rails", "--max-rails", "2",
+         "--levels", "--with-climb", "--seed", "1", "--no-controls", "--dry-run"])
+    assert args.no_controls and args.dry_run and args.seed == 1

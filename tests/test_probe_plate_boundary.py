@@ -64,6 +64,7 @@ GEOMETRY = derive_geometry()
 _FRAMES = Path(__file__).parent / "fixtures" / "frames"
 DEAD_FRAME = (_FRAMES / "arm1_E_on_completer.png").read_bytes()
 LIVE_FRAME = (_FRAMES / "arm1_SW_on_completer.png").read_bytes()
+LINK_DIALOG = (_FRAMES / "load_track_link_dialog.png").read_bytes()
 
 
 def _world(plate: tuple[int, int], local: tuple[int, int]) -> tuple[int, int]:
@@ -394,13 +395,15 @@ class _ScriptedAdb(FakeAdb):
     The base fake returns one frame forever, which cannot express "refused, then
     fine" -- and that sequence is the entire behaviour under test.
 
-    An attempt has two phases. `reset_first` force-stops the app and polls
-    screencaps until one matches the main-menu signature, so the fake serves the
-    menu from each force-stop until that attempt's first tap. After the tap the
-    render's own reads (polls included, however many) get that attempt's scripted
-    frame, the last frame repeating. Serving by phase rather than by screencap
-    parity is what lets the render poll any number of times (s58-t22); `frames`
-    still lists only the captures, one per attempt.
+    An attempt has up to three phases. `reset_first` force-stops the app and
+    polls screencaps until one matches the main-menu signature, so the fake
+    serves the menu from each force-stop until that attempt's first tap. On the
+    link route an `am start` comes next, and the fake serves the link's confirm
+    dialog from it until the next tap, which is the dialog's load button. After
+    a tap the render's own reads (polls included, however many) get that
+    attempt's scripted frame, the last frame repeating. Serving by phase rather
+    than by screencap parity is what lets the render poll any number of times
+    (s58-t22); `frames` still lists only the captures, one per attempt.
     """
 
     def __init__(self, frames: list[bytes]) -> None:
@@ -408,16 +411,23 @@ class _ScriptedAdb(FakeAdb):
         self._frames = frames
         self._attempt = -1
         self._tapped = True
+        self._linked = False
 
     def __call__(self, cmd, **kwargs):  # type: ignore[no-untyped-def]
         joined = " ".join(str(part) for part in cmd)
         if "force-stop" in joined:
             self._attempt += 1
             self._tapped = False
+            self._linked = False
+        elif "am start" in joined:
+            self._linked = True
         elif "input tap" in joined:
             self._tapped = True
+            self._linked = False
         if "screencap" in joined:
-            if self._tapped and self._attempt >= 0:
+            if self._linked:
+                self.screencap_png = LINK_DIALOG
+            elif self._tapped and self._attempt >= 0:
                 index = min(self._attempt, len(self._frames) - 1)
                 self.screencap_png = self._frames[index]
             else:

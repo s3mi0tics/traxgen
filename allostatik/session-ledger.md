@@ -652,3 +652,4 @@ TASK-CLOSED s59-t18 DONE
 TASK-CLOSED s59-t17 STOPPED
 TASK-OPEN s59-t19 base=d3d264d scope=scripts/night.py,tests/test_night.py,scripts/night_report.py,tests/test_night_report.py
 TASK-OPEN s59-t20 base=5ee905e scope=scripts/sweep_side_hex_rot.py,scripts/sweep_starter_rotation.py,scripts/sweep_goal_rotation.py,scripts/sweep_parity_model.py,scripts/probe_plate_boundary.py,scripts/probe_plate_membership.py,tests/test_sweep_starter_rotation.py,tests/test_sweep_goal_rotation.py,tests/test_sweep_parity_model.py,tests/test_run_sweep_queue.py
+TASK-CLOSED s59-t19 DONE

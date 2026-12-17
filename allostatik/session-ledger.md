@@ -614,3 +614,4 @@ STEP-DONE upgrade
 CLOSED s58 2026-12-15 14:08
 STEP-BLOCKED close 6/8 push not available here
 OPENED s59 2026-12-16 12:57 c363da4
+TASK-OPEN s59-t1 base=b49f72d scope=scripts/night.py,tests/test_night.py,scripts/deliver.py,tests/test_deliver.py,scripts/night_report.py,tests/test_night_report.py

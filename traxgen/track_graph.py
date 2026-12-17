@@ -29,6 +29,10 @@ does not finish. Pieces side by side join only at the same height; side by
 side at different heights reads UNMEASURED. Anything else in a course --
 another piece, a stacked cell, a pillar, a wall, a raised layer, another rail
 kind, a rail end on a pillar or above a piece's ground port -- reads UNMEASURED.
+
+Since s58-t16, a baseplate at layer_height -0.2, as the app saves it, is the
+ground. Every piece on a pillar's top cell is still refused until a render of a
+CURVE there flips PILLAR_TOPS_TAKE_NON_DROP_PIECES (Colby's call 6, s59).
 """
 
 from __future__ import annotations
@@ -42,7 +46,7 @@ from traxgen.domain import Course
 from traxgen.graph import STARTER_INTRINSIC_PORTS, PlacedTile, course_plate_positions, placed_tiles
 from traxgen.heights import tile_heights
 from traxgen.hex import HexVector
-from traxgen.plates import half_hole_cells, is_on_plate
+from traxgen.plates import BASEPLATE_LAYER_KINDS, half_hole_cells, is_on_plate
 from traxgen.types import LayerKind, RailKind, TileKind
 
 # The plate that completes a half-hole sits at this offset from the half-hole's
@@ -66,6 +70,9 @@ RAIL_PIECES = frozenset({
     TileKind.DROP, TileKind.SPIRAL, TileKind.THREE_ENTRANCE_FUNNEL,
     # A rail out of its side 5 (s55-t26); a rail into one is UNMEASURED (`_across`).
     TileKind.CANNON,
+    # Rails into its sides 1, 2, 3 and 5 and out of 5 and 2, each falling 2 over 2
+    # cells, all finished (s58-t29: boards `RODC9VKI8M` and `VNDQ7FUKNG`).
+    TileKind.THREEWAY,
 })
 # Pieces the app does not draw a rail to: no connection (s55-t15, into_goal_rail;
 # and no corpus rail ends at one, 0 of 19,836).
@@ -77,13 +84,21 @@ UNDRAWN = "the app draws no rail to"
 # and frames, the trail reader cannot follow them): DROP by 2, SPIRAL by 2 and
 # 5, the funnel by 0, 2 and 4. Each was played on a level at layer_height 2.16
 # over a CATCH on the baseplate, which `heights` reads as LEVEL_DROP_GAP (6 for
-# the level plus its LEVEL_RAISE, s55-t61), so that is the only gap measured.
+# the level plus its LEVEL_RAISE, s55-t61). The search builds every level there.
 DROP_ENTRANCES: Mapping[TileKind, frozenset[int]] = MappingProxyType({
     TileKind.DROP: frozenset({2}),
     TileKind.SPIRAL: frozenset({2, 5}),
     TileKind.THREE_ENTRANCE_FUNNEL: frozenset({0, 2, 4}),
 })
 LEVEL_DROP_GAP = 7
+# The gaps each drop piece has been played at above its CATCH. A SPIRAL 6 above
+# also finished, by trail, at two level heights: the CATCH 1 up under a level at
+# 2.16 (`8O8UQ8QA4R`) and 2 up under one at 2.52 (`984PBD5KZV`) (s58-t29).
+LEVEL_DROP_GAPS: Mapping[TileKind, frozenset[int]] = MappingProxyType({
+    TileKind.DROP: frozenset({LEVEL_DROP_GAP}),
+    TileKind.SPIRAL: frozenset({6, LEVEL_DROP_GAP}),
+    TileKind.THREE_ENTRANCE_FUNNEL: frozenset({LEVEL_DROP_GAP}),
+})
 # A CATCH entered by its side 5 or 3 from a piece this much higher beside it, both
 # on the baseplates (s55-t26, a raised curve; s55-t57's perpetual loop).
 CATCH_STEP_GAP = 6
@@ -100,6 +115,14 @@ DOWN = 6
 CATCH_EXIT = 2
 CATCH_SIDE_ENTRANCES = frozenset({5, 3})
 LEVEL_KINDS = frozenset({LayerKind.LARGE_LAYER})
+# A baseplate's layer_height: traxgen writes 0.0 and the app saves -0.2, and `heights`
+# reads both as the ground. s58-t10: 5,052 app-saved baseplates at -0.2, none at
+# another height. A baseplate at any other height reads UNMEASURED.
+BASEPLATE_HEIGHTS: tuple[float, ...] = (0.0, -0.2)
+# False: every piece on a pillar's top cell reads UNMEASURED. True: only a drop piece
+# does (s58-t16). Colby's call 6 (s59) holds it False until one render of a CURVE on a
+# pillar's top cell finishes; branch s59-t4-pillar flips it, with its tests.
+PILLAR_TOPS_TAKE_NON_DROP_PIECES = False
 
 # The CANNON: in by side 2, out by side 5 (D114). The rail out of its side 5 may
 # climb: a lone marble went up 6 small stackers over 3 cells, and flat over 2
@@ -363,7 +386,12 @@ def check_course(course: Course, rules: Mapping[TileKind, PieceRule] = PIECE_RUL
     tops = {
         (p.upper_layer_id, p.upper_cell_local_position) for p in course.pillar_construction_data
     }
-    on_top = [t for t in tiles if (t.layer_id, t.local_pos) in tops]
+    # A drop piece always keeps the refusal: s55-t37's empty board had a DROP there.
+    # Saved courses put other pieces on pillar tops all the time and drop pieces almost
+    # never (s58-t10: CURVE 2,045 of 8,753 level tiles; DROP 0 of 153, funnel 0 of 63,
+    # SPIRAL 10 of 362), but no render has played a non-drop piece there yet.
+    on_top = [t for t in tiles if (t.layer_id, t.local_pos) in tops
+              and (t.kind in DROP_ENTRANCES or not PILLAR_TOPS_TAKE_NON_DROP_PIECES)]
     if on_top:
         return TrackVerdict(
             TrackStatus.UNMEASURED,
@@ -382,10 +410,12 @@ def check_course(course: Course, rules: Mapping[TileKind, PieceRule] = PIECE_RUL
         gap = _height_of(upper, tile_height) - _height_of(tile, tile_height)
         if key in below or upper.kind not in DROP_ENTRANCES or tile.kind is not TileKind.CATCH:
             return TrackVerdict(TrackStatus.UNMEASURED, f"cell {key} holds more than one tile")
-        if gap != LEVEL_DROP_GAP:
+        gaps = LEVEL_DROP_GAPS[upper.kind]
+        if gap not in gaps:
+            measured = " or ".join(str(g) for g in sorted(gaps))
             return TrackVerdict(
                 TrackStatus.UNMEASURED,
-                f"a {upper.kind.name} {gap} above its CATCH: only {LEVEL_DROP_GAP} measured",
+                f"a {upper.kind.name} {gap} above its CATCH: only {measured} measured",
             )
         below[key] = tile
     for key, tile in by_cell.items():
@@ -502,7 +532,11 @@ def _unmodelled(course: Course) -> str | None:
     if any(w.balcony_construction_datas for w in course.wall_construction_data):
         return "course has balconies"
     for layer in course.layer_construction_data:
-        if layer.layer_height != 0.0 and layer.layer_id not in levels:
+        if layer.layer_kind in BASEPLATE_LAYER_KINDS:
+            if not any(abs(layer.layer_height - h) < 1e-6 for h in BASEPLATE_HEIGHTS):
+                return (f"baseplate {layer.layer_id} at layer_height {layer.layer_height:.2f}: "
+                        "only 0 and -0.2 are seen")
+        elif layer.layer_height != 0.0 and layer.layer_id not in levels:
             return f"layer {layer.layer_id} is raised and not a level"
         for cell in layer.cell_construction_datas:
             if cell.tree_node_data.children:

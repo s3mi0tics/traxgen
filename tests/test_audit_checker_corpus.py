@@ -55,9 +55,10 @@ def test_fixtures_are_the_corpus_bytes() -> None:
     assert hashlib.sha256(CABTUQ77JR).hexdigest() == SHA256["CABTUQ77JR"]
 
 
-def test_an_app_saved_baseplate_is_refused_until_read_at_zero() -> None:
-    """QCRMPL7P75: the app saved its baseplate at -0.2, which the checker reads as a raised layer.
-    Read at 0, as heights.py already reads it, every route ends in the goal basin."""
+def test_an_app_saved_baseplate_was_refused_before_s58_t16() -> None:
+    """QCRMPL7P75: the app saved its baseplate at -0.2, which the checker read as a raised
+    layer until s58-t16. Read as the ground, every route ends in the goal basin. VALID on
+    'as is', so it needs only the baseplate half, not the held pillar-top one (s59-t4)."""
     course = parse_course(QCRMPL7P75)
     verdicts = acc.audit(course)
     assert [v.status for v in verdicts] == [U, V, V, V, V]
@@ -138,6 +139,48 @@ def test_pillar_tops_allowed_keeps_pillars_under_drop_pieces() -> None:
     assert len(acc.pillar_tops_allowed(drop).pillar_construction_data) == 2
 
 
+def test_before_fixes_makes_the_checker_s_two_old_refusals() -> None:
+    """A baseplate off 0.0, and any tile on a pillar's top cell; nothing else."""
+    from traxgen.domain import PillarConstructionData
+
+    course = dead_end_course()
+    assert acc.before_fixes(course) is None
+    assert acc.before_fixes(parse_course(serialize_course(dead_end_course(-0.2)))) == (
+        "layer 100 is raised and not a level")
+    layer = course.layer_construction_data[0]
+    under = lambda pos: PillarConstructionData(layer.layer_id, pos, layer.layer_id, pos)  # noqa: E731
+    empty = dataclasses.replace(course, pillar_construction_data=(under(HexVector(y=-3, x=3)),))
+    assert acc.before_fixes(empty) is None
+    curve = dataclasses.replace(course, pillar_construction_data=(under(HexVector(y=-1, x=0)),))
+    assert acc.before_fixes(curve).startswith("a CURVE on the level cell above a pillar")
+
+
+def test_generated_report_lists_each_change_between_the_first_two_rungs() -> None:
+    courses = [
+        ("search", "dead end", dead_end_course()),
+        ("labelled", "QCRMPL7P75", parse_course(QCRMPL7P75)),
+        ("labelled", "CABTUQ77JR", parse_course(CABTUQ77JR)),
+    ]
+    assert acc.generated_report(courses).splitlines() == [
+        "search: 1 courses, 'before s58-t16' refuses 0",
+        "labelled: 2 courses, 'before s58-t16' refuses 2",
+        "1 changed from 'before s58-t16' to 'as is'",
+        "  labelled QCRMPL7P75: UNMEASURED -> VALID",
+    ]
+    # The shortcut is exact here: the full check on both rungs agrees.
+    for _, _, course in courses:
+        if acc.before_fixes(course) is None:
+            assert acc.LADDER[0].check(course) == acc.LADDER[1].check(course)
+
+
+def test_generated_courses_start_with_the_search() -> None:
+    from itertools import islice
+
+    first = list(islice(acc.generated_courses(1), 3))
+    assert [source for source, _, _ in first] == ["search"] * 3
+    assert all(acc.LADDER[1].check(course).status is V for _, _, course in first)
+
+
 def header(version: int) -> bytes:
     return (123).to_bytes(16, "little") + struct.pack("<I", version) + bytes(8)
 
@@ -161,19 +204,31 @@ def test_read_corpus_counts_every_file_once(tmp_path: Path) -> None:
     assert corpus.refused == (("V2REFUSED0", 2),)
     assert corpus.generated == ("TRAXGEN001",)
     text = acc.report(corpus)
-    assert "INVALID from 'baseplates at 0' on (1):" in text  # the app-shaped dead end
+    assert "INVALID from 'as is' on (1):" in text  # the app-shaped dead end
     assert "BROKEN0001 'dead end'" in text
+    assert ("'before s58-t16' to 'as is', 2 changed: BROKEN0001 UNMEASURED -> INVALID, "
+            "QCRMPL7P75 UNMEASURED -> VALID") in text
     assert "TRAXGEN001" in text.splitlines()[1]
 
 
 @pytest.mark.skipif(not acc.CORPUS.is_dir(), reason="corpus not on this machine")
-def test_the_corpus_holds_no_invalid_course_and_no_rail_on_a_closed_side() -> None:
-    """2026-12-07: 808 files; 0 INVALID on any rung; 0 of 24,470 rail ends on a closed side."""
+def test_the_corpus_holds_one_invalid_what_if_and_no_rail_on_a_closed_side() -> None:
+    """2026-12-07: 808 files; 0 INVALID on any rung; 0 of 24,470 rail ends on a closed side.
+
+    s58-t16's baseplate fix changes one verdict: QCRMPL7P75, UNMEASURED to VALID.
+
+    2026-12-08 (s58-t42): one INVALID, on the last what-if rung. Once a rail may join a
+    THREEWAY, WG2VGPXIXM's walk runs, and a CURVE on a small level read as large sends the
+    marble into a SWITCH_LEFT's side 5, which takes none (D103). No THREEWAY is on that route."""
     corpus = acc.read_corpus()
     parsed = len(corpus.courses) + len(corpus.duplicates)
     assert parsed + len(corpus.skytrax) + len(corpus.refused) == corpus.files
     app = [a for a in corpus.courses if a.code not in corpus.generated]
-    assert all(v.status is not BAD for a in app for v in a.verdicts)
+    moved = {a.code for a in app if a.verdicts[0].status is not a.verdicts[1].status}
+    assert moved == {"QCRMPL7P75"}
+    invalid = {(a.code, acc.LADDER[i].name) for a in app for i, v in enumerate(a.verdicts)
+               if v.status is BAD}
+    assert invalid == {("WG2VGPXIXM", "pillar tops")}
     ends = [e for a in app for e in acc.rail_ends(a.code, a.course)]
     assert len(ends) > 20_000
     assert not [e for e in ends if not e.open]

@@ -722,6 +722,63 @@ def test_each_threeway_ring_reads_as_the_app_played_it(rotation: int) -> None:
         assert verdict.status is TrackStatus.VALID, verdict
 
 
+# --- a STRAIGHT rail into or out of a THREEWAY (s58-t42, from s58-t29's live run) -----
+
+import scripts.probe_threeway_rail as probe_threeway_rail  # noqa: E402
+
+# s58-t17's two boards, by the sha256 of the bytes uploaded, and the code each played as
+# (s58-t29, 2026-12-07): every test's trail ended in its GOAL_BASIN.
+THREEWAY_RAIL_BOARDS = {
+    "dd9bf706f5674dc1b84935379cd1b7a0761a1ec7461ae3dcc284ab88edd83522": "RODC9VKI8M",
+    "486f881ed06757eabfa2b92d72779b8adf17334dab466fc60a6036e02a7dae90": "VNDQ7FUKNG",
+}
+THREEWAY_RAIL_LIVE = {
+    "control_beside": "RODC9VKI8M",
+    "into_side1": "RODC9VKI8M",
+    "into_side2": "RODC9VKI8M",
+    "into_side3": "RODC9VKI8M",
+    "into_side5": "RODC9VKI8M",
+    "out_of_side5": "RODC9VKI8M",
+    "out_of_side2": "VNDQ7FUKNG",
+}
+
+
+def _threeway_rail_tests() -> dict[str, tuple[str, rail_landings.Spec, HexVector]]:
+    """Each test by name: the code of the board it played on, its spec and its pad."""
+    return {
+        spec.name: (THREEWAY_RAIL_BOARDS[hashlib.sha256(serialize_course(board)).hexdigest()],
+                    spec, pad)
+        for _, tests, board in probe_threeway_rail.build_boards() for spec, pad in tests
+    }
+
+
+def test_every_threeway_rail_test_is_on_the_board_it_played_on() -> None:
+    assert {name: code for name, (code, _, _) in _threeway_rail_tests().items()} == (
+        THREEWAY_RAIL_LIVE
+    )
+
+
+@pytest.mark.parametrize("name", sorted(THREEWAY_RAIL_LIVE))
+def test_every_threeway_rail_test_reads_as_the_app_played_it(name: str) -> None:
+    """Rails into its sides 1, 2, 3 and 5 and out of 5 and 2, each falling 2 over 2 cells."""
+    _, spec, pad = _threeway_rail_tests()[name]
+    verdict = check_course(rail_landings.build([(spec, pad)], "alone"))
+    assert verdict.status is TrackStatus.VALID, verdict
+
+
+@pytest.mark.parametrize("side", [0, 4])
+def test_a_rail_into_a_side_the_threeway_shuts_loads_no_marble(side: int) -> None:
+    """into_side1 with the THREEWAY turned so the rail meets `side`, which takes no marble
+    (D124): the rail joins it, and the THREEWAY's own table still refuses the marble."""
+    _, spec, pad = _threeway_rail_tests()["into_side1"]
+    turned = dataclasses.replace(spec, tiles=tuple(
+        (k, off, (3 - side) % 6 if k is TileKind.THREEWAY else r, h)
+        for k, off, r, h in spec.tiles
+    ))
+    verdict = check_course(rail_landings.build([(turned, pad)], "alone"))
+    assert verdict.status is TrackStatus.INVALID and "no marble loads" in verdict.reason
+
+
 # --- drops, spirals, funnels and catches (s55-t29, from s55-t26 and t28) ---------
 
 import scripts.height_pieces as height_pieces  # noqa: E402
@@ -819,6 +876,50 @@ def test_pillars_without_a_level_are_unmeasured() -> None:
     assert check_course(flat).status is TrackStatus.UNMEASURED
 
 
+# --- a SPIRAL 6 above its CATCH (s58-t42, from s58-t29's live run) -------------------
+
+import scripts.probe_spiral_height as probe_spiral_height  # noqa: E402
+
+# s58-t17's four courses, by the sha256 of the bytes uploaded, and the code each played as
+# (s58-t29, 2026-12-07): each trail ended in its GOAL_BASIN. The gap-6 two are the new rule;
+# the gap-7 two are their controls.
+SPIRAL_GAP_LIVE = {
+    "0818f8191b2b3a1e30dd6767ba79f76192563196c61752c29cd1bd9a9b70add3": "WDME4JSK3N",
+    "fe2d4b68c1269258e749bd945d176915f294fe63cb414e52cc4f763eecff0de5": "8O8UQ8QA4R",
+    "2126be0d5c3a6e837f1705e5be45b09c5a4d2c883cb4b8ac528e58056f4ee8ad": "XM4SVIB2YN",
+    "5d2e8de58abc6d595d2d8ff9d19d428c41d5d46484ffaa48b6181033c6aa446c": "984PBD5KZV",
+}
+
+
+@pytest.mark.parametrize("case", probe_spiral_height.CASES, ids=lambda c: c.name)
+def test_every_spiral_gap_course_reads_as_the_app_played_it(
+    case: probe_spiral_height.Case,
+) -> None:
+    _, course = probe_spiral_height.build_case(case)
+    assert hashlib.sha256(serialize_course(course)).hexdigest() in SPIRAL_GAP_LIVE
+    verdict = check_course(course)
+    assert verdict.status is TrackStatus.VALID, verdict
+
+
+def test_only_the_spiral_widens_to_6() -> None:
+    """The DROP and the funnel were never played 6 above a CATCH."""
+    from traxgen.track_graph import LEVEL_DROP_GAPS
+
+    assert {
+        TileKind.DROP: {7}, TileKind.SPIRAL: {6, 7}, TileKind.THREE_ENTRANCE_FUNNEL: {7},
+    } == LEVEL_DROP_GAPS
+    verdict = check_course(_with_gap("three_entrance_funnel_side2_adjacent", 5))
+    assert verdict.status is TrackStatus.UNMEASURED, verdict
+    assert verdict.reason.startswith("a THREE_ENTRANCE_FUNNEL 6 above its CATCH: only 7 measured")
+
+
+@pytest.mark.parametrize("level", [4, 7])
+def test_a_spiral_at_another_gap_is_unmeasured(level: int) -> None:
+    verdict = check_course(_with_gap("spiral_side2_adjacent", level))
+    assert verdict.status is TrackStatus.UNMEASURED, verdict
+    assert verdict.reason == f"a SPIRAL {level + 1} above its CATCH: only 6 or 7 measured"
+
+
 
 # --- the CANNON (s55-t30, from s55-t26) --------------------------------------------
 
@@ -910,3 +1011,101 @@ def test_a_rail_end_resolves_to_the_tile_on_the_layer_it_names() -> None:
     assert base is not None
     verdict = check_course(dataclasses.replace(course, rail_construction_data=(wrong,)))
     assert verdict.status is TrackStatus.UNMEASURED and "CATCH" in verdict.reason
+
+
+# --- courses as the app saves them (s58-t16, from s58-t10) --------------------------
+
+from traxgen.parser import parse_course  # noqa: E402
+from traxgen.plates import BASEPLATE_LAYER_KINDS  # noqa: E402
+
+
+def _baseplates_at(course: Course, height: float) -> Course:
+    """`course` with every baseplate at `height`, through the file's float32 and back."""
+    layers = tuple(
+        dataclasses.replace(layer, layer_height=height)
+        if layer.layer_kind in BASEPLATE_LAYER_KINDS else layer
+        for layer in course.layer_construction_data
+    )
+    moved = dataclasses.replace(course, layer_construction_data=layers)
+    return parse_course(serialize_course(moved))
+
+
+def _app_shaped_courses() -> dict[str, Course]:
+    [level] = [t for t in height_pieces.TESTS if t.name == "drop_side2_adjacent"]
+    [rail] = [t for t in height_pieces.TESTS if t.name == "drop_side2_rail"]
+    return {
+        "phase 1": course_of((TileKind.STARTER, (0, 0), 0), (TileKind.GOAL_RAIL, (-1, 0), 3)),
+        "dead end": course_of((TileKind.STARTER, (0, 0), 0), (TileKind.CURVE, (-1, 0), 5)),
+        "level": height_pieces.build(level)[1],
+        "rail rises": height_pieces.build(rail)[1],
+    }
+
+
+@pytest.mark.parametrize("name", ["phase 1", "dead end", "level", "rail rises"])
+def test_a_baseplate_the_app_saved_at_minus_0_2_is_the_ground(name: str) -> None:
+    """The app saves every baseplate at layer_height -0.2 (s58-t10: 5,052 of them); the
+    checker reads it as traxgen's 0.0, VALID, INVALID and all, as `heights` already did."""
+    course = _app_shaped_courses()[name]
+    saved = _baseplates_at(course, -0.2)
+    heights = {la.layer_height for la in saved.layer_construction_data
+               if la.layer_kind in BASEPLATE_LAYER_KINDS}
+    assert heights and all(h != -0.2 and abs(h + 0.2) < 1e-6 for h in heights)  # float32
+    assert check_course(saved) == check_course(course)
+    assert check_course(course).status is not TrackStatus.UNMEASURED
+
+
+def test_a_baseplate_at_any_other_height_is_unmeasured() -> None:
+    course = _app_shaped_courses()["phase 1"]
+    verdict = check_course(_baseplates_at(course, 0.36))
+    assert verdict.status is TrackStatus.UNMEASURED
+    assert verdict.reason.endswith("at layer_height 0.36: only 0 and -0.2 are seen")
+
+
+def _level_route_with(kind: TileKind | None) -> Course:
+    """The first level route (a launch pad and a drop piece on the level, its CATCH below,
+    a goal on the ground), plus a lone `kind` on a pillar's top cell of the level. Pillar
+    tops are two cells from the level's centre, as are the pad's neighbours, so the extra
+    tile touches no route piece."""
+    from itertools import islice
+
+    from traxgen.boards import STANDARD_SQUARE
+    from traxgen.domain import (
+        CellConstructionData,
+        TileTowerConstructionData,
+        TileTowerTreeNodeData,
+    )
+    from traxgen.inventory import PRO_VERTICAL_STARTER_SET
+    from traxgen.route_search import LEVEL_ID, LEVEL_PILLARS, _candidates, _plates
+    from traxgen.route_search import course_of as route_course
+
+    found = _candidates(PRO_VERTICAL_STARTER_SET, _plates(STANDARD_SQUARE), 1, False, 1, 0, True)
+    [route] = islice((r for r in found if r.level is not None and r.level_tiles == (0, 1)), 1)
+    course = route_course(route, plate_offsets=STANDARD_SQUARE)
+    if kind is None:
+        return course
+    extra = CellConstructionData(HexVector(*LEVEL_PILLARS[0]), TileTowerTreeNodeData(
+        0, TileTowerConstructionData(kind=kind, height_in_small_stacker=0, hex_rotation=0)))
+    layers = tuple(
+        dataclasses.replace(la, cell_construction_datas=(*la.cell_construction_datas, extra))
+        if la.layer_id == LEVEL_ID else la
+        for la in course.layer_construction_data
+    )
+    return dataclasses.replace(course, layer_construction_data=layers)
+
+
+def test_a_curve_on_a_pillar_top_waits_for_its_render() -> None:
+    """Colby's call 6 (s59): no render has played a CURVE on a pillar's top cell, so the
+    checker still refuses it, though the route beside it is VALID. Branch s59-t4-pillar
+    flips PILLAR_TOPS_TAKE_NON_DROP_PIECES and turns this into a VALID."""
+    assert check_course(_level_route_with(None)).status is TrackStatus.VALID
+    verdict = check_course(_level_route_with(TileKind.CURVE))
+    assert verdict.status is TrackStatus.UNMEASURED
+    assert verdict.reason.startswith("a CURVE on the level cell above a pillar")
+
+
+@pytest.mark.parametrize(
+    "kind", [TileKind.DROP, TileKind.SPIRAL, TileKind.THREE_ENTRANCE_FUNNEL])
+def test_a_drop_piece_on_a_pillar_top_is_still_unmeasured(kind: TileKind) -> None:
+    verdict = check_course(_level_route_with(kind))
+    assert verdict.status is TrackStatus.UNMEASURED
+    assert verdict.reason.startswith(f"a {kind.name} on the level cell above a pillar")

@@ -19,3 +19,4 @@ time	what	why	evidence	result
 02:31	s59-t16 merged: 10 boards uploaded, plan s60-unknowns.json	the next night's probe rounds; no rule changed	21 passed; dry run 4 rounds	merged
 03:16	s59-t17 left on its branch, not merged	it changes how D104's guard decides (Colby's gate); the state search decides 0 of s59-t16's 15, which all wait on the step-down; 5 app-saved tracks of Colby's kinds turn INVALID untested	s59-t17 report; 1899 passed, 1 audit test needs its sets updated at merge	morning item
 03:40	Flagged: call 7's rules merged before the replays Colby attached to them	the close-draft agent caught it; nothing relies on the rules yet (0 search routes change), so they stay pending Colby	s59-t4 report; s59-colby-calls.md call 7	morning item 11
+03:59	Full suite on final main	after t15-t23	2474 passed, 0 failed	green

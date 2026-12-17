@@ -514,14 +514,16 @@ def two_marbles(second: TileKind) -> Course:
     return course_of(*tiles)
 
 
-def test_two_marbles_on_a_course_with_a_switch_are_unmeasured() -> None:
-    """s48-t4: with two marbles, which arrives first decides the lever."""
+def test_two_marbles_where_only_one_reaches_the_switch_are_checked_and_marked() -> None:
+    """D104 refused this until s59-t5: the goal's marble never reaches the switch, so the
+    one-marble tables decide, and the verdict carries the *switch, one marble* mark. Two
+    marbles at one switch are still refused (`tests/test_switch_guard.py`)."""
     verdict = check_course(two_marbles(TileKind.SWITCH_LEFT))
-    assert verdict.status is TrackStatus.UNMEASURED
-    assert verdict.reason.startswith("2 marbles on a course with a switch")
+    assert verdict.status is TrackStatus.VALID, verdict
+    assert verdict.switch_one_marble
 
 
-def test_the_two_marble_courses_are_valid_but_for_the_guard() -> None:
+def test_the_two_marble_course_controls_are_valid() -> None:
     """Controls: the same layout with a goal in the switch's place is VALID, and the switch's
     route alone (its own pad, no second marble) is VALID."""
     assert check_course(two_marbles(TileKind.GOAL_RAIL)).status is TrackStatus.VALID

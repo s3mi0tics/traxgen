@@ -237,8 +237,7 @@ def test_each_swap_wait_is_reported_with_how_it_ended(tmp_path: Path) -> None:
     assert lines[lines.index("boots: 3 (3 dead)") + 1:][:2] == [
         "swap wait after dead boots in rounds 1, 2, 3: 3 checks, swap 12.00 GB to 9.00 GB; "
         "resumed",
-        "swap wait after dead boots in rounds 4, 5, 6: 1 check, swap 12.00 GB; "
-        "three dead boots in a row, and swap still over 10 GB an hour later",
+        "swap wait after dead boots in rounds 4, 5, 6: 1 check, swap 12.00 GB; dead boots",
     ]
 
 

@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 import scripts.night as night
-from scripts.deliver import build_parser
+from scripts.deliver import build_parser, play_and_judge
 from traxgen.__main__ import palette, parse_pieces
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET
 from traxgen.types import TileKind
@@ -366,8 +366,8 @@ def _outcomes(data: dict) -> list[str]:
 
 
 def test_the_window_stops_a_round_that_cannot_finish_before_it(tmp_path: Path) -> None:
-    """8 candidates and the grader's 2 plays: about 12 min. The first round starts at
-    22:00 and takes 10; the second would end about 22:22, past 22:20."""
+    """8 candidates and the grader's 3 plays: about 13 min. The first round starts at
+    22:00 and takes 10; the second would end about 22:23, past 22:20."""
     clock = Clock()
     fake = FakeDeliver([played(), played()], clock, minutes=10)
     rc, data, _ = _night(tmp_path, [ROUND8, ROUND8], fake, until="22:20", clock=clock)
@@ -378,7 +378,7 @@ def test_the_window_stops_a_round_that_cannot_finish_before_it(tmp_path: Path) -
 
 
 def test_a_slow_round_tonight_stretches_the_next_estimate(tmp_path: Path) -> None:
-    """The model says 12 min and would fit before 23:00; tonight's pace (30 min a
+    """The model says 13 min and would fit before 23:00; tonight's pace (30 min a
     round) says the next one would not."""
     clock = Clock()
     fake = FakeDeliver([played(), played()], clock, minutes=30)
@@ -386,6 +386,24 @@ def test_a_slow_round_tonight_stretches_the_next_estimate(tmp_path: Path) -> Non
     assert rc == 0
     assert len(fake.calls) == 1
     assert data["stopped"]["reason"] == "time window"
+
+
+def test_the_estimate_counts_every_code_deliver_plays_before_its_candidates(
+    tmp_path: Path,
+) -> None:
+    """deliver's own boot, with no candidates and a fake player: what it plays is the
+    grader's share of every round's time (s59-t11: three codes since s58-t20, and the
+    estimate still counted two)."""
+    plan: list[str] = []
+
+    def play_all(codes: list[tuple[str, Path]]) -> dict[str, dict[str, object]]:
+        plan.extend(code for code, _folder in codes)
+        return {code: {"error": "not played"} for code, _folder in codes}
+
+    play_and_judge([], tmp_path, upload=lambda data: pytest.fail("no candidate"),
+                   play_all=play_all)
+    assert len(plan) == night.GRADER_PLAYS
+    assert night.DeliverRound("r", ("--count", "1", "--candidates", "4")).plays == 4 + len(plan)
 
 
 # --- the upload cap --------------------------------------------------------------------
@@ -603,7 +621,9 @@ def test_three_dead_boots_then_an_hour_over_10_gb_stop_the_night(tmp_path: Path)
     assert len(fake.calls) == 3
     assert _outcomes(data) == ["dead boot"] * 3
     assert data["stopped"]["reason"] == DEAD_STOP
-    assert data["stopped"]["detail"].startswith("rounds 1, 2, 3; swap 12.00 GB at")
+    assert data["stopped"]["detail"].startswith(
+        "rounds 1, 2, 3; swap over 10 GB at every check for an hour (13 checks, the last "
+        "12.00 GB at ")
     [wait] = data["swap_waits"]
     assert (wait["dead_rounds"], wait["result"]) == ([1, 2, 3], DEAD_STOP)
     assert [(c["swap_mb"], c["memory_free_pct"]) for c in wait["checks"]] == [(HIGH, 59.0)] * 13
@@ -680,6 +700,8 @@ def test_the_window_ends_the_night_during_a_swap_wait(tmp_path: Path) -> None:
 
 
 def test_swap_that_cannot_be_read_never_resumes_the_night(tmp_path: Path) -> None:
+    """An hour of unreadable swap stops the night, and says unreadable, not "over 10 GB"
+    (s59-t11)."""
     def broken() -> float:
         raise OSError("sysctl: not found")
 
@@ -687,7 +709,22 @@ def test_swap_that_cannot_be_read_never_resumes_the_night(tmp_path: Path) -> Non
     assert rc == 4
     [wait] = data["swap_waits"]
     assert [c["swap_mb"] for c in wait["checks"]] == [None] * 13
-    assert "swap unreadable" in data["stopped"]["detail"]
+    assert "swap unreadable at every check for an hour" in data["stopped"]["detail"]
+    assert "GB" not in data["stopped"]["detail"]
+
+
+def test_an_hour_of_swap_over_the_line_or_unreadable_says_both(tmp_path: Path) -> None:
+    calls: list[int] = []
+
+    def flaky() -> float:
+        calls.append(1)
+        if len(calls) % 2:
+            raise OSError("sysctl: busy")
+        return HIGH
+
+    rc, data, _ = _night(tmp_path, [ROUND8] * 4, FakeDeliver([dead_boot()] * 3), swap=flaky)
+    assert rc == 4
+    assert "swap over 10 GB or unreadable at every check" in data["stopped"]["detail"]
 
 
 def test_ctrl_c_during_a_swap_wait_is_recorded_and_stops_the_night(tmp_path: Path) -> None:
@@ -705,12 +742,118 @@ def test_ctrl_c_during_a_swap_wait_is_recorded_and_stops_the_night(tmp_path: Pat
     assert (len(wait["checks"]), wait["result"]) == (1, "interrupted")
 
 
-def test_a_plan_that_ends_on_its_third_dead_boot_does_not_wait(tmp_path: Path) -> None:
+def test_a_plan_that_ends_on_three_dead_boots_stops_as_dead_boots_with_no_wait(
+    tmp_path: Path,
+) -> None:
+    """Nothing is left to boot, so no wait; but exit 4, not "plan finished" and 0, so a
+    second night chained after this one with `&&` does not start (s59-t11)."""
+    clock = Clock()
     rc, data, _ = _night(tmp_path, [ROUND8] * 3, FakeDeliver([dead_boot()] * 3),
-                         swap=lambda: HIGH)
+                         swap=lambda: HIGH, clock=clock)
+    assert rc == 4
+    assert data["stopped"]["reason"] == DEAD_STOP
+    assert data["stopped"]["detail"] == "rounds 1, 2, 3, the plan's last: no round left to boot"
+    assert data["swap_waits"] == []
+    assert clock.slept == []
+
+
+def test_dead_boots_again_after_a_resumed_wait_stop_the_night_with_no_second_wait(
+    tmp_path: Path,
+) -> None:
+    """Swap is low, so the wait resumes at once; three more dead boots with no played
+    round between stop the night. Before s59-t11 every three dead boots started a wait
+    that resumed, and a night of dead boots ran to the upload cap."""
+    fake = FakeDeliver([dead_boot()] * 6 + [played()])
+    rc, data, _ = _night(tmp_path, [ROUND8] * 7, fake, swap=lambda: LOW)
+    assert rc == 4
+    assert len(fake.calls) == 6
+    assert data["stopped"]["reason"] == DEAD_STOP
+    assert data["stopped"]["detail"] == (
+        "rounds 4, 5, 6, after a swap wait resumed the night, with no round played since: "
+        "the wait did not cure them")
+    assert [(w["dead_rounds"], w["result"]) for w in data["swap_waits"]] == [
+        ([1, 2, 3], "resumed")]
+
+
+def test_a_round_that_plays_after_a_wait_earns_the_next_dead_boots_a_wait(
+    tmp_path: Path,
+) -> None:
+    """The played round between the two runs of dead boots earns the second run its
+    wait; the no-route round before it is not a play."""
+    fake = FakeDeliver([dead_boot()] * 3 + [no_route(), played()] + [dead_boot()] * 3
+                       + [played()])
+    rc, data, _ = _night(tmp_path, [ROUND8] * 9, fake, swap=lambda: LOW)
     assert rc == 0
     assert data["stopped"]["reason"] == "plan finished"
+    assert [(w["dead_rounds"], w["result"]) for w in data["swap_waits"]] == [
+        ([1, 2, 3], "resumed"), ([6, 7, 8], "resumed")]
+
+
+def test_a_no_route_round_after_a_wait_is_not_a_play(tmp_path: Path) -> None:
+    fake = FakeDeliver([dead_boot()] * 3 + [no_route()] + [dead_boot()] * 3 + [played()])
+    rc, data, _ = _night(tmp_path, [ROUND8] * 8, fake, swap=lambda: LOW)
+    assert rc == 4
+    assert "with no round played since" in data["stopped"]["detail"]
+
+
+def test_a_resume_gives_the_next_dead_boots_their_wait_again(tmp_path: Path) -> None:
+    """Dead boots came back after a wait and stopped the night; someone fixes the Mac
+    and resumes it. A resume restarts the counts, this rule's included: three more dead
+    boots get Colby's wait, not an instant stop."""
+    rc, _data, _ = _night(tmp_path, [ROUND8] * 10, FakeDeliver([dead_boot()] * 6),
+                          swap=lambda: LOW)
+    assert rc == 4
+    rc = _resume(tmp_path, FakeDeliver([dead_boot()] * 3 + [played()]), swap=lambda: LOW)
+    assert rc == 0
+    data = _night_json(tmp_path)
+    assert [(w["dead_rounds"], w["result"]) for w in data["swap_waits"]] == [
+        ([1, 2, 3], "resumed"), ([7, 8, 9], "resumed")]
+    assert _outcomes(data)[-1] == "played"
+
+
+ROUND250 = {"name": "big", "args": ["--count", "100", "--candidates", "250"],
+            "min_handed_out": 1}
+
+
+def test_the_upload_cap_is_checked_before_a_swap_wait(tmp_path: Path) -> None:
+    """750 uploaded by three dead boots: the next round cannot run, so no hour is spent
+    waiting for it (s59-t11)."""
+    clock = Clock()
+    fake = FakeDeliver([dead_boot(uploads=250)] * 3)
+    rc, data, _ = _night(tmp_path, [ROUND250] * 4, fake, swap=lambda: HIGH, clock=clock)
+    assert rc == 0
+    assert data["stopped"]["reason"] == "upload cap"
     assert data["swap_waits"] == []
+    assert clock.slept == []
+
+
+def test_the_window_is_checked_before_a_swap_wait(tmp_path: Path) -> None:
+    """Three 10-minute dead boots end about 22:30; the next round needs about 13 min and
+    the window ends 22:40."""
+    clock = Clock()
+    fake = FakeDeliver([dead_boot()] * 3, clock, minutes=10)
+    rc, data, _ = _night(tmp_path, [ROUND8] * 4, fake, until="22:40", swap=lambda: HIGH,
+                         clock=clock)
+    assert rc == 0
+    assert data["stopped"]["reason"] == "time window"
+    assert data["stopped"]["detail"].startswith("round plain needs about 13 min")
+    assert data["swap_waits"] == []
+    assert clock.slept == []
+
+
+def test_the_window_is_checked_again_after_a_wait_resumes(tmp_path: Path) -> None:
+    """The next round fits at 22:30, when the wait starts; swap drops at 23:00, and the
+    round would end about 23:13, past 23:10. Swap is read once before each boot, then
+    at every check."""
+    clock = Clock()
+    fake = FakeDeliver([dead_boot()] * 3 + [played()], clock, minutes=10)
+    swap = readings(LOW, LOW, LOW, *[HIGH] * 6, then=LOW)
+    rc, data, _ = _night(tmp_path, [ROUND8] * 4, fake, until="23:10", swap=swap, clock=clock)
+    assert rc == 0
+    assert len(fake.calls) == 3
+    assert data["stopped"]["reason"] == "time window"
+    [wait] = data["swap_waits"]
+    assert (len(wait["checks"]), wait["result"]) == (7, "resumed")
 
 
 def test_dead_boots_not_in_a_row_do_not_wait(tmp_path: Path) -> None:
@@ -941,6 +1084,30 @@ def test_a_resume_restarts_the_dead_boot_count(tmp_path: Path) -> None:
     assert [w["result"] for w in data["swap_waits"]] == [DEAD_STOP]
 
 
+def test_a_resume_closes_a_swap_wait_the_runner_died_in(tmp_path: Path) -> None:
+    """Not Ctrl-C: a crash in the wait's second sleep leaves its result None. The
+    resume closes it as interrupted, as Ctrl-C would have (s59-t11)."""
+    clock = Clock()
+    sleeps: list[float] = []
+
+    def crash(seconds: float) -> None:
+        sleeps.append(seconds)
+        if len(sleeps) == 2:
+            raise RuntimeError("the runner died mid-wait")
+        Clock.sleep(clock, seconds)
+
+    clock.sleep = crash  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError):
+        _night(tmp_path, [ROUND8] * 4, FakeDeliver([dead_boot()] * 3), swap=lambda: HIGH,
+               clock=clock)
+    [wait] = _night_json(tmp_path)["swap_waits"]
+    assert (len(wait["checks"]), wait["result"]) == (2, None)
+    rc = _resume(tmp_path, FakeDeliver([played()]))
+    assert rc == 0
+    [wait] = _night_json(tmp_path)["swap_waits"]
+    assert (len(wait["checks"]), wait["result"]) == (2, "interrupted")
+
+
 def test_an_interrupt_records_the_round_and_stops(tmp_path: Path) -> None:
     def interrupted(folder: Path) -> int:
         _uploaded(folder, 2, 8)
@@ -992,7 +1159,8 @@ def test_dry_run_prints_the_schedule_and_the_command_and_runs_nothing(
     assert lines[2].startswith("2 round(s) fit by estimate")
     assert lines[3] == ("swap: read before each boot, never a stop there; after 3 dead boots "
                         "in a row, read every 5 min for up to 1 h: 10 GB or less resumes the "
-                        "night, still over 10 GB at the hour stops it")
+                        "night, still over 10 GB at the hour stops it; 3 more dead boots "
+                        "before a round plays stop it with no second wait")
     assert lines[-1] == (f"  caffeinate -di uv run python -m scripts.night --plan {plan} "
                          "--until 06:30")
     assert not (tmp_path / "night").exists()
@@ -1238,7 +1406,7 @@ def test_dry_run_shows_a_probe_rounds_plays_and_no_uploads(tmp_path: Path) -> No
                     now=Clock(), night_root=tmp_path / "night",
                     deliver_root=tmp_path / "deliver", out=lines.append)
     assert rc == 0
-    assert lines[1] == ("round 2 rail-edge at 22:12: probe ABCDE12345 FGHIJ67890 x2, then "
+    assert lines[1] == ("round 2 rail-edge at 22:13: probe ABCDE12345 FGHIJ67890 x2, then "
                         "scripts.probe_rail_limit --judge; declared '(2, 36) not drawn, "
                         "(3, 29) drawn'; 4 plays, no uploads; ~6 min")
     assert "up to 8 of 750 uploads" in lines[2]

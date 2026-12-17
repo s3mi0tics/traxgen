@@ -656,3 +656,4 @@ TASK-CLOSED s59-t19 DONE
 TASK-CLOSED s59-t20 DONE
 TASK-OPEN s59-t21 base=bdee4d8 scope=scripts/probe_plate_boundary.py,tests/test_probe_plate_boundary.py,tests/test_sweep_starter_rotation.py
 TASK-CLOSED s59-t21 DONE
+TASK-OPEN s59-t22 base=46a13c5 scope=traxgen/android.py,scripts/run_sweep_queue.py

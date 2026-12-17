@@ -645,3 +645,4 @@ TASK-CLOSED s59-t14 DONE
 TASK-OPEN s59-t15 base=43ab702 scope=README.md,scripts/deliver.py,scripts/tower_census.py,tests/test_tower_census.py,scripts/probe_two_marbles.py,traxgen/route_search.py,tests/test_frame_stability.py
 TASK-CLOSED s59-t15 DONE
 TASK-OPEN s59-t16 base=ec6c29c scope=scripts/plan_unknowns.py,tests/test_plan_unknowns.py,scripts/night_plans/,allostatik/knowledge/docs/s60-unknowns.md
+TASK-CLOSED s59-t16 DONE

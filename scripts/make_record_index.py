@@ -5,7 +5,7 @@
 This script derives an index of them -- one line per entry, carrying the entry's own
 first sentence verbatim, a flag when the body revises the title, the line address, and
 the withheld body's word count -- and the index is what a session's open loads once
-the record is over its byte budget (`allostatik/workflow.md`, open step 3).
+the record is over its byte budget (`allostatik/routines/files-shape.md`, open step 4).
 
 Usage::
 
@@ -14,6 +14,11 @@ Usage::
     uv run python -m scripts.make_record_index --root DIR # another project
 
 Exit codes: 0 ok, 1 stale (``--verify``) or refused (short index), 2 usage.
+
+This index belongs to the files shape only (`allostatik/workflow.md` Part 1, *The record's
+two shapes*). In the entries shape, which the folders decide, the open builds the index
+fresh with `sh allostatik/scripts/build-index.sh` and never saves it, so this script
+writes nothing there, has nothing to verify, and exits 0 saying so.
 
 Why this is a project-owned re-implementation rather than the tool's script: the index
 *format* is defined by Allostatik's `scripts/make-index.py` (read at v0.3.7 for this
@@ -54,6 +59,11 @@ _O_LINE = re.compile(r"^#\d+ · ")
 
 class RecordIndexError(Exception):
     """The index would misdescribe the record; nothing was written."""
+
+
+def entries_shape(root: Path) -> bool:
+    """The folders decide, as `check-entries.sh shape` reads them (`workflow.md` Part 1)."""
+    return any((root / "allostatik" / d).is_dir() for d in ("decisions", "observations", "log"))
 
 
 def content_lines(text: str) -> Iterator[tuple[int, str]]:
@@ -230,6 +240,11 @@ def main(argv: list[str] | None = None) -> int:
     if not (root / "allostatik").is_dir():
         print(f"no allostatik/ under {root} -- pass --root <project>", file=sys.stderr)
         return 2
+    if entries_shape(root):
+        print("entries shape: the record index is built at each open by "
+              "`sh allostatik/scripts/build-index.sh` and never saved -- "
+              "nothing to write or verify")
+        return 0
     target = root / "allostatik" / INDEX_NAME
     try:
         new = build(root)

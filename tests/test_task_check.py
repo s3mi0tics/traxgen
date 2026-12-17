@@ -3,10 +3,11 @@
 
 The check's five slots are in `allostatik/workflow.md`, Part 2, *Task routine*. Each
 miss case there has a test here: a changed file outside the declared scope, tracked
-or not; a session-close file, even declared; a task with no usable `TASK-OPEN`
-line; and a declaration that did not come first -- never committed, committed on
-another base, or committed together with the work (s38-t4, the reader's finding).
-git is faked through the injected `run`, the same seam the harness uses for adb.
+or not; a session-close file, even declared, in either record shape; a task with no
+usable `TASK-OPEN` line; and a declaration that did not come first -- never committed,
+committed on another base, or committed together with the work (s38-t4, the reader's
+finding). git is faked through the injected `run`, the same seam the harness uses for
+adb, except in the last tests, which run real git in a throwaway repo (s59-t10).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ import pytest
 
 from scripts.task_check import (
     TaskCheckError,
+    close_only,
     covers,
     main,
     outside_scope,
@@ -206,3 +208,86 @@ def test_unclosed_fails_on_a_task_left_open(
     ledger.write_text(LEDGER)
     assert main(["--unclosed"], ledger=ledger) == 1
     assert "left open: s38-t2" in capsys.readouterr().out
+
+
+# The record in the entries shape (`workflow.md` Part 1, *The record's two shapes*): one
+# file per entry, in folders. Only the session close writes them, the same as the old files.
+ENTRY_FILES = (
+    "allostatik/decisions/s59-tests-run-first.md",
+    "allostatik/observations/s59-probe-first.md",
+    "allostatik/changes/s59-001-promoted.md",
+    "allostatik/log/s59-outcomes.md",
+    "allostatik/record-conversion/log.list",
+)
+
+
+@pytest.mark.parametrize("path", ENTRY_FILES)
+def test_a_record_entry_file_fails_even_when_its_folder_is_declared(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], path: str
+) -> None:
+    folder = path.rsplit("/", 1)[0] + "/"
+    text = f"TASK-OPEN s59-t1 base=abc1234 scope={folder},scripts/x.py\n"
+    run = fake_git(diff=["scripts/x.py"], untracked=[path])
+    assert check(tmp_path, run, task="s59-t1", text=text) == 1
+    assert f"1 of 2 changed files are not this task's: {path} (session close only)" in (
+        capsys.readouterr().out
+    )
+
+
+def test_a_record_folder_does_not_cover_its_old_file_or_a_neighbour() -> None:
+    assert close_only("allostatik/log/s59-outcomes.md")
+    assert close_only("allostatik/log.md")
+    assert not close_only("allostatik/logbook.md")
+    assert not close_only("allostatik/knowledge/task_reports/2026-12-17-s59-t1-x.md")
+
+
+def real_git(root: Path, *args: str) -> str:
+    result = subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        cwd=root, check=True, capture_output=True, text=True,
+    )
+    return result.stdout.strip()
+
+
+@pytest.fixture
+def opened_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A real repo in the entries shape, with s60-t1 opened on it by an open commit."""
+    (tmp_path / "allostatik" / "log").mkdir(parents=True)
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "allostatik" / "session-ledger.md").write_text("OPENED s60 2026-12-18 09:00\n")
+    (tmp_path / "allostatik" / "log" / "s59-outcomes.md").write_text("- s59 did 3 things.\n" * 5)
+    (tmp_path / "scripts" / "x.py").write_text("X = 1\n")
+    real_git(tmp_path, "init", "-q")
+    real_git(tmp_path, "add", "-A")
+    real_git(tmp_path, "commit", "-qm", "base")
+    base = real_git(tmp_path, "rev-parse", "--short", "HEAD")
+    with (tmp_path / "allostatik" / "session-ledger.md").open("a") as ledger:
+        ledger.write(f"TASK-OPEN s60-t1 base={base} scope=scripts/\n")
+    real_git(tmp_path, "commit", "-qam", "s60-t1 open")
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def test_real_git_work_inside_the_scope_passes(
+    opened_repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (opened_repo / "scripts" / "x.py").write_text("X = 2\n")
+    assert main(["s60-t1"]) == 0
+    assert "in scope -- 1 files changed" in capsys.readouterr().out
+
+
+def test_real_git_a_new_entry_file_fails(
+    opened_repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (opened_repo / "allostatik" / "log" / "s60-outcomes.md").write_text("- s60 did 1 thing.\n")
+    assert main(["s60-t1"]) == 1
+    assert "allostatik/log/s60-outcomes.md (session close only)" in capsys.readouterr().out
+
+
+def test_real_git_moving_an_entry_into_the_scope_fails_on_its_old_path(
+    opened_repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """git's rename detection would list only the new path, so the deletion would pass."""
+    real_git(opened_repo, "mv", "allostatik/log/s59-outcomes.md", "scripts/moved.md")
+    assert main(["s60-t1"]) == 1
+    assert "allostatik/log/s59-outcomes.md (session close only)" in capsys.readouterr().out

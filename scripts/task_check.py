@@ -33,7 +33,10 @@ ALWAYS_IN_SCOPE: tuple[str, ...] = (
 )
 
 # Only the session close writes these, so no task may change them, declared or not.
-# One writer for shared files is what lets tasks run side by side later.
+# One writer for shared files is what lets tasks run side by side later. The record is
+# listed in both shapes (`workflow.md` Part 1, *The record's two shapes*): the old files,
+# and the folders `check-entries.sh` names as the record's. Both shapes stay listed, so a
+# task can't write the record the old way after a conversion, or the new way before one.
 CLOSE_ONLY: tuple[str, ...] = (
     "allostatik/plan.md",
     "allostatik/log.md",
@@ -42,6 +45,11 @@ CLOSE_ONLY: tuple[str, ...] = (
     "allostatik/decisions-and-observations-index.md",
     "allostatik/knowledge/environment.md",
     "allostatik/knowledge/resources.md",
+    "allostatik/decisions/",
+    "allostatik/observations/",
+    "allostatik/changes/",
+    "allostatik/log/",
+    "allostatik/record-conversion/",
 )
 
 Runner = Callable[..., "subprocess.CompletedProcess[str]"]
@@ -98,13 +106,18 @@ def covers(entry: str, path: str) -> bool:
     return path.startswith(entry) if entry.endswith("/") else path == entry
 
 
+def close_only(path: str) -> bool:
+    """Only the session close may change this path: a listed file, or one inside a listed folder."""
+    return any(covers(entry, path) for entry in CLOSE_ONLY)
+
+
 def outside_scope(changed: Sequence[str], scope: Sequence[str]) -> list[str]:
     """The changed paths that are not this task's: session-close files, or ones no entry covers."""
     entries = (*scope, *ALWAYS_IN_SCOPE)
     return [
         path
         for path in changed
-        if path in CLOSE_ONLY or not any(covers(entry, path) for entry in entries)
+        if close_only(path) or not any(covers(entry, path) for entry in entries)
     ]
 
 
@@ -141,8 +154,13 @@ def find_open_commit(opened: TaskOpen, run: Runner, ledger: Path = LEDGER) -> st
 
 
 def changed_since(commit: str, run: Runner) -> list[str]:
-    """Files that differ from `commit` in the working tree, plus untracked files."""
-    tracked = git_lines(run, "diff", "--name-only", commit)
+    """Files that differ from `commit` in the working tree, plus untracked files.
+
+    `--no-renames` lists a moved file under its old path as well as its new one. With
+    git's default rename detection, moving a record file into a declared folder showed
+    only the new path, so the deletion of the record file passed.
+    """
+    tracked = git_lines(run, "diff", "--name-only", "--no-renames", commit)
     untracked = git_lines(run, "ls-files", "--others", "--exclude-standard")
     return sorted({*tracked, *untracked})
 
@@ -186,7 +204,7 @@ def main(
         return 1
     stray = outside_scope(changed, opened.scope)
     if stray:
-        named = [f"{path} (session close only)" if path in CLOSE_ONLY else path for path in stray]
+        named = [f"{path} (session close only)" if close_only(path) else path for path in stray]
         print(
             f"{args.task}: OUT OF SCOPE -- {len(stray)} of {len(changed)} changed files "
             f"are not this task's: {', '.join(named)}"

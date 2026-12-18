@@ -44,10 +44,10 @@ from traxgen.trail import (
     decide_finish,
     drop_column,
     earlier_frames,
-    goal_point,
     goals_under_level,
     judge_trail,
     label_run,
+    piece_point,
     read_run,
     screen_point,
     tile_heights,
@@ -1103,30 +1103,90 @@ def test_the_planted_level_miss_is_still_a_seen_miss_and_rejected() -> None:
     assert got.label is FinishLabel.REJECTED
 
 
-# --- a basin is read where it is drawn (s59-t39) -----------------------------------
+# --- a basin is read where it is drawn (s59-t39, t41) -------------------------------
 
 # The bernoulli board's three courses (scripts/plan_unknowns.py), played 2026-12-18, and
-# the runs of each on disk. Every marble finished, by the burst and, for 53BGHGUWAD's
-# run_1, by eye: its trail crosses the basin's floor and stops at the far rim.
-BERNOULLI_RUNS = {"53BGHGUWAD": 3, "R4TEGL8DMT": 1, "KSI4JZPSIC": 3}
+# the runs of each this test was written from, by folder ("" is the code's own folder).
+# Named, not globbed: a later replay writes run_3 and must not change what is read. Every
+# marble finished, by the burst and, for 53BGHGUWAD's run_1, by eye: its trail crosses the
+# basin's floor and stops at the far rim.
+BERNOULLI_RUNS = {
+    "53BGHGUWAD": ("", "run_1", "run_2"),
+    "R4TEGL8DMT": ("",),
+    "KSI4JZPSIC": ("", "run_1", "run_2"),
+}
 
 
-def test_a_basin_is_measured_from_where_it_is_drawn_and_a_goal_rail_is_not() -> None:
-    """A trail stopping 32 px past a basin's drawn point, on the side away from its cell's
-    point on the ring map, as 53BGHGUWAD's does: in a basin, and a miss at any other goal."""
-    ring, drawn = screen_point((-2, 3)), goal_point((-2, 3), basin=True)
+def _past_the_basin(cell: tuple[int, int], height: int) -> tuple[bytes, bytes]:
+    """A trail from a pad at (-3, 2) stopping 32 px past where a basin on `cell`, `height`
+    small stackers up, is drawn, on the side away from its cell's point on the ring map,
+    as 53BGHGUWAD's does."""
+    ring = screen_point(cell, height)
+    drawn = piece_point(TileKind.GOAL_BASIN, cell, height)
     step = 32 / math.dist(drawn, ring)
     stop = (drawn[0] + step * (drawn[0] - ring[0]), drawn[1] + step * (drawn[1] - ring[1]))
     assert math.dist(stop, ring) > IN_GOAL_PX + 3  # guards the fixture
     pad = screen_point((-3, 2))
+    start = (pad[0] + 0.4 * (stop[0] - pad[0]), pad[1] + 0.4 * (stop[1] - pad[1]))
+    assert math.dist(start, pad) < NEAR_PX  # the pad claims the trail
     before = Image.new("RGB", FRAME, (40, 140, 190))
     last = before.copy()
-    start = (pad[0] + 0.4 * (stop[0] - pad[0]), pad[1] + 0.4 * (stop[1] - pad[1]))
     ImageDraw.Draw(last).line([start, stop], fill=(230, 40, 140), width=5)
+    return png(before), png(last)
+
+
+def test_a_basin_is_measured_from_where_it_is_drawn_and_a_goal_rail_is_not() -> None:
+    """In a basin, and a miss at any other goal on the same cell."""
+    frames = _past_the_basin((-2, 3), 0)
     basin = TrailLayout((("A", (-3, 2)),), ((-2, 3),), basins=((-2, 3),))
     other = TrailLayout((("A", (-3, 2)),), ((-2, 3),))
-    assert judge_trail(png(before), png(last), basin).finished is True
-    assert judge_trail(png(before), png(last), other).finished is False
+    assert judge_trail(*frames, basin).finished is True
+    assert judge_trail(*frames, other).finished is False
+
+
+def test_a_raised_basin_is_measured_from_where_it_is_drawn_raised() -> None:
+    """A basin 6 small stackers up (the labelled raised basins' height) is read where a
+    basin is drawn, raised RAISE_PX per stacker: neither the ground point nor the ring
+    map's raised point would hold a trail stopped at its far rim."""
+    frames = _past_the_basin((-2, 3), 6)
+    raised = TrailLayout((("A", (-3, 2)),), ((-2, 3),), heights=(((-2, 3), 6),),
+                         basins=((-2, 3),))
+    ground = TrailLayout((("A", (-3, 2)),), ((-2, 3),), basins=((-2, 3),))
+    ring = TrailLayout((("A", (-3, 2)),), ((-2, 3),), heights=(((-2, 3), 6),))
+    assert judge_trail(*frames, raised).finished is True
+    assert judge_trail(*frames, ground).finished is False
+    assert judge_trail(*frames, ring).finished is False
+
+
+# A generated level route ending in a basin, one of the 900 of 36,948 in s59-t41's search
+# sample whose basin is hidden at its ring-map point and clear where it is drawn.
+CLEAR_BASIN = Route(
+    (
+        (TileKind.STARTER, HexVector(y=-5, x=4), 0),
+        (TileKind.DROP, HexVector(y=-3, x=2), 5),
+        (TileKind.CATCH, HexVector(y=-3, x=2), 4),
+        (TileKind.CROSS, HexVector(y=-3, x=3), 1),
+        (TileKind.GOAL_BASIN, HexVector(y=-3, x=4), 1),
+    ),
+    rails=((0, 4, 0),),
+    level=HexVector(y=-2, x=0),
+    level_tiles=(1,),
+)
+
+
+def test_a_basin_is_hidden_by_where_it_is_drawn_not_by_its_ring_map_point() -> None:
+    """The hidden-goal test places a basin where the reader measures it: this one's
+    ring-map point is within one cell step of the line from the raised launch pad to the
+    DROP, and the basin as drawn is clear of it, so the trail reader reads the course."""
+    parsed = course_of(CLEAR_BASIN, plate_offsets=STANDARD_SQUARE)
+    layout = trail_layout(parsed)  # not refused as hidden
+    [(pad, pad_up)] = [(c, h) for c, h in layout.heights if c not in layout.goals]
+    [(drop, drop_up)] = layout.drops
+    line = (screen_point(pad, pad_up), screen_point(drop, drop_up))
+    goal = (-3, 4)
+    assert layout.basins == (goal,) and goals_under_level(parsed) == ()
+    # guards the fixture: at its ring-map point the basin would be hidden, and refused
+    assert trail_mod._segment_px(screen_point(goal), *line) < trail_mod.STRETCH_PX
 
 
 @pytest.mark.parametrize("code", sorted(BERNOULLI_RUNS))
@@ -1140,8 +1200,8 @@ def test_a_marble_stopped_anywhere_in_its_basin_reads_finished(code: str) -> Non
     [case] = [c for b in pu.BOARDS for c in b.cases if c.code == code]
     built = case.make()
     assert pu.sha256_of(built) == case.sha256
-    runs = pu.runs_of(FINISH_FRAMES / code)
-    if len(runs) < BERNOULLI_RUNS[code]:
+    runs = [FINISH_FRAMES / code / name for name in BERNOULLI_RUNS[code]]
+    if not all((run / "frames.json").exists() for run in runs):
         pytest.skip(f"no saved runs of {code} on this machine")
     for run in runs:
         n = json.loads((run / "frames.json").read_text())["frames"]

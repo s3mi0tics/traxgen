@@ -706,3 +706,4 @@ TASK-OPEN s59-t45 base=0e6bf6c scope=traxgen/track_graph.py,tests/test_track_gra
 TASK-CLOSED s59-t45 DONE
 TASK-OPEN s59-t46 base=dd1951a scope=scripts/rail_board.py,tests/test_rail_board.py,scripts/rail_landings.py,tests/test_rail_landings.py,scripts/height_pieces.py,tests/test_height_pieces.py,scripts/probe_rail_limit.py,tests/test_probe_rail_limit.py,scripts/score_trail_maps.py,tests/test_score_trail_maps.py
 TASK-OPEN s59-t47 base=c289fe4 scope=allostatik/knowledge/docs/s59-seen-finish-vs-rules.md
+TASK-OPEN s59-t48 base=a97eb35 scope=scripts/emulator.py,tests/test_emulator.py,tests/test_emulator_session.py,scripts/probe_launch_settle.py,tests/test_probe_launch_settle.py,README.md

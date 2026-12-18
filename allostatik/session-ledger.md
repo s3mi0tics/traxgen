@@ -676,3 +676,4 @@ TASK-OPEN s59-t31 base=b810121 scope=allostatik/knowledge/docs/s59-dead-boot-cau
 TASK-CLOSED s59-t29 DONE
 TASK-CLOSED s59-t31 DONE
 TASK-CLOSED s59-t30 DONE
+TASK-OPEN s59-t32 base=19e7091 scope=scripts/plan_unknowns.py,tests/test_plan_unknowns.py,scripts/night_plans/,allostatik/knowledge/docs/s60-unknowns.md

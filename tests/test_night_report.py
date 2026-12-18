@@ -328,3 +328,28 @@ def test_a_night_before_s59_has_no_swap_wait_lines(tmp_path: Path) -> None:
     f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA"])
     night = night_folder(tmp_path, [round_entry(1, "c", f1, [("AAAAAAAAAA", "verified")])], STOP)
     assert not any(ln.startswith("swap wait") for ln in run(night, tmp_path))
+
+
+def test_each_dead_boot_says_its_cause_and_a_check_not_loaded_its_code_and_screen(
+    tmp_path: Path,
+) -> None:
+    """s59-t33: the rounds as night.py writes them, with `cause` and the new outcome."""
+    gone = tmp_path / "deliver" / "gone"
+    gone.mkdir(parents=True)
+    not_loaded = ("the control played; planted check did not load: 9SJW2ZA42P: "
+                  "D1 a refused screen instead of the course, screen 'build_tutorial'")
+    rounds = [
+        round_entry(1, "cover", gone, [], outcome="dead boot", met=None,
+                    cause="A1 app closed itself after a relaunch"),
+        round_entry(2, "plain", gone, [], outcome="check not loaded", met=None,
+                    cause="D1 a refused screen instead of the course", detail=not_loaded),
+        round_entry(3, "plain", gone, [], outcome="dead boot", met=None),  # before s59-t33
+        probe_entry(4, outcome="dead boot", loaded=0, judge_exit=None, cause="unknown"),
+    ]
+    lines = run(night_folder(tmp_path, rounds, STOP), tmp_path)
+    assert lines[2].startswith(
+        "  round 1 cover: dead boot (A1 app closed itself after a relaunch), 0 handed out")
+    assert lines[3].startswith(f"  round 2 plain: check not loaded ({not_loaded}), 0 handed")
+    assert lines[4].startswith("  round 3 plain: dead boot, 0 handed out")
+    assert lines[5].startswith("  round 4 rail-edge: probe, DEAD (unknown), 2 codes")
+    assert "boots: 4 (3 dead, 1 with a planted check not loaded)" in lines

@@ -57,6 +57,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO
 
+from scripts.boot_cause import evidence_header, why_block
 from scripts.chime import chime
 from scripts.preflight import (
     DEFAULT_EMULATOR_LOG,
@@ -469,13 +470,31 @@ def _new_evidence_file(directory: Path, stem: str) -> tuple[Path, BinaryIO]:
             attempt += 1
 
 
+def emulator_started_at(*, run: Callable[..., object] = subprocess.run) -> datetime | None:
+    """When the running `qemu-system` process started, by the Mac's process table: the
+    boot's start, since `session` boots cold. None unless exactly one is running and
+    `ps` answers. Read on the Mac, so a phone that no longer answers adb still names
+    its boot (s59-t31's first gap)."""
+    try:
+        pids = running_emulator_pids(run=run)
+        if len(pids) != 1:
+            return None
+        result = run(["ps", "-o", "lstart=", "-p", pids[0]], capture_output=True, text=True,
+                     check=False, timeout=10, env={**os.environ, "LC_ALL": "C"})
+        return datetime.strptime(" ".join(result.stdout.split()), "%a %b %d %H:%M:%S %Y")
+    except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+        return None
+
+
 def save_device_evidence(
     ctx: AdbContext,
     directory: Path = DEFAULT_EVIDENCE_DIR,
     *,
     reason: str,
+    error: BaseException | None = None,
     now: Callable[[], datetime] = datetime.now,
     timeout: float = EVIDENCE_TIMEOUT,
+    boot_started: Callable[[], datetime | None] | None = None,
 ) -> Path:
     """Write the phone's memory report and log to one file, before a teardown wipes both.
 
@@ -485,12 +504,19 @@ def save_device_evidence(
     file is written section by section, so a capture cut short keeps what it had
     already read. Bytes throughout, because a phone's log is not promised to be
     valid UTF-8.
+
+    Under `why:` the header names the boot's start (`boot_started`, by default
+    `emulator_started_at`) and keeps `error`'s fields one per line, its type, notes
+    and, for an adb error, the command, return code and stderr (s59-t33;
+    `boot_cause.evidence_header` writes them and `boot_cause.read_evidence` reads them).
     """
     stamp = now()
+    boot = (boot_started or emulator_started_at)()
     directory.mkdir(parents=True, exist_ok=True)
     path, file = _new_evidence_file(directory, f"{stamp:%Y%m%d-%H%M%S}")
     with file:
-        file.write(f"device evidence, {stamp:%Y-%m-%d %H:%M:%S}\nwhy: {reason}\n".encode())
+        file.write(f"device evidence, {stamp:%Y-%m-%d %H:%M:%S}\n".encode())
+        file.write((why_block(reason) + evidence_header(boot, error)).encode())
         for args in EVIDENCE_COMMANDS:
             try:
                 body = _run_adb_binary(ctx, *args, timeout=timeout) or b"(no output)\n"
@@ -552,11 +578,11 @@ def session(
     """
     ctx = ctx or resolve_context(android_home=android_home, package=package)
 
-    def keep_evidence(reason: str) -> None:
+    def keep_evidence(reason: str, error: BaseException | None = None) -> None:
         # Broad on purpose: whatever goes wrong in here, the kill still runs and
         # the caller still sees the run's own error rather than this one.
         try:
-            path = evidence_fn(ctx, evidence_dir, reason=reason)
+            path = evidence_fn(ctx, evidence_dir, reason=reason, error=error)
         except Exception as exc:
             out(f"device evidence NOT saved: {type(exc).__name__}: {exc}")
         else:
@@ -584,7 +610,7 @@ def session(
     except Exception as exc:
         # `Exception`, not `BaseException`: a Ctrl-C goes straight to the kill.
         notes = getattr(exc, "__notes__", ())
-        keep_evidence("\n  ".join([f"{type(exc).__name__}: {exc}", *notes]))
+        keep_evidence("\n  ".join([f"{type(exc).__name__}: {exc}", *notes]), exc)
         raise
     finally:
         after = kill_fn(ctx)

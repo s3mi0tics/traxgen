@@ -31,10 +31,17 @@ from pathlib import Path
 
 import pytest
 
-from scripts.emulator import EmulatorLifecycleError, KillOutcome, save_device_evidence, session
+from scripts.boot_cause import read_evidence
+from scripts.emulator import (
+    EmulatorLifecycleError,
+    KillOutcome,
+    emulator_started_at,
+    save_device_evidence,
+    session,
+)
 from scripts.preflight import Check
 from tests.test_android_foreground import adb_args
-from traxgen.android import AdbContext
+from traxgen.android import AdbCommandFailedError, AdbContext
 
 CTX = AdbContext(adb_path=Path("/nonexistent/adb"))
 # Never written: wherever this is passed, the recording fake stands in for the capture.
@@ -66,6 +73,7 @@ class Lifecycle:
         self.boot_ok = boot_ok
         self.evidence_error = evidence_error
         self.reasons: list[str] = []
+        self.errors: list[BaseException | None] = []
         self.lines: list[str] = []
 
     def kill(self, ctx: AdbContext, **_: object) -> KillOutcome:
@@ -76,9 +84,11 @@ class Lifecycle:
         self.events.append("boot")
         return [Check("device_attached", self.boot_ok, "emulator-5554 device")]
 
-    def evidence(self, ctx: AdbContext, directory: Path, *, reason: str) -> Path:
+    def evidence(self, ctx: AdbContext, directory: Path, *, reason: str,
+                 error: BaseException | None = None) -> Path:
         self.events.append("evidence")
         self.reasons.append(reason)
+        self.errors.append(error)
         if self.evidence_error is not None:
             raise self.evidence_error
         return directory / "20260921-143012.txt"
@@ -138,6 +148,7 @@ def test_failed_device_checks_tear_down_and_raise_before_the_body() -> None:
     failing = Check("device_attached", False, "emulator-5554 device").line()
     summary = "device checks failed after cold boot: ['device_attached']"
     assert life.reasons == [f"{summary}\n  {failing}"]
+    assert life.errors == [None]  # no exception to keep the fields of
 
 
 def test_every_kill_outcome_is_reported_on_out() -> None:
@@ -156,6 +167,7 @@ def test_the_evidence_names_the_error_and_its_notes_and_the_path_is_printed() ->
     assert life.reasons == [
         "RuntimeError: render blew up\n  main-menu wait: 3 frameless screencaps in a row"
     ]
+    assert life.errors == [error]  # its fields go into the file's header (s59-t33)
     saved = life.lines.index(f"device evidence saved: {EVIDENCE_DIR / '20260921-143012.txt'}")
     assert "emulator_down" in life.lines[saved + 1]
 
@@ -218,9 +230,13 @@ def phone_ctx(phone: Phone) -> AdbContext:
     return AdbContext(adb_path=Path("/nonexistent/adb"), runner=phone)
 
 
-def capture(phone: Phone, directory: Path) -> Path:
+BOOTED = datetime(2026, 9, 21, 14, 27, 40)
+
+
+def capture(phone: Phone, directory: Path, error: BaseException | None = None) -> Path:
     return save_device_evidence(
-        phone_ctx(phone), directory, reason="RuntimeError: render blew up", now=lambda: STAMP
+        phone_ctx(phone), directory, reason="RuntimeError: render blew up", error=error,
+        now=lambda: STAMP, boot_started=lambda: BOOTED,
     )
 
 
@@ -241,6 +257,62 @@ def test_the_file_holds_the_reason_then_memory_then_the_log(tmp_path: Path) -> N
         "device evidence, 2026-09-21 14:30:12\nwhy: RuntimeError: render blew up\n"
     )
     assert text.index("Total RAM") < text.index("lowmemorykiller")
+
+
+def test_the_header_names_the_boot_and_keeps_the_errors_fields(tmp_path: Path) -> None:
+    """s59-t31's first and fourth gaps: no file named its boot, and an adb error's
+    command, return code and stderr survived only as one string."""
+    error = AdbCommandFailedError(cmd=["/a/adb", "-s", "emulator-5554", "shell", "monkey"],
+                                  returncode=-1, stderr="timeout: after 30.0 seconds")
+    error.add_note("main-menu wait: 3 of 29 frames unreadable")
+    evidence = read_evidence(capture(Phone(), tmp_path, error))
+    assert evidence.why == "RuntimeError: render blew up"  # `why:` is still first
+    assert evidence.boot_started == "2026-09-21 14:27:40"
+    failure = evidence.failure()
+    assert (failure.type, failure.returncode) == ("AdbCommandFailedError", -1)
+    assert failure.command == ("/a/adb", "-s", "emulator-5554", "shell", "monkey")
+    assert failure.stderr == "timeout: after 30.0 seconds"
+    assert failure.notes == ("main-menu wait: 3 of 29 frames unreadable",)
+    assert "lowmemorykiller" in evidence.log
+
+
+def test_a_boot_that_cannot_be_named_is_written_as_null(tmp_path: Path) -> None:
+    path = save_device_evidence(phone_ctx(Phone()), tmp_path, reason="x", now=lambda: STAMP,
+                                boot_started=lambda: None)
+    assert read_evidence(path).boot_started is None
+    assert "boot_started: null\n" in path.read_text()
+
+
+class Ps:
+    """`subprocess.run` for `pgrep` and `ps`: the pids pgrep lists, the line ps prints."""
+
+    def __init__(self, pids: str, lstart: str) -> None:
+        self.pids, self.lstart = pids, lstart
+
+    def __call__(self, cmd: Sequence[str], **_: object) -> subprocess.CompletedProcess[str]:
+        out = self.pids if cmd[0] == "pgrep" else self.lstart
+        return subprocess.CompletedProcess(list(cmd), 0, out, "")
+
+
+@pytest.mark.parametrize(("pids", "lstart", "started"), [
+    ("57401\n", "Fri Dec 18 12:35:04 2026\n", datetime(2026, 12, 18, 12, 35, 4)),
+    ("57401\n", "Tue Dec  8 00:08:31 2026\n", datetime(2026, 12, 8, 0, 8, 31)),
+    ("", "", None),  # nothing running
+    ("1\n2\n", "Fri Dec 18 12:35:04 2026\n", None),  # two: which boot is unknowable
+    ("57401\n", "ps: no such process\n", None),
+])
+def test_the_boot_starts_when_qemu_started(pids: str, lstart: str,
+                                           started: datetime | None) -> None:
+    """The line `ps -o lstart=` printed for the live night's qemu (s59-t33), and its
+    one-digit-day form."""
+    assert emulator_started_at(run=Ps(pids, lstart)) == started
+
+
+def test_the_boot_reading_never_raises() -> None:
+    def broken(cmd: Sequence[str], **_: object) -> object:
+        raise OSError(12, "Cannot allocate memory")
+
+    assert emulator_started_at(run=broken) is None
 
 
 def test_it_waits_for_the_connection_then_reads_memory_then_the_whole_log(tmp_path: Path) -> None:
@@ -284,9 +356,12 @@ def test_a_capture_cut_short_keeps_what_it_had_read(tmp_path: Path) -> None:
     assert "Total RAM" in (tmp_path / "20260921-143012.txt").read_text()
 
 
-def test_a_failed_run_leaves_the_file_behind_before_the_teardown_kill(tmp_path: Path) -> None:
+def test_a_failed_run_leaves_the_file_behind_before_the_teardown_kill(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The whole path offline: `session`'s own default capture, a phone that answers,
     a body that fails. The live version of this test is a failed render on the Mac."""
+    monkeypatch.setattr("scripts.emulator.emulator_started_at", lambda: BOOTED)
     life = Lifecycle()
     files_at_each_kill: list[int] = []
 
@@ -306,3 +381,4 @@ def test_a_failed_run_leaves_the_file_behind_before_the_teardown_kill(tmp_path: 
     assert "Total RAM" in text
     assert "lowmemorykiller" in text
     assert f"device evidence saved: {saved}" in life.lines
+    assert read_evidence(saved).failure().type == "RuntimeError"

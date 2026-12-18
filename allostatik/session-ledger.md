@@ -671,3 +671,4 @@ TASK-OPEN s59-t29 base=9cda140 scope=traxgen/track_graph.py,tests/test_track_gra
 TASK-CLOSED s59-t28 DONE
 TASK-CLOSED s59-t27 DONE
 TASK-CLOSED s59-t26 DONE
+TASK-OPEN s59-t30 base=da90413 scope=traxgen/trail.py,tests/test_trail.py,tests/test_probe_hidden_miss.py,scripts/eval_hidden_miss.py,tests/test_eval_hidden_miss.py

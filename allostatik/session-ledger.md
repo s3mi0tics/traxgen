@@ -697,3 +697,4 @@ TASK-OPEN s59-t41 base=49d7738 scope=traxgen/trail.py,tests/test_trail.py,script
 TASK-CLOSED s59-t38 STOPPED
 TASK-OPEN s59-t42 base=3d1dd53 scope=scripts/plan_unknowns.py,tests/test_plan_unknowns.py,scripts/night_plans/,allostatik/knowledge/docs/s60-unknowns.md
 TASK-CLOSED s59-t42 DONE
+TASK-CLOSED s59-t41 DONE

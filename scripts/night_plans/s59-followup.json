@@ -1,0 +1,36 @@
+[
+  {
+    "name": "step-closed",
+    "probe": [
+      "FAMAHTUWHZ",
+      "NDE5HB6N9V",
+      "JEQ3HSZ7WB",
+      "DYF6XKBKGB",
+      "MEQGF78C5P",
+      "U5VXOOQ72S"
+    ],
+    "runs": 1,
+    "judge": "scripts.plan_unknowns --judge step-closed",
+    "declared": "each control (the lower piece raised to the pad's height) finishes, one trail ending in the route's goal. basin_closed, curve_closed and goal_rail_closed are declared any, each read alone: a white play button and one trail ending in the route's goal says a lower piece whose side to a raised pad takes no marble in is no connection, as at one height; a pale play button says the app refuses the layout; a second trail, from the pad's NW port, says the pad loads a marble toward that closed side"
+  },
+  {
+    "name": "step-open",
+    "probe": [
+      "UNFJB7TCKU",
+      "8SQ8YRC5V6"
+    ],
+    "runs": 1,
+    "judge": "scripts.plan_unknowns --judge step-open",
+    "declared": "curve_open_control (the pad and the CURVE at one height) finishes. curve_open is declared any: a pale play button says the app refuses a raised pad beside a lower open side on a CURVE too, as beside the basin (UZZS7P4JUP); a white button and a trail ending in the basin says a marble steps down 2 into a CURVE; a white button and a trail ending outside the basin says it loads and misses"
+  },
+  {
+    "name": "bernoulli-replay",
+    "probe": [
+      "53BGHGUWAD",
+      "KSI4JZPSIC"
+    ],
+    "runs": 2,
+    "judge": "scripts.plan_unknowns --judge bernoulli",
+    "declared": "straight5 KSI4JZPSIC (the control) finishes on both new runs, as on 2026-12-18. bernoulli_left 53BGHGUWAD is declared any, read over its two new runs beside the 2026-12-18 run (trail ending outside the basin, burst finished on 5 sparkles): both new trails ending in the basin say the left rail carries the marble down 6 and the first trail read was wrong; both ending outside say it falls short as laid here; a split says the reading is not settled, and its frames are read by eye before a rule is written. The judge also prints bernoulli_right R4TEGL8DMT from its 2026-12-18 run; it is not played again"
+  }
+]

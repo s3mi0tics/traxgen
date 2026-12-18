@@ -44,6 +44,7 @@ from traxgen.trail import (
     decide_finish,
     drop_column,
     earlier_frames,
+    goal_point,
     goals_under_level,
     judge_trail,
     label_run,
@@ -1100,3 +1101,50 @@ def test_the_planted_level_miss_is_still_a_seen_miss_and_rejected() -> None:
     got = label_run(reading, judge_finish(before, shots), placement=placement_of(meta),
                     rules=check_course(parsed))
     assert got.label is FinishLabel.REJECTED
+
+
+# --- a basin is read where it is drawn (s59-t39) -----------------------------------
+
+# The bernoulli board's three courses (scripts/plan_unknowns.py), played 2026-12-18, and
+# the runs of each on disk. Every marble finished, by the burst and, for 53BGHGUWAD's
+# run_1, by eye: its trail crosses the basin's floor and stops at the far rim.
+BERNOULLI_RUNS = {"53BGHGUWAD": 3, "R4TEGL8DMT": 1, "KSI4JZPSIC": 3}
+
+
+def test_a_basin_is_measured_from_where_it_is_drawn_and_a_goal_rail_is_not() -> None:
+    """A trail stopping 32 px past a basin's drawn point, on the side away from its cell's
+    point on the ring map, as 53BGHGUWAD's does: in a basin, and a miss at any other goal."""
+    ring, drawn = screen_point((-2, 3)), goal_point((-2, 3), basin=True)
+    step = 32 / math.dist(drawn, ring)
+    stop = (drawn[0] + step * (drawn[0] - ring[0]), drawn[1] + step * (drawn[1] - ring[1]))
+    assert math.dist(stop, ring) > IN_GOAL_PX + 3  # guards the fixture
+    pad = screen_point((-3, 2))
+    before = Image.new("RGB", FRAME, (40, 140, 190))
+    last = before.copy()
+    start = (pad[0] + 0.4 * (stop[0] - pad[0]), pad[1] + 0.4 * (stop[1] - pad[1]))
+    ImageDraw.Draw(last).line([start, stop], fill=(230, 40, 140), width=5)
+    basin = TrailLayout((("A", (-3, 2)),), ((-2, 3),), basins=((-2, 3),))
+    other = TrailLayout((("A", (-3, 2)),), ((-2, 3),))
+    assert judge_trail(png(before), png(last), basin).finished is True
+    assert judge_trail(png(before), png(last), other).finished is False
+
+
+@pytest.mark.parametrize("code", sorted(BERNOULLI_RUNS))
+def test_a_marble_stopped_anywhere_in_its_basin_reads_finished(code: str) -> None:
+    """53BGHGUWAD's marble enters its basin from the down-right and stops at the far rim:
+    23 px from where the basin is drawn, 45.6 px from its cell's point on the ring map,
+    which read a miss on all three runs before s59-t39. The other two boards' marbles
+    stop on the near side and read finished either way."""
+    import scripts.plan_unknowns as pu
+
+    [case] = [c for b in pu.BOARDS for c in b.cases if c.code == code]
+    built = case.make()
+    assert pu.sha256_of(built) == case.sha256
+    runs = pu.runs_of(FINISH_FRAMES / code)
+    if len(runs) < BERNOULLI_RUNS[code]:
+        pytest.skip(f"no saved runs of {code} on this machine")
+    for run in runs:
+        n = json.loads((run / "frames.json").read_text())["frames"]
+        shots = [(run / f"after_{i:02d}.png").read_bytes() for i in range(n)]
+        reading = read_run((run / "before.png").read_bytes(), shots, built)
+        assert (reading.finished, reading.reason) == (True, "1 of 1 trails end in a goal"), run

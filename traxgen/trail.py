@@ -14,7 +14,9 @@ Where the trail can be read: the standard square at its usual world position,
 since cells reach the screen through `ring_board.screen_position`, fitted there
 (D100). Launch pads are STARTER, goals GOAL_RAIL and GOAL_BASIN, the pieces whose
 finish has been seen in a run (D093, D113). Any other start or goal piece, or any
-other board, is refused rather than read through the wrong map.
+other board, is refused rather than read through the wrong map. A GOAL_BASIN is drawn
+20-23 px from its cell's point on that map, so a trail end is measured from where the
+basin is drawn (`BASIN_SCREEN`, s59-t39).
 
 A trail is pixels that changed between the frame before play and the last frame.
 It breaks where it passes behind a piece, so pieces closer than GAP_PX are joined
@@ -99,6 +101,18 @@ RAISE_PX = (-0.66, -7.15)
 # s53-t6), GOAL_BASIN 26-32 px from its centre (s52-t19).
 IN_GOAL_PX = 45.0
 
+# Where the app draws a GOAL_BASIN on the standard square, (px, py) = row * (y, x, 1):
+# s55-t54's basin calibration square, fitted on drawn basins (RMS 0.74 px), not on trails.
+# `screen_position` was fitted on the ring board's goal rails (s46-t3) and puts a basin
+# 20-23 px down-right of where it is drawn: on 53BGHGUWAD, KSI4JZPSIC and R4TEGL8DMT the
+# basin's lime floor centroid is 1.4-2.4 px from this map's point and 20.4-22.5 px from
+# `screen_position`'s. A marble that entered from the down-right and stopped at the far
+# rim then ended 45.6 px from the old point, 23.3 px from the basin (s59-t39).
+BASIN_SCREEN: tuple[tuple[float, float, float], tuple[float, float, float]] = (
+    (-81.38, 18.64, 1265.44),
+    (-39.17, -60.14, 532.84),
+)
+
 LAUNCH_PADS = frozenset({TileKind.STARTER})
 GOALS = frozenset({TileKind.GOAL_RAIL, TileKind.GOAL_BASIN})
 # The final stretch is the trail within one cell's shortest screen step of its end
@@ -173,6 +187,9 @@ class TrailLayout:
     relays: tuple[tuple[str, Cell], ...] = ()
     # Each drop piece's cell and height: a trail ending there handed its marble on.
     drops: tuple[tuple[Cell, int], ...] = ()
+    # The goals that are GOAL_BASINs, read where a basin is drawn (`goal_point`); a goal
+    # missing here is read at its cell's screen point.
+    basins: tuple[Cell, ...] = ()
 
 
 class TrailUnreadableError(ValueError):
@@ -227,6 +244,16 @@ def screen_point(cell: Cell, height: int = 0) -> tuple[float, float]:
     """Where a tile on `cell`, `height` small stackers up, is drawn on the standard square."""
     x, y = screen_position(HexVector(y=cell[0], x=cell[1]))
     return (x + RAISE_PX[0] * height, y + RAISE_PX[1] * height)
+
+
+def goal_point(cell: Cell, height: int = 0, *, basin: bool = False) -> tuple[float, float]:
+    """Where a goal on `cell`, `height` small stackers up, is drawn: a GOAL_BASIN where
+    BASIN_SCREEN puts it, any other goal at `screen_point`."""
+    if not basin:
+        return screen_point(cell, height)
+    (a, b, c), (d, e, f) = BASIN_SCREEN
+    y, x = cell
+    return (a * y + b * x + c + RAISE_PX[0] * height, d * y + e * x + f + RAISE_PX[1] * height)
 
 
 def drop_column(cell: Cell, height: int) -> tuple[tuple[float, float], tuple[float, float]]:
@@ -295,8 +322,11 @@ def read(
     heights: Sequence[tuple[Cell, int]] = (),
     relays: Sequence[tuple[str, Cell]] = (),
     drops: Sequence[tuple[Cell, int]] = (),
+    basins: Sequence[Cell] = (),
 ) -> list[TrailEnd]:
     """Every trail near each pad, with its end and the nearest goal; `no trail` as end None.
+
+    A goal in `basins` is measured from where a basin is drawn (`goal_point`).
 
     Each trail is followed on its own and belongs to the one pad it passes
     nearest, within NEAR_PX, so a pad with two routes gives two ends and a trail
@@ -320,7 +350,9 @@ def read(
     """
     high = dict(heights)
     kept, wide, w, h = _trails(trail_mask(before, last))
-    goal_px = [(screen_point(cell, high.get(cell, 0)), cell) for cell in goals]
+    goal_px = [
+        (goal_point(cell, high.get(cell, 0), basin=cell in basins), cell) for cell in goals
+    ]
     centres = [(name, screen_point(cell, high.get(cell, 0))) for name, cell in pads]
     starts = [(name, screen_point(cell, high.get(cell, 0))) for name, cell in relays]
     columns = [drop_column(cell, h) for cell, h in drops]
@@ -448,6 +480,7 @@ def layout_and_hidden(course: Course) -> tuple[TrailLayout, tuple[Cell, ...]]:
             "a drop piece with no CATCH below it, or a CATCH under no drop piece"
         )
     relays = tuple((f"catch {y},{x}", (y, x)) for y, x in sorted(below))
+    basins = tuple((t.world_pos.y, t.world_pos.x) for t in tiles if t.kind is TileKind.GOAL_BASIN)
     if drops:
         high = dict(heights)
         raised = [screen_point(cell, h) for cell, h in heights if cell not in goals]
@@ -459,8 +492,8 @@ def layout_and_hidden(course: Course) -> tuple[TrailLayout, tuple[Cell, ...]]:
                 _segment_px(screen_point(g, high.get(g, 0)), a, b) < STRETCH_PX for a, b in lines
             )
         ]
-        return TrailLayout(pads, goals, catches, heights, relays, drops), tuple(hidden)
-    return TrailLayout(pads, goals, catches, heights, relays, drops), ()
+        return TrailLayout(pads, goals, catches, heights, relays, drops, basins), tuple(hidden)
+    return TrailLayout(pads, goals, catches, heights, relays, drops, basins), ()
 
 
 def goals_under_level(course: Course) -> tuple[Cell, ...]:
@@ -517,7 +550,7 @@ def judge_trail(before_png: bytes, last_png: bytes, layout: TrailLayout) -> Trai
     """
     ends = read(
         Image.open(io.BytesIO(before_png)), Image.open(io.BytesIO(last_png)),
-        layout.pads, layout.goals, layout.heights, layout.relays, layout.drops,
+        layout.pads, layout.goals, layout.heights, layout.relays, layout.drops, layout.basins,
     )
     columns = [drop_column(cell, h) for cell, h in layout.drops]
     handed = [
@@ -622,7 +655,7 @@ def earlier_frames(
     if len(layout.pads) != 1 or len(layout.goals) != 1 or len(frames) < 2:
         return None
     goal = layout.goals[0]
-    point = screen_point(goal, dict(layout.heights).get(goal, 0))
+    point = goal_point(goal, dict(layout.heights).get(goal, 0), basin=goal in layout.basins)
     columns = [drop_column(cell, h) for cell, h in layout.drops]
     grew = growth(before_png, frames)
     growing = [i for i, px in enumerate(grew) if px]

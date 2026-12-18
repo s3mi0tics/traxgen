@@ -689,3 +689,4 @@ TASK-CLOSED s59-t36 DONE
 TASK-OPEN s59-t38 base=925d5c3 scope=traxgen/track_graph.py,tests/test_track_graph.py,scripts/plan_unknowns.py,tests/test_plan_unknowns.py,scripts/audit_checker_corpus.py,tests/test_audit_checker_corpus.py,allostatik/knowledge/docs/s60-unknowns.md
 TASK-CLOSED s59-t35 DONE
 TASK-OPEN s59-t39 base=b044d97 scope=traxgen/trail.py,tests/test_trail.py
+TASK-CLOSED s59-t37 DONE

@@ -677,3 +677,4 @@ TASK-CLOSED s59-t29 DONE
 TASK-CLOSED s59-t31 DONE
 TASK-CLOSED s59-t30 DONE
 TASK-OPEN s59-t32 base=19e7091 scope=scripts/plan_unknowns.py,tests/test_plan_unknowns.py,scripts/night_plans/,allostatik/knowledge/docs/s60-unknowns.md
+TASK-OPEN s59-t33 base=4e04b85 scope=scripts/boot_cause.py,tests/test_boot_cause.py,scripts/emulator.py,tests/test_emulator.py,tests/test_emulator_session.py,scripts/render_course.py,tests/test_render_course_script.py,scripts/probe_finish_frames.py,tests/test_probe_finish_frames.py,scripts/deliver.py,tests/test_deliver.py,scripts/night.py,tests/test_night.py,scripts/night_report.py,tests/test_night_report.py,README.md

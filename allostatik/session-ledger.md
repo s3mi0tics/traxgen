@@ -666,3 +666,4 @@ TASK-OPEN s59-t25 base=27c7178 scope=traxgen/android.py,tests/test_android_polli
 TASK-CLOSED s59-t25 DONE
 TASK-OPEN s59-t26 base=5c97d95 scope=traxgen/trail.py,tests/test_trail.py,scripts/deliver.py,tests/test_deliver.py
 TASK-OPEN s59-t27 base=b88e2de scope=scripts/render_course.py,tests/test_render_course_script.py,scripts/occlusion_census.py,tests/test_occlusion_census.py
+TASK-OPEN s59-t28 base=640b74a scope=scripts/night_report.py,tests/test_night_report.py

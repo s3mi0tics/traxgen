@@ -224,7 +224,7 @@ def classify(failure: Failure, log: str = "", package: str = DEFAULT_PACKAGE) ->
         case "UiConditionTimeout" if "main_menu" in message:
             return Cause.MAIN_MENU_NEVER_CAME
         case "UiConditionTimeout" if "stop changing" in message:
-            return Cause.COURSE_NEVER_SETTLED
+            return _settle_cause(message)
         case "RefusedScreenError":
             return Cause.REFUSED_SCREEN
         case "OracleFrameError":
@@ -235,6 +235,32 @@ def classify(failure: Failure, log: str = "", package: str = DEFAULT_PACKAGE) ->
             return _adb_cause(failure, log)
         case str(kind) if kind in _PYTHON_ERRORS:
             return Cause.HARNESS_BUG
+    return Cause.UNKNOWN
+
+
+# What a settle wait's timeout ends with (`android.wait_for_stable_frame`): the frames it
+# compared, and how many frames it skipped as near-white or unreadable.
+_COMPARED = re.compile(r"within (?P<tolerance>[\d.]+)\); last differences: "
+                       r"(?P<differences>none|[\d., ]+)")
+_SKIPPED = re.compile(r"(?P<kind>near-white|unreadable) frames: (?P<count>\d+)")
+
+
+def _settle_cause(message: str) -> Cause:
+    """A settle wait that timed out (s59-t37). The course never settled (D3) only when
+    frames it compared, readable and not near-white, kept changing. An unreadable frame
+    is a truncated screenshot, the boot's (D4, as when one is raised directly). Near-white
+    frames with no changing frame between them are a loading screen (D2). A message that
+    says neither is unknown."""
+    skipped = {m["kind"]: int(m["count"]) for m in _SKIPPED.finditer(message)}
+    if skipped.get("unreadable"):
+        return Cause.TRUNCATED_SCREENSHOT
+    compared = _COMPARED.search(message)
+    if compared is not None and compared["differences"] != "none":
+        tolerance = float(compared["tolerance"])
+        if any(float(d) > tolerance for d in compared["differences"].split(",")):
+            return Cause.COURSE_NEVER_SETTLED
+    if skipped.get("near-white"):
+        return Cause.LOADING_SCREEN
     return Cause.UNKNOWN
 
 

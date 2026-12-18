@@ -84,6 +84,9 @@ def failure(exc: BaseException) -> Failure:
 
 REFUSED = RefusedScreenError(screen="build_tutorial", distance=1.841, threshold=10.0,
                              path=Path("/x/rendered.png"))
+# 20261208-014302.txt's settle wait, up to the counts it ends with.
+SETTLE_WAIT = ("timed out after 30.0s (29 polls) waiting for the course after "
+               "loaded_track_hex to stop changing (3 consecutive samples within 0.05)")
 CASES = [
     (wrong_app(), CLOSED_ITSELF, Cause.APP_CLOSED_ITSELF),
     (wrong_app(), CRASHED, Cause.APP_CRASHED),
@@ -103,9 +106,8 @@ CASES = [
     (REFUSED, "", Cause.REFUSED_SCREEN),
     (OracleFrameError("rendered.png: 0.650 of the frame is near-white (limit 0.5)"), "",
      Cause.LOADING_SCREEN),
-    (UiConditionTimeout("timed out after 30.0s (29 polls) waiting for the course after "
-                        "loaded_track_hex to stop changing (3 consecutive samples within "
-                        "0.05)"), "", Cause.COURSE_NEVER_SETTLED),
+    (UiConditionTimeout(SETTLE_WAIT + "; last differences: 1.797, 1.231, 0.714, 2.053, 2.367; "
+                        "near-white frames: 0"), "", Cause.COURSE_NEVER_SETTLED),
     (FrameUnreadableError("cold 1: screencap returned a truncated PNG -- 574342 bytes, "
                           "no IEND chunk", truncated=True), "", Cause.TRUNCATED_SCREENSHOT),
     (adb_error(f"shell pidof {PKG}", 1, ""), "", Cause.HARNESS_BUG),
@@ -138,6 +140,36 @@ def test_a_kill_sent_by_another_process_is_not_the_app_closing_itself() -> None:
         f"11-24 09:11:21.900   544   556 I ActivityManager: Process {PKG} (pid 2626) has died: x",
     ])
     assert classify(failure(wrong_app()), log) is Cause.HOME_SCREEN_NO_APP_DEATH
+
+
+@pytest.mark.parametrize(("tail", "cause"), [
+    # The census's D3s: every frame compared was readable, not near-white, and changing.
+    ("; last differences: 1.651, 1.884, 1.585, 0.867, 1.606; near-white frames: 0",
+     Cause.COURSE_NEVER_SETTLED),
+    # A few loading screens among frames that kept changing: still the course.
+    ("; last differences: 1.2, 0.9, 1.4; near-white frames: 3", Cause.COURSE_NEVER_SETTLED),
+    # The reviewer's: truncated screenshots, which raised directly are D4, the boot's.
+    ("; last differences: none; near-white frames: 0; unreadable frames: 27",
+     Cause.TRUNCATED_SCREENSHOT),
+    ("; last differences: 1.2, 0.9; near-white frames: 0; unreadable frames: 1",
+     Cause.TRUNCATED_SCREENSHOT),
+    # Only near-white frames: a loading screen that never cleared.
+    ("; last differences: none; near-white frames: 28", Cause.LOADING_SCREEN),
+    # Frames that settled between near-white ones never made a still run: the loading
+    # screens kept it from settling, not the course.
+    ("; last differences: 0.010, 0.020; near-white frames: 12", Cause.LOADING_SCREEN),
+    # Nothing compared, nothing counted: no record says why.
+    ("; last differences: none", Cause.UNKNOWN),
+    ("", Cause.UNKNOWN),
+], ids=["changing", "changing-some-white", "unreadable", "one-unreadable", "all-white",
+        "still-between-white", "nothing-compared", "no-counts"])
+def test_a_settle_wait_is_d3_only_when_readable_frames_kept_changing(
+    tail: str, cause: Cause,
+) -> None:
+    """s59-t37, the reviewer's second finding: 'stop changing' alone read D3 (one course),
+    though unreadable frames are the boot's (D4) and near-white ones a loading screen."""
+    assert classify(failure(UiConditionTimeout(SETTLE_WAIT + tail))) is cause
+    assert cause.whole_boot is (cause in {Cause.TRUNCATED_SCREENSHOT, Cause.UNKNOWN})
 
 
 def test_only_d1_to_d3_are_one_course() -> None:

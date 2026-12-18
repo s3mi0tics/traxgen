@@ -1,6 +1,8 @@
 # s59-t37 — the cause record's review fixes, and a planted check that was never judged no longer passes
 
-**Status:** open
+**Status:** DONE
+
+**In one paragraph:** The night's two stop rules for a sick boot no longer cancel each other. A round whose planted check did not run (`check not loaded`) is not a dead boot, and it no longer resets a run of dead boots either, so dead boots with such a round between them still reach Colby's swap wait. Two of those rounds stop the night even with dead boots or a swap wait between them; only a round that played resets that count. A planted miss whose run was never judged (play never started, or had not ended) no longer passes the grader: deliver fails it as "not judged", and the night reads it as `check not loaded` when the control and a candidate played, else a dead boot, never a grader alarm. A settle-wait timeout is "course never settled" only when the frames it compared kept changing; unreadable frames make it a truncated screenshot (the boot's), and near-white frames a loading screen. A half-written record file no longer kills the runner: a grader record that does not parse is a dead boot of unknown cause. The classifier still gives s59-t33's table over the 138 census files.
 
 ## Open (written before the work)
 
@@ -13,3 +15,55 @@
   3. *Miss cases:* a check-not-loaded round that resets the dead-boot run; an unjudged planted miss read as a grader alarm (it did not run wrong, it did not run); a whole-boot cause read as one-course; `grader_alarm` changing for a check that ran and judged wrong.
   4. *Reads:* the reviewer's report (in this report's Close); s59-t33's report; `scripts/night.py` `BOOTED`, `dead_boots_in_a_row`, `dead_boots_stop`, `checks_not_loaded`; `scripts/boot_cause.py`; `scripts/deliver.py` `grade_planted_miss`; s59-t34's report (the grader hole).
   5. *Check:* affected tests pass with `-n 1`; the attack sequences' exits quoted; a fresh reviewer runs on the night.py and deliver.py diff before merge.
+
+## Close
+
+**The fresh reviewer's findings on s59-t33, verbatim (as the lead passed them on):**
+
+> "1. MEDIUM: a dead boot / check-not-loaded mix gets past both stop rules. `scripts/night.py:215` puts the new outcome in `BOOTED`, so `dead_boots_in_a_row` (:811-817) treats it as a boot that worked. The check-not-loaded stop (:842-846) needs its two rounds back to back among booted rounds, so a dead boot between them resets it. Each rule resets the other. ... `[D,D,C]×4` with swap high. Before: exit 4 after round 3 plus the swap wait. Now: exit 0 'plan finished', all 12 rounds, no swap wait, nothing handed out. `[D,C]×6`: same result. After one swap wait (swap low): `D×3, (C,D)×4, D`. Before: exit 4 at round 6 (the no-second-wait guard). Now: exit 0 after 12 rounds. With `--repeat`, this runs to the end of the window. C rounds are never judged (`met` is None), so the missed-twice rule can't catch them either. Fix: drop C from the filter in `dead_boots_in_a_row`, so C neither counts nor resets."
+>
+> "2. LOW: `scripts/boot_cause.py:261-262` picks D3 from the text 'stop changing' alone. So a settle-wait timeout ending 'unreadable frames: 27' reads D3, though the code counts a truncated screenshot (D4) as whole-boot when it is raised directly. A wait that saw only near-white frames reads D3 too."
+>
+> "3. LOW: `night.py:617`: `checks_not_loaded` calls `_json` with no `ValueError` guard. A corrupt file gives a JSONDecodeError out of `read_deliver`, then `finish_round`, and the runner dies."
+
+And the grader hole from s59-t34's report: `deliver.grade_planted_miss` passed a planted miss whose verdict was `unjudged`.
+
+- **What happened:** I reproduced all three findings first. The five sequences through the real `night.main` all ran to "plan finished" with exit 0 on s59-t33's code, and the reviewer's classifier probe read D3 for both of its messages. Then I wrote the tests, saw 22 of them fail on s59-t33's code, and made the four fixes. (1) One rule, `in_a_row`, now decides both runs: the last N rounds of a kind, with no played round after the first of them. Dead boots and checks not loaded each see through the other, and through rounds that did not boot. (2) The classifier reads a settle-wait timeout's own counts. (3) The night's file reader returns nothing for a file that does not parse, and a play record on disk that does not parse is now a failure of unknown cause in its place, not a record that was never there. (4) deliver treats `unjudged` like `no run` for the planted checks: never a pass. The night treats both as a check that did not run, never an alarm. No render, no adb, no upload, no live `scripts.night`.
+- **What changed:** `scripts/night.py` (`in_a_row`, `ENDS_A_RUN`, `CheckNotRun`, `check_not_run`, `checks_not_loaded`, `grader_alarm`, `_json`, the docstring); `scripts/deliver.py` (`NOT_RUN`, `grade_planted_miss`, `play_record`, `play_records`); `scripts/boot_cause.py` (`_settle_cause`); `README.md` (the night rules); tests `test_night.py`, `test_deliver.py`, `test_boot_cause.py`. Two s59-t33 tests pinned the old reset and are rewritten: `test_a_check_not_loaded_ends_a_run_of_dead_boots_and_is_no_dead_boot` (now `..._is_no_dead_boot` and `..._does_not_end_a_run_of_dead_boots`) and `test_checks_not_loaded_with_a_dead_boot_between_do_not_stop_the_night` (now `..._stop_the_night`). One `test_boot_cause` case had a settle-wait message with no counts. It now carries 20261208-014302.txt's real tail.
+- **Evidence:**
+  - Red first, on s59-t33's code with only the tests changed: `22 failed, 4 passed` (the 4 are pair cases that hold on both).
+  - The five sequences, `night.main` with the test fakes (`t37-seq/run_sequences.py` in the session scratchpad), before and after:
+
+    | Sequence | s59-t33 | now |
+    |---|---|---|
+    | `[D,D,C]x4`, swap high | exit 0 after 12 rounds, no wait | exit 4 after round 4 and the swap wait: dead rounds 1, 2, 4, swap over 10 GB for the hour |
+    | `[D,C]x6` | exit 0 after 12 rounds | exit 7 after round 4 (checks not loaded in rounds 2 and 4) |
+    | `D x3, (C,D)x4, D`, one swap wait (swap low) | exit 0 after 12 rounds | exit 7 after round 6 (checks not loaded in rounds 4 and 6) |
+    | `C,P,C` | exit 0, plan finished | exit 0, plan finished |
+    | `C,D,C` | exit 0, plan finished | exit 7 after round 3 |
+
+  - The reviewer's own attack file, pointed at this worktree: its four escape tests (`D_D_C_repeated_never_waits_never_stops`, `D_C_alternating_escapes_both_rules`, `after_a_wait_the_no_second_wait_guard_is_escaped`, `mostly_dead_boot_is_check_not_loaded`) now fail, which closes each escape. `alarm_not_masked` still passes, and the corrupt file reads `dead boot`. Its classifier probe: `unreadable-frames timeout -> D4 truncated screenshot`, `all-near-white timeout -> D2 a loading screen instead of the course`.
+  - Classifier over the census (`boot_cause screenshots/device_evidence .claude/worktrees/s59-t9/screenshots/device_evidence --skip 20261218`): `138 total, 138 files`, every count the same as s59-t33's table (C1 73, C3 2, D3 2, D4 1, ...). Tonight's 6 files outside the census: 5 A1, 1 D3, the same as before.
+  - Twelve mutants, each breaking one new rule (C resets the dead-boot run; a dead boot ends a run of checks; C ends a run of dead boots; unjudged is an alarm; unjudged passes the grader; a whole-boot try on an unjudged check is one course; an unjudged check with no tries is the boot's; unreadable frames read D3; the tolerance is ignored; only near-white frames read D3; an unreadable play record is dropped; a corrupt file crashes `_json`): 12 killed (`t37-mutants/run_mutants.py`).
+  - Affected tests (`affected_tests --base 99130ee`, 26 files, `-n 1`): `865 passed in 137.69s`.
+  - `ruff check` on the six changed Python files: all checks passed.
+  - `scripts.night --until 06:30 --dry-run` runs and writes no night folder.
+  - `s59-t37: in scope -- 16 files changed since open commit 99130ee, all declared`
+- **Decisions made inside the task:**
+  - The done check says `D x3, (C,D)x4, D` should stop "on the no-second-wait guard", and also that `C,D,C` stops on two checks not loaded. Both cannot hold: that sequence has C, D, C right after the wait, so it stops at round 6 with exit 7. The code before s59-t33 stopped at the same round, on the guard. The guard's own case is a new test, `D x3`, then D, C, D, D: exit 4 after round 7, "rounds 4, 6, 7, after a swap wait resumed the night". On s59-t33's code that sequence ran on.
+  - A swap wait does not reset the count of checks not loaded. Only a round that played does, as the brief says. Test: C, then D x3 and a wait that resumes, then C: exit 7.
+  - `ENDS_A_RUN` is a played round or a grader alarm, the two booted outcomes that are neither run's own kind. `BOOTED` stays, because `night_report` counts with it.
+  - A settle wait is D4 if any frame was unreadable, even when other frames kept changing. That keeps it whole-boot, which is the safe side ("a whole-boot cause read as one-course" is a miss case). It is D3 when a compared difference is over the message's own tolerance. It is D2 when frames were near-white and none compared changing. Otherwise it is unknown, which includes a message with no counts at all. No census file has such a message.
+  - An unjudged planted check uses s59-t33's test for one course, except that it needs no failed try: it loaded, so the boot answered. A whole-boot failed try before it loaded still makes the round a dead boot. A missing or unparseable record does too, because it says nothing.
+  - A round's `check not loaded` cause is its first check's first failed try's cause, or `unknown` when that check has none. So a round whose only check went unjudged carries cause `unknown` while not being a dead boot. That follows the brief. The detail says what happened: `planted check not judged: <code>: <the judge's why>`.
+  - `unjudged` is in `NOT_RUN` only for the planted checks. `decide_finish`'s other `unjudged` (a burst over several trails) needs two launch pads, and each planted course has one. Candidate rows are unchanged.
+  - A play record that does not parse becomes `{"error": "play record unreadable (...)"}` in `deliver.play_record`, the same shape `play_and_judge` uses for a code that was never played. It keeps its place in play order, so a later code's failure cannot stand in for the boot's first. Its cause reads `unknown`.
+  - The night's `_json` returns None for any file that does not parse, not only for the grader record. A corrupt `deliver.json` is now an `error` round, "deliver exit N with no readable deliver.json", and no longer a crash. It is the same fault the reviewer found, in the same function.
+  - The detail line changes only when a round has two checks that did not run, or an unjudged one. A single check that did not load reads exactly as in s59-t33.
+- **For the record:**
+  - decisions: s59-t37 refines morning item 4's mechanism (s59-t33). A `check not loaded` round neither counts toward nor resets a run of dead boots. Two of them stop the night (exit 7) with no played round between, whatever dead boots or swap wait came between. A planted check whose verdict is `unjudged` is not judged: never a pass, never a grader alarm. A settle-wait timeout is D3 only when compared frames kept changing; unreadable frames make it D4 and only near-white frames make it D2.
+  - observations: s59-t37's done check held two clauses that one sequence could not both meet (the guard and the `C,D,C` stop). A done check that names several sequences is worth running against itself before the work.
+  - observations: the brief said this branch lacked s59-t34. It has it: `1b944fa` is an ancestor of the open commit `99130ee`. The fix keys on the verdict `unjudged` anyway, as asked.
+  - plan item 20: the night's stop rules for a sick boot no longer reset each other (s59-t37).
+- **Friction:** The brief says agent shells refuse compound commands. Here `cd X; uv run ...` and a `$(...)` substitution both ran. I used `uv run --directory` and `git -C` everywhere else. `uv run --directory` built a `.venv` in the worktree on first use (gitignored, harmless, as `environment.md` says).
+- **Next:** A fresh reviewer on the `scripts/night.py` and `scripts/deliver.py` diff before merge (the done check's last item, which belongs to the session). Worth attacking: (a) a candidate row whose verdict is `unjudged` still counts as "a candidate played", both in `checks_not_loaded` and in s59-t1's "none of its candidates played" rule. (b) A round where 1 of 8 candidates played after a refused planted check is `check not loaded`, the reviewer's "mostly dead" case. It no longer hides dead boots, but it can stop the night with exit 7 where a swap wait might have helped. (c) An unjudged planted check with no frames.json is a dead boot; the real player always writes one.

@@ -61,16 +61,18 @@ Stop rules (D132, with Colby's s59 swap rule), each with its reason in night.jso
   round's uploads.json, deliver's own record; the next round's candidates must fit
   under it, and a probe round has none);
 - after a round: a grader alarm (deliver exit 5 where a grader check ran and
-  failed: the control, the planted miss or the planted level miss); a planted check
-  that did not load in the last two rounds that booted (below, s59-t33); a deliver
-  round's declared outcome missed twice running;
-- three dead boots in a row, of either kind: at the plan's end they stop the night,
-  since nothing is left to boot. Otherwise the window and the upload cap are checked
-  as before a round, then a swap wait starts (Colby, s59, call 1): swap (`sysctl -n
-  vm.swapusage`'s `used =`) and free memory are read at once and then every 5 minutes
-  for up to an hour, each check written to night.json's `swap_waits`. Swap at 10 GB or
-  less resumes the night and restarts the dead-boot count; swap still over 10 GB, or
-  unreadable, at the hour stops it. The window still ends the night during a wait.
+  failed: the control, the planted miss or the planted level miss); two checks not
+  loaded with no round played between (below, s59-t33, t37); a deliver round's
+  declared outcome missed twice running;
+- three dead boots in a row, of either kind, with no round played between (a check
+  not loaded neither counts nor ends the run, s59-t37): at the plan's end they stop
+  the night, since nothing is left to boot. Otherwise the window and the upload cap
+  are checked as before a round, then a swap wait starts (Colby, s59, call 1): swap
+  (`sysctl -n vm.swapusage`'s `used =`) and free memory are read at once and then
+  every 5 minutes for up to an hour, each check written to night.json's `swap_waits`.
+  Swap at 10 GB or less resumes the night and restarts the dead-boot count; swap still
+  over 10 GB, or unreadable, at the hour stops it. The window still ends the night
+  during a wait.
 - three more dead boots in a row after a wait resumed the night, with no round played
   since, stop it with no second wait (s59-t11): the wait did not cure them, so swap is
   not what kills these boots (an app update that preflight refuses, say). This is
@@ -91,14 +93,19 @@ in its round and stops nothing: the frames are kept, so it can be run again by h
 Each dead boot records its `cause` (s59-t33, Colby's morning item 4): the cause of
 the boot's first failed attempt, `scripts.boot_cause`'s classification of its error
 and the phone's log, beside that attempt's `evidence` file. A boot with no record of
-why is `unknown`. One exit-5 round is not a dead boot: the control played and passed,
-a planted check would not load for a cause about that one course (a refused screen,
-a loading screen, a course that never settled: `Cause.whole_boot` false, every try),
-and a candidate played after it. That round is `check not loaded`: it hands nothing
-out, is not judged on its outcome, and, as a boot that worked, ends a run of dead
-boots. Its cause is the check's. Two in a row, among the rounds that booted, stop the
-night with the codes and the screens. Every other exit-5 round with a check that
-could not run is a dead boot, whatever its cause: it feeds the swap wait as before.
+why is `unknown`, and so is a play record that does not parse (s59-t37). One exit-5
+round is not a dead boot: the control played and passed, a planted check did not run
+for a reason about that one course, and a candidate played after it. Either the check
+would not load (a refused screen, a loading screen, a course that never settled:
+`Cause.whole_boot` false, every try), or it loaded and its run was not judged, as play
+never started or had not ended (s59-t37: deliver no longer passes it). That round is
+`check not loaded`: it hands nothing out and is not judged on its outcome. Its cause
+is the check's first failed try's, or `unknown` when it had none. It is no dead boot,
+and it does not end a run of dead boots either: only a round that played does
+(s59-t37). Two of them with no round played between stop the night with the codes
+and the screens, whatever dead boots or swap wait came between. Every other exit-5
+round with a check that did not run is a dead boot, whatever its cause: it feeds the
+swap wait as before.
 
 night.json is rewritten when the night starts, when a round starts, after every round
 and at every swap check, so a crash loses no finished round. `--resume` carries on
@@ -137,14 +144,14 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, ClassVar
 
-from scripts.boot_cause import Cause, FailedAttempt, failed_attempts, first_failure
-from scripts.deliver import EXIT_SHORT, build_parser, play_records
+from scripts.boot_cause import Cause, failed_attempts, first_failure
+from scripts.deliver import EXIT_SHORT, NOT_RUN, build_parser, play_record, play_records
 from scripts.deliver import OUT as DELIVER_ROOT
 from scripts.night_coverage import mark_lists
 from scripts.probe_finish_frames import OUT as FRAMES_ROOT
 from scripts.render_door import SHARE_CODE
 from traxgen.__main__ import parse_pieces
-from traxgen.android import DEFAULT_SCREENSHOT_DIR
+from traxgen.android import DEFAULT_SCREENSHOT_DIR, FinishStatus
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 from traxgen.trail import FinishLabel
 from traxgen.types import TileKind
@@ -206,7 +213,8 @@ class Outcome(StrEnum):
     DEAD_BOOT = "dead boot"  # the boot could not run its grader, or load a probe's codes
     GRADER_ALARM = "grader alarm"  # a grader check ran and failed
     # The control played and passed, but a planted check would not load, for a cause
-    # about that one course (boot_cause, D1 to D3); a candidate played after it (s59-t33).
+    # about that one course (boot_cause, D1 to D3), or loaded and its run was not judged
+    # (s59-t37); a candidate played after it (s59-t33).
     CHECK_NOT_LOADED = "check not loaded"
     ERROR = "error"  # deliver failed outside its boot
     INTERRUPTED = "interrupted"  # the round never finished
@@ -532,7 +540,12 @@ def run_probe(argv: list[str], log: Path, results: Path) -> int:
 
 
 def _json(path: Path) -> object:
-    return json.loads(path.read_text()) if path.is_file() else None
+    """A file deliver wrote; None when it is missing or does not parse. A run killed
+    mid-write leaves one half-written, and the runner reads on past it (s59-t37)."""
+    try:
+        return json.loads(path.read_text()) if path.is_file() else None
+    except (OSError, ValueError):
+        return None
 
 
 def count_uploads(folder: Path) -> int:
@@ -550,9 +563,10 @@ def count_uploads(folder: Path) -> int:
 
 def grader_alarm(manifest: dict[str, Any]) -> bool:
     """A grader check ran and failed: the control loaded and rendered wrong, or the
-    planted miss played and was not rejected. A check that could not run (its load
-    failed) is the boot's fault. A manifest without per-check problems is an alarm:
-    unsure is a stop."""
+    planted miss played and was not rejected. A check that did not run (`NOT_RUN`: its
+    load failed, or its run was not judged, s59-t37) is no alarm: it did not run wrong,
+    it did not run. A manifest without per-check problems is an alarm: unsure is a
+    stop."""
     control = manifest.get("control") or {}
     # Every planted check deliver records (s58-t59): today's `planted_miss`, and any
     # other `planted_*` key such as s58-t20's `planted_level_miss`. `planted_miss` is
@@ -566,7 +580,7 @@ def grader_alarm(manifest: dict[str, Any]) -> bool:
     control_ran = control.get("error") is None
     if control_ran and control["problems"]:
         return True
-    return any(v.get("verdict") != "no run" and bool(v["problems"]) for v in planted.values())
+    return any(v.get("verdict") not in NOT_RUN and bool(v["problems"]) for v in planted.values())
 
 
 @dataclass(frozen=True)
@@ -594,13 +608,50 @@ def _dead_boot(folder: Path, detail: str, uploads: int) -> DeliverReading:
     return DeliverReading(Outcome.DEAD_BOOT, detail, uploads, cause=cause, evidence=evidence)
 
 
-def checks_not_loaded(folder: Path, manifest: dict[str, Any]
-                      ) -> list[tuple[str, FailedAttempt, Cause]] | None:
-    """The planted checks that did not load, when they are all that failed this boot's
-    grader: the control played and passed, every check that played passed, each that
-    did not failed every try for a cause about that one course (`Cause.whole_boot`
-    false), and a candidate played after them. Each as its code, first failed try and
-    that try's cause. None otherwise: the boot is dead, as before s59-t33."""
+@dataclass(frozen=True)
+class CheckNotRun:
+    """A planted check that did not run (deliver's `NOT_RUN`): it never loaded, or it
+    loaded and its run was not judged (s59-t37)."""
+
+    code: str
+    loaded: bool  # True: it loaded and its run was not judged; False: it never loaded
+    source: str  # the judge's why, for a run not judged
+    cause: Cause  # its first failed try's; unknown when it has none
+    evidence: str | None  # that try's evidence file
+    screen: str | None  # the screen that try saw instead of the course
+    one_course: bool  # its record says it was about that one course, not the boot
+
+    def line(self) -> str:
+        if self.loaded:
+            return f"planted check not judged: {self.code}: {self.source}"
+        screen = f", screen {self.screen!r}" if self.screen else ""
+        return f"planted check did not load: {self.code}: {self.cause}{screen}"
+
+
+def check_not_run(folder: Path, check: dict[str, Any]) -> CheckNotRun:
+    """One planted check that did not run, from its play record. It is about that one
+    course only when the record says so: no try failed for a cause about the boot
+    (`Cause.whole_boot`), and one that never loaded failed at least once. A record that
+    is missing or unreadable says nothing, so it is the boot's (s59-t37)."""
+    record = play_record(folder / str(check.get("folder", "")))
+    attempts = failed_attempts(record) if record is not None else []
+    causes = [a.cause() for a in attempts]
+    loaded = check.get("verdict") == FinishStatus.UNJUDGED.value
+    first = attempts[0] if attempts else None
+    return CheckNotRun(
+        code=str(check.get("code")), loaded=loaded, source=str(check.get("source", "")),
+        cause=causes[0] if causes else Cause.UNKNOWN,
+        evidence=None if first is None else first.evidence,
+        screen=None if first is None else first.screen,
+        one_course=(record is not None and not any(c.whole_boot for c in causes)
+                    and (loaded or bool(causes))))
+
+
+def checks_not_loaded(folder: Path, manifest: dict[str, Any]) -> list[CheckNotRun] | None:
+    """The planted checks that did not run, when they are all that failed this boot's
+    grader and each was about that one course (`CheckNotRun.one_course`): the control
+    played and passed, every check that ran passed, and a candidate played after them.
+    None otherwise: the boot is dead, as before s59-t33."""
     control = manifest.get("control") or {}
     if control.get("error") is not None or control.get("problems"):
         return None
@@ -610,23 +661,15 @@ def checks_not_loaded(folder: Path, manifest: dict[str, Any]
     for key, check in manifest.items():
         if not key.startswith("planted_") or not isinstance(check, dict):
             continue
-        if check.get("verdict") != "no run":
+        if check.get("verdict") not in NOT_RUN:
             if check.get("problems"):
                 return None
             continue
-        record = _json(folder / str(check.get("folder", "")) / "frames.json")
-        attempts = failed_attempts(record) if isinstance(record, dict) else []
-        causes = [a.cause() for a in attempts]
-        if not causes or any(c.whole_boot for c in causes):
+        not_run = check_not_run(folder, check)
+        if not not_run.one_course:
             return None
-        found.append((str(check.get("code")), attempts[0], causes[0]))
+        found.append(not_run)
     return found or None
-
-
-def _not_loaded(code: str, attempt: FailedAttempt, cause: Cause) -> str:
-    """One planted check that did not load: its code, the cause, the screen it saw."""
-    screen = f", screen {attempt.screen!r}" if attempt.screen else ""
-    return f"{code}: {cause}{screen}"
 
 
 def read_deliver(folder: Path, exit_code: int | None) -> DeliverReading:
@@ -644,12 +687,11 @@ def read_deliver(folder: Path, exit_code: int | None) -> DeliverReading:
                 return DeliverReading(Outcome.GRADER_ALARM, grader, uploads)
             unloaded = checks_not_loaded(folder, manifest)
             if unloaded is not None:
-                _code, attempt, cause = unloaded[0]
+                first = unloaded[0]
                 return DeliverReading(
                     Outcome.CHECK_NOT_LOADED,
-                    "the control played; planted check did not load: "
-                    + "; ".join(_not_loaded(*u) for u in unloaded),
-                    uploads, cause=cause, evidence=attempt.evidence)
+                    "the control played; " + "; ".join(u.line() for u in unloaded),
+                    uploads, cause=first.cause, evidence=first.evidence)
             return _dead_boot(folder, f"the boot could not run its grader: {grader}", uploads)
         rows = manifest.get("rows", [])
         if rows and all(r.get("verdict") == "no run" for r in rows):
@@ -673,8 +715,8 @@ def read_deliver(folder: Path, exit_code: int | None) -> DeliverReading:
     if all_up and not (folder / "played.json").is_file():
         return _dead_boot(folder, f"deliver exit {exit_code} in its boot, before played.json",
                           uploads)
-    return DeliverReading(Outcome.ERROR, f"deliver exit {exit_code} with no deliver.json",
-                          uploads)
+    return DeliverReading(Outcome.ERROR,
+                          f"deliver exit {exit_code} with no readable deliver.json", uploads)
 
 
 @dataclass(frozen=True)
@@ -808,13 +850,24 @@ def stop_before(rnd: Round, done: Sequence[RoundResult], now: datetime,
     return None
 
 
+# What ends a run of dead boots, or of checks not loaded: a boot that played (a grader
+# alarm stops the night anyway). Each run sees through the other's rounds and through
+# rounds that did not boot (s59-t37): a check not loaded neither counts toward nor ends
+# a run of dead boots, and a dead boot does not end a run of checks not loaded. When
+# each ended the other, a night of both reached neither stop.
+ENDS_A_RUN = frozenset({Outcome.PLAYED, Outcome.GRADER_ALARM})
+
+
+def in_a_row[R: RoundResult](done: Sequence[R], outcome: Outcome, n: int) -> list[R] | None:
+    """The last `n` rounds with `outcome`, when no round that ends a run came after the
+    first of them."""
+    run = [r for r in done if r.outcome is outcome or r.outcome in ENDS_A_RUN][-n:]
+    return run if len(run) == n and all(r.outcome is outcome for r in run) else None
+
+
 def dead_boots_in_a_row(done: Sequence[RoundResult]) -> list[RoundResult] | None:
-    """The last three rounds that booted, when all three were dead boots."""
-    booted = [r for r in done if r.outcome in BOOTED][-DEAD_BOOTS_IN_A_ROW:]
-    if (len(booted) == DEAD_BOOTS_IN_A_ROW
-            and all(r.outcome is Outcome.DEAD_BOOT for r in booted)):
-        return booted
-    return None
+    """The last three dead boots, when no round played after the first of them."""
+    return in_a_row(done, Outcome.DEAD_BOOT, DEAD_BOOTS_IN_A_ROW)
 
 
 def dead_boots_stop(dead: Sequence[RoundResult], rnd: Round | None,
@@ -833,17 +886,16 @@ def dead_boots_stop(dead: Sequence[RoundResult], rnd: Round | None,
 
 
 def stop_after(done: Sequence[Result]) -> tuple[Stop, str] | None:
-    """A rule the rounds so far have met: grader alarm, a planted check that did not
-    load in the last two rounds that booted, missed twice."""
+    """A rule the rounds so far have met: grader alarm, two checks not loaded with no
+    round played between (`in_a_row`), missed twice."""
     if not done:
         return None
     if done[-1].outcome is Outcome.GRADER_ALARM:
         return Stop.GRADER, f"round {done[-1].index}: {done[-1].detail}"
-    booted = [r for r in done if r.outcome in BOOTED][-CHECKS_NOT_LOADED_IN_A_ROW:]
-    if (len(booted) == CHECKS_NOT_LOADED_IN_A_ROW
-            and all(r.outcome is Outcome.CHECK_NOT_LOADED for r in booted)):
+    unloaded = in_a_row(done, Outcome.CHECK_NOT_LOADED, CHECKS_NOT_LOADED_IN_A_ROW)
+    if unloaded is not None:
         return Stop.CHECK_NOT_LOADED, "; ".join(
-            f"round {r.index}: {r.detail}" for r in booted)
+            f"round {r.index}: {r.detail}" for r in unloaded)
     judged = [r for r in done if isinstance(r, DeliverResult) and r.met is not None]
     judged = judged[-MISSES_IN_A_ROW:]
     if len(judged) == MISSES_IN_A_ROW and not any(r.met for r in judged):

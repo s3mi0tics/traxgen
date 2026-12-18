@@ -682,3 +682,4 @@ TASK-OPEN s59-t34 base=8d14560 scope=traxgen/android.py,tests/test_finish_burst.
 TASK-CLOSED s59-t32 DONE
 TASK-OPEN s59-t35 base=bebc636 scope=scripts/probe_launch_settle.py,tests/test_probe_launch_settle.py,allostatik/knowledge/docs/s59-launch-settle.md
 TASK-CLOSED s59-t34 DONE
+TASK-OPEN s59-t36 base=19e0f9f scope=scripts/emulator.py,tests/test_emulator.py

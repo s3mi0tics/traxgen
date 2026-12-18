@@ -9,7 +9,8 @@ reading asked for, and on the probe's `load_by_link`, the path that failed.
 
 The three screens, and the guard each one meets:
 - the build tutorial, an empty editor: the refused-screen signature;
-- a loading screen, mostly near-white: the near-white check;
+- a loading screen, mostly near-white: the near-white check, which since s58-t63
+  the load's poll applies before any frame is kept;
 - the launcher in front: the foreground check.
 
 All offline, through the same fake adb as the foreground tests: it records every
@@ -44,7 +45,6 @@ from tests.test_android_foreground import (
 from traxgen.android import (
     COORDS,
     FRAME_STABILITY_REQUIRED_SAMPLES,
-    OracleFrameError,
     RefusedScreenError,
     UiConditionTimeout,
     WrongForegroundAppError,
@@ -119,14 +119,18 @@ def test_load_course_waits_out_a_loading_screen(tmp_path: Path) -> None:
     assert out.read_bytes() == PNG_FRAME
 
 
-def test_load_course_still_refuses_a_loading_screen_at_the_capture(tmp_path: Path) -> None:
-    """Before s48 this check ran only inside the placement reading, so a finish-only
-    render would have pressed play on a loading screen. The poll does not replace
-    it: a screen that turns white after the poll settled is still refused."""
+def test_load_course_never_keeps_a_screen_that_turns_white_after_still_frames(
+    tmp_path: Path,
+) -> None:
+    """Before s48 the near-white check ran only inside the placement reading, so a
+    finish-only render would have pressed play on a loading screen. Since s58-t63
+    the frame kept must agree with the still frames before it, so a screen that
+    turns white after them is never kept: the load times out and keeps nothing."""
     settled = [PNG_FRAME] * FRAME_STABILITY_REQUIRED_SAMPLES
     fake = FakeAdb(screencap_pngs=(LINK_DIALOG, *settled, LOADING_FRAME))
-    with pytest.raises(OracleFrameError, match="near-white"):
+    with pytest.raises(UiConditionTimeout, match="near-white frames"):
         load_course(ctx_with(fake), "ABC1234567", tmp_path / "f.png", by_link=True)
+    assert not (tmp_path / "f.png").exists()
 
 
 def test_a_course_that_never_holds_still_times_out_naming_the_step(tmp_path: Path) -> None:
@@ -139,6 +143,42 @@ def test_a_course_that_never_holds_still_times_out_naming_the_step(tmp_path: Pat
     assert "last frame saved" in str(caught.value)
     assert not (tmp_path / "f.png").exists()
     assert [p.name.startswith("stable_wait_timeout") for p in tmp_path.iterdir()] == [True]
+
+
+def _control_with_banner(left: int | None) -> bytes:
+    """The control render at device size, with the tutorial's banner out to `left`.
+
+    Box and colour measured on 2026-12-08 (s58-t63): the night's grader capture
+    differed from the control only in x 1943-2236, y 29-166, mean colour
+    (211, 226, 234), and the build tutorial draws its banner in the same colour
+    on the same rows from x 160.
+    """
+    from PIL import Image, ImageDraw
+
+    img = Image.open(FRAMES / "control_KN6F459ZR3.png").convert("RGB")
+    img = img.resize((2400, 1080), Image.Resampling.NEAREST)
+    if left is not None:
+        ImageDraw.Draw(img).rectangle((left, 29, 2236, 166), fill=(212, 226, 235))
+    buffer = io.BytesIO()
+    img.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+CONTROL = _control_with_banner(None)
+BANNER_SLIDING = _control_with_banner(1943)  # the frame the night kept
+BANNER_OUT = _control_with_banner(160)
+NAMED = {CONTROL: "the control", BANNER_SLIDING: "the sliding banner", BANNER_OUT: "the banner"}
+
+
+@pytest.mark.parametrize("still", [CONTROL, BANNER_OUT], ids=["course", "banner"])
+def test_a_frame_that_moves_after_the_still_ones_is_not_kept(tmp_path: Path, still: bytes) -> None:
+    """2026-12-08 01:43: three still frames, then the frame kept showed the banner
+    sliding, and the control hashed wrong (s58-t63). Whether the still frames held
+    the course or the banner, the frame kept is one that holds still with them."""
+    frames = (LINK_DIALOG, *[still] * FRAME_STABILITY_REQUIRED_SAMPLES, BANNER_SLIDING, CONTROL)
+    fake = FakeAdb(screencap_pngs=frames)
+    out = load_course(ctx_with(fake), "KN6F459ZR3", tmp_path / "rendered.png", by_link=True)
+    assert NAMED.get(out.read_bytes()) == "the control"
 
 
 def test_the_link_dialog_that_never_shows_stops_the_load_before_any_tap(
@@ -252,18 +292,21 @@ def test_the_probe_refuses_a_loading_screen_at_the_load(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """At the load, not at the placement reading: that reading has its own near-white
-    check, and a probe that stops taking it must still refuse the frame."""
+    check, and a probe that stops taking it must still refuse the frame. The load's
+    poll refuses it (s58-t63), so no frame is kept and nothing is read."""
     read: list[Path] = []
     monkeypatch.setattr(probe_finish_frames, "detect_play_button_state", read.append)
     settled = [PNG_FRAME] * FRAME_STABILITY_REQUIRED_SAMPLES
     fake = FakeAdb(screencap_pngs=(MAIN_MENU_PNG, LINK_DIALOG, *settled, LOADING_FRAME))
-    with pytest.raises(OracleFrameError, match="near-white"):
+    with pytest.raises(UiConditionTimeout, match="near-white frames"):
         probe_finish_frames.load_by_link(ctx_with(fake), "ABC1234567", tmp_path)
     assert read == []
+    assert not (tmp_path / "rendered.png").exists()
 
 
-# The menu wait, the link's dialog poll, the stillness poll, then the course frame.
-COURSE_SCREENCAP = 2 + FRAME_STABILITY_REQUIRED_SAMPLES + 1
+# The menu wait, the link's dialog poll, then the stillness poll, whose last frame
+# is the course frame: one sample more than the default (s58-t63).
+COURSE_SCREENCAP = 2 + (FRAME_STABILITY_REQUIRED_SAMPLES + 1)
 
 
 def test_the_probe_refuses_the_launcher_after_the_capture(tmp_path: Path) -> None:

@@ -318,6 +318,23 @@ def test_a_still_loading_screen_does_not_end_the_wait() -> None:
     assert fake.screencaps_served == 5 + FRAME_STABILITY_REQUIRED_SAMPLES
 
 
+def test_the_wait_keeps_the_frame_that_ended_it_and_nothing_on_a_timeout(tmp_path: Path) -> None:
+    """The frame kept is the one that completed the still run (s58-t63). A timed-out
+    wait keeps nothing, so a load that times out fails rather than capturing."""
+    kept = tmp_path / "kept.png"
+    fake = FakeAdb(screencap_pngs=[MOVED, STILL, STILL, STILL, LOADING])
+    wait_for_stable_frame(ctx_with(fake), keep=kept)
+    assert kept.read_bytes() == STILL
+    assert fake.screencaps_served == 1 + FRAME_STABILITY_REQUIRED_SAMPLES  # no frame after it
+    kept.unlink()
+    with pytest.raises(UiConditionTimeout):
+        wait_for_stable_frame(
+            ctx_with(FakeAdb(screencap_pngs=[STILL, MOVED] * 50)), timeout=5.0, keep=kept,
+            timeout_frame_dir=tmp_path / "timeouts",
+        )
+    assert not kept.exists()
+
+
 def test_a_loading_screen_that_never_clears_times_out_saying_so() -> None:
     fake = FakeAdb(screencap_png=LOADING)
     with pytest.raises(UiConditionTimeout, match="near-white frames: 5"):

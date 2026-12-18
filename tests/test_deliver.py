@@ -707,11 +707,27 @@ def test_unverified_valid_codes_are_handed_out_labelled_after_the_verified(
     assert manifest["unverified"] == ["CODE000000"]
     labels = [r["label"] for r in manifest["rows"]]
     assert labels == ["unverified valid", "rejected", "verified", "unverified valid",
-                      "rejected", "verified"]
+                      "not played", "verified"]
     # a seen miss is never handed out, and the burst stays beside the label
     assert manifest["rows"][1]["delivered"] is False
     assert manifest["rows"][0]["label_burst"] == "burst says finished"
     assert manifest["rows"][0]["verdict"] == "finished"  # the old reading, unchanged
+
+
+@pytest.mark.parametrize(
+    ("record", "reason"),
+    [({"attempt": 2, "error": "RefusedScreenError: build tutorial"}, "never played"),
+     ({"attempt": 1, "frames": 0}, "no frames after play")],
+)
+def test_a_course_that_never_played_is_labelled_not_played_not_rejected(
+    six: list[deliver.Candidate], tmp_path: Path, record: dict[str, object], reason: str,
+) -> None:
+    """s59-t26: a load that failed is not a seen miss. The verdict stays `no run`, which
+    is what the planted-miss grader and `night.grader_alarm` key on."""
+    (tmp_path / "before.png").write_bytes(b"")
+    got = deliver.judge(six[0], tmp_path, record)
+    assert (got["verdict"], got["label"], got["label_reason"], got["delivered"]) == (
+        "no run", "not played", reason, False)
 
 
 def test_a_course_whose_goal_is_hidden_is_stored_in_the_goal_hidden_bucket(

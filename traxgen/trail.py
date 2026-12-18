@@ -727,18 +727,19 @@ def decide_finish(trail: TrailReading | None, burst: FinishReading) -> tuple[Fin
     return burst.status, f"by burst, a guess ({why})"
 
 
-# --- Three labels: verified, unverified valid, rejected (s57-t21) -----------------
+# --- Labels: verified, unverified valid, rejected (s57-t21), not played (s59-t26) --
 
 
 class FinishLabel(StrEnum):
-    """What a played course is, for handing it out (Colby, s57).
+    """What a course is, for handing it out (Colby, s57).
 
     The track rules outrank seeing the ending; the ending is for verification.
     """
 
     VERIFIED = "verified"  # its trail is seen to end in the goal
     UNVERIFIED_VALID = "unverified valid"  # rules pass, button active, the reader cannot tell
-    REJECTED = "rejected"  # its trail is seen to end elsewhere, or anything else fails
+    REJECTED = "rejected"  # it played, and its trail is seen to end elsewhere or a check fails
+    NOT_PLAYED = "not played"  # it never loaded, or no frame came after play
 
 
 # The labels a course may be handed out under, best first.

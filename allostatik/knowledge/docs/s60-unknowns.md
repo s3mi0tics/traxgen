@@ -1,6 +1,6 @@
 # The next unknowns, for the s60 night
 
-Written by s59-t16, 2026-12-17. Every count in the ranking is printed by `uv run python -m scripts.plan_unknowns`. s59-t18 added the paragraph on rails falling into a catch. s59-t32 added the day night's results (2026-12-18) and the follow-up boards.
+Written by s59-t16, 2026-12-17. Every count in the ranking is printed by `uv run python -m scripts.plan_unknowns`. s59-t18 added the paragraph on rails falling into a catch. s59-t32 added the day night's results (2026-12-18) and the follow-up boards. s59-t38 added the follow-up results and the step rule built from them.
 
 ## What the day night found
 
@@ -13,7 +13,49 @@ The four boards played on 2026-12-18, in `screenshots/night/20261218-120339`. Ea
 
 One thing the step-down board got wrong. This page said its shape was the search's commonest: a pad 2 up beside a basin, 13 of the 65. That count did not say which side of the basin faces the pad. Counted again with the side, those 13 turn the basin's closed side to the pad. The board turned the basin's open side to it. Only 3 of the 65 do that. So the refusal is real, but it covers 3 courses, not 13. The follow-up boards below test the closed sides.
 
-None of this is a rule yet. Each answer becomes a rule in its own task, after you say yes.
+Each answer becomes a rule in its own task, after you say yes. The step answers are the first: the rule is built on branch `s59-t38` (below). It waits for your yes.
+
+## The step rule (s59-t38)
+
+Built on branch `s59-t38`. It merges only when you say yes.
+
+The rule, in plain words. A launch pad stands higher than the piece beside one of its ports, and no rail joins them. Look at the lower piece's side that faces the pad.
+
+- That side takes no marble in. The pad sends no marble there. The checker reads it as if the two stood at one height: no connection.
+- That side takes a marble in. The app refuses the layout: the play button stays pale. The checker calls the course invalid.
+
+The boards it comes from, all played on 2026-12-18, each once:
+
+| Lower piece, side to the pad | Pad | Code | What the app did |
+|---|---|---|---|
+| Basin, open | 2 up | `UZZS7P4JUP` | refused |
+| Basin, open | 5 up | `G8N55XYU7J` | refused |
+| Curve, open | 2 up | `UNFJB7TCKU` | refused |
+| Basin, closed | 2 up | `FAMAHTUWHZ` | finished |
+| Curve, closed | 5 up | `JEQ3HSZ7WB` | finished |
+| Goal rail, closed | 2 up | `MEQGF78C5P` | finished |
+
+Every control finished. The checker now reads all eleven courses as the app played them.
+
+What stays as it was. A catch 6 below any piece beside it, entered by its side 5 or 3, is still a step into the catch. Any other piece higher than the one beside it is still unmeasured. So is a pad lower than its neighbour.
+
+What it changes:
+
+- **The search sample** (every 997th of 4,654,469 courses: 4,668). Before: 4,574 valid, 14 invalid, 80 unmeasured. After: 4,635 valid, 33 invalid, 0 unmeasured. All 80 moved: 61 to valid, 19 to invalid. No course that was valid or invalid changed.
+- **The 65 step courses.** 48 had a closed side to the pad. All 48 turn valid. 17 had an open side. All 17 turn invalid.
+- **The 15 switch courses.** Each had a switch below a raised pad, beside its port. The old checker counted that as a second marble reaching the switch. 13 turn the switch's closed side to the pad, and turn valid. 2 turn an open side to it, and turn invalid.
+- **The tracks saved in the app.** As the checker reads them, the rule touches none of the 674, and no verdict changes. Read through the tower census's what-if, with towers flattened, it touches 4. Each has a closed side below a raised pad, and these saved tracks work, which fits the rule. One turns valid (`4QYNXE8XPG`). Three stop on a later unknown instead. None turns invalid.
+- **The labelled runs** (244 on disk, played in the app). The rule touches none. No verdict changes.
+- **Every search course** (4,654,469). The rule touches 70,904 and changes every one of them, all unmeasured before: 56,036 turn valid, 14,868 turn invalid. No course that was valid or invalid changes.
+
+How far the boards reach. 33 of the 80 sample courses match a played board's piece and height exactly. The other 47 rest on the rule reaching further:
+
+- 25 have a played piece at a height its board did not use: a closed curve 2 up, an open curve 5 up, a closed basin or goal rail 5 up, a basin or goal rail 4 or 7 up;
+- 22 have a piece no board put below a pad: a switch (13 closed sides, 2 open), a threeway (3 open) or a cross (3 open, 1 closed).
+
+If you want those measured first, the next boards would be an open threeway, an open cross and a closed switch, each below a pad 2 up.
+
+`uv run python -m scripts.audit_checker_corpus --generated` prints the rule's changes over every search course. The plain audit prints them for the saved tracks.
 
 ## What this page is
 
@@ -52,6 +94,8 @@ The ranking sorts by the search pile first. Those are the courses deliver would 
 
 "About, of all" is the sample count times 997. It is an estimate.
 
+With the step rule (s59-t38), ranks 1 and 2 drop to 0 in the search sample. Their track counts stay. Those tracks hold other steps: a piece other than a launch pad above its neighbour.
+
 Ranks 1 and 2 show the same number in both track columns. Only tracks whose pieces all have rules get that far, and every piece with a rule is in your set.
 
 ## The four boards
@@ -89,6 +133,8 @@ What each outcome teaches:
 - The trail ends in the basin. A marble steps down that far into the piece beside it.
 - No trail. The pad loads no marble on that side. A lower piece beside it is not a connection.
 - The trail ends outside the basin. The marble loads and falls, then misses.
+
+With the follow-up boards below, this answer is a rule now: *The step rule (s59-t38)*, above.
 
 ### rail-over
 
@@ -205,6 +251,17 @@ What each outcome teaches, for each test on its own:
 - A pale play button. The app refuses a raised pad beside a lower piece, even a closed side.
 - A second trail, out of the pad's north-west side. The pad sends a marble toward the closed side too.
 
+Measured 2026-12-18, in `screenshots/night/20261218-131709`: the first outcome, for all three. Each test and each control finished, with one trail ending in the route's goal.
+
+```
+basin_closed FAMAHTUWHZ [FAMAHTUWHZ]: placement active; trail 1 of 1 trails end in a goal; burst finished (36 sparkles); reads as: finished; declared any
+basin_closed_control NDE5HB6N9V [NDE5HB6N9V]: placement active; trail 1 of 1 trails end in a goal; burst finished (13 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+curve_closed JEQ3HSZ7WB [JEQ3HSZ7WB]: placement active; trail 1 of 1 trails end in a goal; burst finished (27 sparkles); reads as: finished; declared any
+curve_closed_control DYF6XKBKGB [DYF6XKBKGB]: placement active; trail 1 of 1 trails end in a goal; burst finished (26 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+goal_rail_closed MEQGF78C5P [MEQGF78C5P]: placement active; trail 1 of 1 trails end in a goal; burst finished (25 sparkles); reads as: finished; declared any
+goal_rail_closed_control U5VXOOQ72S [U5VXOOQ72S]: placement active; trail 1 of 1 trails end in a goal; burst finished (16 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+```
+
 ### step-open
 
 One test. The pad stands 2 up. A curve sits on the plate beside it, its open side 2 to the pad. The curve leads on to the basin. 2 of the 65 have this exact shape, and 8 have an open curve side of any kind.
@@ -219,6 +276,13 @@ What each outcome teaches:
 - A white button and a trail ending in the basin. The marble steps down 2 into a curve. Then the refusal is about some pieces, not all.
 - A white button and a trail ending outside the basin. The marble loads and misses.
 
+Measured 2026-12-18, in `screenshots/night/20261218-131709`: the first outcome. The play button stayed pale.
+
+```
+curve_open UNFJB7TCKU [UNFJB7TCKU]: placement inactive; trail no trail beside any launch pad; burst unjudged (0 sparkles); reads as: refused: a pale play button, the app refuses the layout; declared any
+curve_open_control 8SQ8YRC5V6 [8SQ8YRC5V6]: placement active; trail 1 of 1 trails end in a goal; burst finished (32 sparkles); reads as: finished; declared finished: the trail ends in the GOAL_BASIN
+```
+
 ### The left BERNOULLI again
 
 The follow-up plan plays `53BGHGUWAD` and its control `KSI4JZPSIC` twice more. The judge prints every run of each code, the 2026-12-18 run first.
@@ -229,7 +293,7 @@ The follow-up plan plays `53BGHGUWAD` and its control `KSI4JZPSIC` twice more. T
 
 ## What gets no board, and why
 
-Two marbles at one switch. Which marble gets there first is the game's timing. No board turns that into a rule. The s58-t48 branch checks every order instead. That branch was waiting for a generated course to need it. One now does: about 1 in 300 of the search's courses hit this, with rails and the level on. s59-t5 counted none with them off.
+Two marbles at one switch. Which marble gets there first is the game's timing. No board turns that into a rule. The s58-t48 branch checks every order instead. That branch was waiting for a generated course to need it. s59-t16's sample found one: about 1 in 300 of the search's courses hit this, with rails and the level on. s59-t5 counted none with them off. With the step rule, none of the sample does: in all 15, the second marble came from a pad port beside a lower switch, and the rule now reads that step.
 
 Towers. A piece on a tower, the tower's height and rails to it are three unknowns at once. No track is held back by towers alone.
 

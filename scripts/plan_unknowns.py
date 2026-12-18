@@ -23,7 +23,8 @@ The ranking sorts by the search count, then the Colby-kind tracks, then all trac
 the search's courses are the ones deliver would hand out. An unknown is buildable from
 Colby's set where a course of his kinds holds it. `PLANS` says which board measures it,
 or why no single board can. A board never decides a rule: each test reads UNMEASURED on
-exactly its one rule, VALID with that rule lifted, and validates against his set.
+exactly its one rule, VALID with that rule lifted, and validates against his set, until a
+task builds the rule from its play; then it reads as the app played it (`Case.reads`).
 """
 
 from __future__ import annotations
@@ -231,8 +232,9 @@ class Plan:
 
 PLANS: Mapping[str, Plan] = {
     SIDE_BY_SIDE: Plan(("step-down", "step-closed", "step-open"),
-                       "a launch pad 2 or 5 up beside a lower piece: an open basin side, "
-                       "closed basin, CURVE and GOAL_RAIL sides, an open CURVE side"),
+                       "measured for a launch pad above the piece beside it (s59-t38): a "
+                       "closed side is no connection, an open one is refused. What is left: "
+                       "a pad below its neighbour, and any other piece above one"),
     "a second marble at a switch": Plan(
         (), "no board makes it a rule: which marble reaches the switch first is the app's "
         "timing. s58-t48's state search checks every order instead (branch s58-t48)"),
@@ -478,7 +480,9 @@ def bernoulli_carries(course: Course) -> TrackVerdict:
 @dataclass(frozen=True)
 class Case:
     """One course. A test has `refusal`, its UNMEASURED reason with cells blanked (the audit's
-    `detail`); a control has None and reads VALID."""
+    `detail`); a control has None and reads VALID. `reads` is what a test reads once a task
+    has built its rule from the play: VALID where it finished, INVALID where the app refused
+    it; None while the rule is unbuilt."""
 
     name: str
     make: Callable[[], Course]
@@ -486,6 +490,7 @@ class Case:
     code: str | None
     declared: str
     refusal: str | None = None
+    reads: TrackStatus | None = None
 
 
 @dataclass(frozen=True)
@@ -508,10 +513,12 @@ BOARDS: tuple[Board, ...] = (
         (
             Case("step2", lambda: pad_beside_goal("unknowns-step2", 2),
                  "18cc693a128efa36a81f62d374d89fed990ff9606c72bf7315db46cfa9456e5e", "UZZS7P4JUP",
-                 "any", "pieces side by side at heights 2 and 0: unmeasured"),
+                 "any", "pieces side by side at heights 2 and 0: unmeasured",
+                 TrackStatus.INVALID),
             Case("step5", lambda: pad_beside_goal("unknowns-step5", 5),
                  "86fd67c062d93f673e25e80c1d47cbbcc975b198f2ea969511e8f7c610c4d412", "G8N55XYU7J",
-                 "any", "pieces side by side at heights 5 and 0: unmeasured"),
+                 "any", "pieces side by side at heights 5 and 0: unmeasured",
+                 TrackStatus.INVALID),
             Case("step0", lambda: pad_beside_goal("unknowns-step0", 0),
                  "d14983fc5574a03d1c22b55b5b0fe62c73cbce740c7d4537986a1bf71dc16031", "PKASEE5GTD",
                  FINISH),
@@ -579,7 +586,8 @@ BOARDS: tuple[Board, ...] = (
             Case("basin_closed",
                  lambda: closed_beside("unknowns-basin-closed", K.GOAL_BASIN, 3, 2, 0),
                  "92f0f2e172f7cdc94378848a67a36612054591f01f9802108ee026dbb2e7f9ce", "FAMAHTUWHZ",
-                 "any", "pieces side by side at heights 2 and 0: unmeasured"),
+                 "any", "pieces side by side at heights 2 and 0: unmeasured",
+                 TrackStatus.VALID),
             Case("basin_closed_control",
                  lambda: closed_beside("unknowns-basin-closed-control", K.GOAL_BASIN, 3, 2, 2),
                  "d38dd76fdac03418ec0054ae5812d2f84b43b00c3d4775da8796bb649c5e6456", "NDE5HB6N9V",
@@ -587,7 +595,8 @@ BOARDS: tuple[Board, ...] = (
             Case("curve_closed",
                  lambda: closed_beside("unknowns-curve-closed", K.CURVE, 1, 5, 0),
                  "26c38fbfb45356411f79b77b03fbaf404d642c788f8f5515ba2e0acf3d7d1ed7", "JEQ3HSZ7WB",
-                 "any", "pieces side by side at heights 5 and 0: unmeasured"),
+                 "any", "pieces side by side at heights 5 and 0: unmeasured",
+                 TrackStatus.VALID),
             Case("curve_closed_control",
                  lambda: closed_beside("unknowns-curve-closed-control", K.CURVE, 1, 5, 5),
                  "ed9f478a45858adc476561680cda455013918cba070bf66cb23ed8754a58be0e", "DYF6XKBKGB",
@@ -595,7 +604,8 @@ BOARDS: tuple[Board, ...] = (
             Case("goal_rail_closed",
                  lambda: closed_beside("unknowns-goal-rail-closed", K.GOAL_RAIL, 3, 2, 0),
                  "6a8d0aa70a009259e58d9203df90f07aba8d286fda43286be5011e99576b3181", "MEQGF78C5P",
-                 "any", "pieces side by side at heights 2 and 0: unmeasured"),
+                 "any", "pieces side by side at heights 2 and 0: unmeasured",
+                 TrackStatus.VALID),
             Case("goal_rail_closed_control",
                  lambda: closed_beside("unknowns-goal-rail-closed-control", K.GOAL_RAIL, 3, 2, 2),
                  "97a1d4d73041095af37a6f9bbe44121303594b3836c0c4367bb8ba06e3615ef6", "U5VXOOQ72S",
@@ -613,7 +623,8 @@ BOARDS: tuple[Board, ...] = (
         (
             Case("curve_open", lambda: open_curve("unknowns-curve-open", 2),
                  "de5de5d5e71c5a22cf75bccb96126b43f98f51e50e3bab28fb063c320379323b", "UNFJB7TCKU",
-                 "any", "pieces side by side at heights 2 and 0: unmeasured"),
+                 "any", "pieces side by side at heights 2 and 0: unmeasured",
+                 TrackStatus.INVALID),
             Case("curve_open_control", lambda: open_curve("unknowns-curve-open-control", 0),
                  "7e03e5bb511eddd9edea1f1035fdd874f23a58c2105faf7191300e4034bde754", "8SQ8YRC5V6",
                  FINISH),
@@ -644,9 +655,10 @@ def problems(b: Board, case: Case, course: Course) -> list[str]:
     """Why the case is not ready to play: empty when it isolates its one unknown."""
     out = errors(course)
     plain = check_course(course)
-    if case.refusal is None:
-        if plain.status is not TrackStatus.VALID:
-            out.append(f"control reads {plain.status.name}: {plain.reason}")
+    expected = TrackStatus.VALID if case.refusal is None else case.reads
+    if expected is not None:
+        if plain.status is not expected:
+            out.append(f"reads {plain.status.name} ({plain.reason}), not {expected.name}")
         return out
     if plain.status is not TrackStatus.UNMEASURED or detail(plain.reason) != case.refusal:
         out.append(f"reads {plain.status.name} ({plain.reason}), not '{case.refusal}'")

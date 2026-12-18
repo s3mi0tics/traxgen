@@ -26,7 +26,10 @@ Since s55-t12, tiles may stand on stackers and STRAIGHT rails join them
 piece's side when it runs down or flat within its length's limit; past the
 limit the app does not draw it, so it is no connection; rising, the marble
 does not finish. Pieces side by side join only at the same height; side by
-side at different heights reads UNMEASURED. Anything else in a course --
+side at different heights reads UNMEASURED, except a CATCH stepped into (s55-t26)
+and, since s59-t38, a launch pad above the piece beside its port: no connection where
+that piece's side to the pad takes no marble in, and a layout the app refuses where it
+takes one in (PAD_ABOVE_OPEN_SIDE). Anything else in a course --
 another piece, a stacked cell, a pillar, a wall, a raised layer, another rail
 kind, a rail end on a pillar or above a piece's ground port -- reads UNMEASURED.
 
@@ -114,6 +117,14 @@ DOWN = 6
 # it by its side 5 or 3 (s55-t26, one run each).
 CATCH_EXIT = 2
 CATCH_SIDE_ENTRANCES = frozenset({5, 3})
+# A launch pad above the piece beside one of its ports, joined by no rail (s59-t38, the
+# step boards in scripts/plan_unknowns.py, played 2026-12-18). Where that piece's side to
+# the pad takes no marble in, the pad loads none there, as at one height: a GOAL_BASIN
+# below a pad 2 up (`FAMAHTUWHZ`), a CURVE below one 5 up (`JEQ3HSZ7WB`), a GOAL_RAIL below
+# one 2 up (`MEQGF78C5P`), each finished by its other route. Where that side takes a marble
+# in, the play button stayed pale: a GOAL_BASIN below a pad 2 and 5 up (`UZZS7P4JUP`,
+# `G8N55XYU7J`), a CURVE below one 2 up (`UNFJB7TCKU`). The CATCH step above stays a join.
+PAD_ABOVE_OPEN_SIDE = "the app refuses the layout (s59-t38)"
 LEVEL_KINDS = frozenset({LayerKind.LARGE_LAYER})
 # A baseplate's layer_height: traxgen writes 0.0 and the app saves -0.2, and `heights`
 # reads both as the ground. s58-t10: 5,052 app-saved baseplates at -0.2, none at
@@ -580,6 +591,16 @@ class _Walk:
 
     def launch(self, starter: PlacedTile) -> TrackVerdict:
         through = self.rules[starter.kind](starter, None, self.board)
+        # Decided before any route: the app plays none of the course (s59-t38).
+        for side in sorted(through.exits):
+            door, _blocked, behind = self._across(starter, side)
+            if self._pad_step(starter, side, behind) and self._accepts(starter, side):
+                return TrackVerdict(
+                    TrackStatus.INVALID,
+                    f"a launch pad {self._height(starter)} up beside a {behind.kind.name} at "
+                    f"{door.height} whose side to it takes a marble in: {PAD_ABOVE_OPEN_SIDE}",
+                    door,
+                )
         marked = False
         if any(t.kind in SWITCH_KINDS for t in self.by_cell.values()):
             ports = [e for e in sorted(through.exits) if self._accepts(starter, e)]
@@ -762,18 +783,36 @@ class _Walk:
     def _unmeasured_step(self, tile: PlacedTile, side: int, behind: PlacedTile) -> str | None:
         """Why stepping from `tile` by `side` into the piece beside it is outside what was
         measured: pieces side by side at different heights, except into a CATCH
-        CATCH_STEP_GAP lower by its side 5 or 3 (s55-t26). Rails and drops are not steps."""
+        CATCH_STEP_GAP lower by its side 5 or 3 (s55-t26), and from a launch pad into a side
+        that takes no marble in, read as at one height (s59-t38). Rails and drops are not
+        steps."""
         here = (tile.world_pos.y, tile.world_pos.x)
         if side == DOWN or (here, side) in self.rails:
             return None
         high, low = self._height(tile), self._height(behind)
-        if high == low:
+        if high == low or self._catch_step(tile, side, behind):
             return None
-        entered = ((side + 3) % 6 - behind.hex_rotation) % 6
-        if (behind.kind is TileKind.CATCH and high - low == CATCH_STEP_GAP
-                and entered in CATCH_SIDE_ENTRANCES):
+        if self._pad_step(tile, side, behind) is False:
             return None
         return f"pieces side by side at heights {high} and {low}: unmeasured"
+
+    def _catch_step(self, tile: PlacedTile, side: int, behind: PlacedTile) -> bool:
+        """A CATCH CATCH_STEP_GAP below `tile`, entered by its side 5 or 3 (s55-t26)."""
+        entered = ((side + 3) % 6 - behind.hex_rotation) % 6
+        return (behind.kind is TileKind.CATCH
+                and self._height(tile) - self._height(behind) == CATCH_STEP_GAP
+                and entered in CATCH_SIDE_ENTRANCES)
+
+    def _pad_step(self, tile: PlacedTile, side: int, behind: PlacedTile | None) -> bool | None:
+        """For a launch pad above the piece beside it, joined by no rail: whether that piece's
+        side to the pad takes a marble in (s59-t38). None for any other pair, and for the
+        CATCH step."""
+        here = (tile.world_pos.y, tile.world_pos.x)
+        if (tile.kind is not TileKind.STARTER or behind is None or (here, side) in self.rails
+                or self._height(tile) <= self._height(behind)
+                or self._catch_step(tile, side, behind)):
+            return None
+        return self.rules[behind.kind](behind, (side + 3) % 6, self.board).accepts
 
     def _accepts(self, tile: PlacedTile, side: int) -> bool:
         """Whether the piece across `side` (beside it, or at a rail's far end) is on its

@@ -7,16 +7,19 @@ Path: traxgen/tests/test_plan_unknowns.py
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
 import pytest
 
 import scripts.plan_unknowns as pu
-from scripts.height_pieces import E, build, off, rot_for, starter_rot
+from scripts.height_pieces import NE, E, W, build, off, rot_for, starter_rot
 from scripts.height_pieces import Test as Layout
 from scripts.night import ProbeRound, load_plan
+from traxgen.domain import Course
 from traxgen.parser import parse_course
+from traxgen.route_search import basin_rotation
 from traxgen.serializer import serialize_course
 from traxgen.track_graph import TrackStatus, check_course
 from traxgen.trail import layout_and_hidden
@@ -26,6 +29,18 @@ PLANS_DIR = Path(pu.__file__).resolve().parent / "night_plans"
 PLAN_FILES = ("s60-unknowns.json", "s59-followup.json")
 CASES = [(b, c) for b in pu.BOARDS for c in b.cases]
 BUILT = {c.name: c.make() for _, c in CASES}
+
+
+def raised_curve(basin_rot: int) -> Course:
+    """A pad and a CURVE 2 up at one height, then a step down 2 into a GOAL_BASIN: a step from
+    a piece that is not a launch pad, which no board has measured (s59-t38)."""
+    return build(Layout("raised-curve", ((K.STARTER, (0, 0), starter_rot(E), 2),
+                                         (K.CURVE, off(E), rot_for(2, W), 2),
+                                         (K.GOAL_BASIN, off(E, NE), basin_rot, 0))))[1]
+
+
+TOWARD = raised_curve(basin_rotation(NE))  # the basin's open side to the curve
+AWAY = raised_curve(basin_rotation(NE) + 1)  # its closed side
 
 
 @pytest.mark.parametrize(("b", "case"), CASES, ids=[c.name for _, c in CASES])
@@ -38,11 +53,13 @@ def test_each_course_is_pinned_uploaded_and_ready(b: pu.Board, case: pu.Case) ->
     assert pu.problems(b, case, course) == []
 
 
-def test_tests_read_unmeasured_on_their_rule_and_controls_valid() -> None:
+def test_tests_read_unmeasured_on_their_rule_or_as_played_and_controls_valid() -> None:
     for b, case in CASES:
         verdict = check_course(BUILT[case.name])
         if case.refusal is None:
             assert verdict.status is TrackStatus.VALID, case.name
+        elif case.reads is not None:
+            assert verdict.status is case.reads, case.name
         else:
             assert verdict.status is TrackStatus.UNMEASURED, case.name
             assert pu.detail(verdict.reason) == case.refusal, case.name
@@ -52,7 +69,7 @@ def test_tests_read_unmeasured_on_their_rule_and_controls_valid() -> None:
 def test_each_lift_lifts_its_own_rule_and_no_other() -> None:
     """Every other rule's lift leaves a test UNMEASURED: no lift passes everything."""
     for b, case in CASES:
-        if case.refusal is None:
+        if case.refusal is None or case.reads is not None:
             continue
         for other in pu.BOARDS:
             if other.lift is not b.lift:
@@ -62,10 +79,9 @@ def test_each_lift_lifts_its_own_rule_and_no_other() -> None:
 
 def test_a_lift_still_reads_the_course() -> None:
     """Lifted, a step into a basin turned away is a dead end, not VALID."""
-    away = build(Layout("away",((K.STARTER, (0, 0), starter_rot(E), 2),
-                               (K.GOAL_BASIN, off(E), 0, 0))))[1]
-    assert check_course(away).status is TrackStatus.UNMEASURED
-    assert pu.step_joins(away).status is TrackStatus.INVALID
+    assert check_course(AWAY).status is TrackStatus.UNMEASURED
+    assert pu.step_joins(AWAY).status is TrackStatus.INVALID
+    assert pu.step_joins(TOWARD).status is TrackStatus.VALID
 
 
 def test_the_trail_reader_reads_each_course_with_its_goal_in_view() -> None:
@@ -88,22 +104,22 @@ def test_each_step_control_is_its_test_with_one_height_changed(name: str) -> Non
         after = sorted(tile_heights(BUILT[f"{test.name}_control"]))
         changed = [(a, b) for a, b in zip(before, after, strict=True) if a != b]
         assert len(changed) == 1, test.name
-        (kind, cell, _), (kind2, cell2, up) = changed[0]
-        step = pu.step_of(BUILT[test.name], check_course(BUILT[test.name]))
-        assert (kind, cell) == (kind2, cell2) and step is not None
-        assert up == (step.high_up if kind is step.low else step.low_up), test.name
+        (kind, cell, was), (kind2, cell2, now) = changed[0]
+        high, low = (int(h) for h in re.findall(r"heights (\d+) and (\d+)", test.refusal)[0])
+        assert (kind, cell) == (kind2, cell2) and {was, now} == {high, low}, test.name
 
 
 def test_step_of_names_the_lower_piece_and_whether_its_side_takes_a_marble() -> None:
-    away = build(Layout("away", ((K.STARTER, (0, 0), starter_rot(E), 2),
-                                 (K.GOAL_BASIN, off(E), 0, 0))))[1]
-    toward = BUILT["step2"]
-    assert pu.step_of(toward, check_course(toward)) == pu.Step(K.STARTER, 2, K.GOAL_BASIN, 0,
-                                                               2, True)
-    assert pu.step_of(away, check_course(away)) == pu.Step(K.STARTER, 2, K.GOAL_BASIN, 0,
-                                                           3, False)
-    form = pu.form_of(toward, check_course(toward))
-    assert form == "STARTER 2 beside GOAL_BASIN 0, its side 2 open"
+    # The basin is entered from the SW, world side 4: its side 4 - rotation faces the curve.
+    entered = (NE + 3) % 6
+    toward, away = (entered - basin_rotation(NE)) % 6, (entered - basin_rotation(NE) - 1) % 6
+    assert pu.step_of(TOWARD, check_course(TOWARD)) == pu.Step(K.CURVE, 2, K.GOAL_BASIN, 0,
+                                                               toward, True)
+    assert pu.step_of(AWAY, check_course(AWAY)) == pu.Step(K.CURVE, 2, K.GOAL_BASIN, 0,
+                                                           away, False)
+    form = pu.form_of(TOWARD, check_course(TOWARD))
+    assert form == f"CURVE 2 beside GOAL_BASIN 0, its side {toward} open"
+    assert pu.step_of(BUILT["step2"], check_course(BUILT["step2"])) is None  # measured now
     assert pu.step_of(BUILT["bernoulli_left"], check_course(BUILT["bernoulli_left"])) is None
 
 
@@ -146,24 +162,25 @@ def test_search_tally_checks_every_stride_th_course_only() -> None:
     def maker(name: str):
         def make():
             built.append(name)
-            return BUILT[name]
+            return {**BUILT, "raised_curve": TOWARD}[name]
         return make
 
-    names = ["step2", "step0", "step5", "bernoulli_left"]
+    names = ["step2", "step0", "raised_curve", "bernoulli_left"]
     tally = pu.search_tally([maker(n) for n in names], stride=2)
     assert (tally.candidates, tally.checked, built) == (4, 2, ["step0", "bernoulli_left"])
     assert tally.statuses == Counter({"VALID": 1, "UNMEASURED": 1})
 
     every = pu.search_tally([maker(n) for n in names], stride=1)
-    assert every.labels[pu.SIDE_BY_SIDE] == 2
-    assert sum(every.forms[pu.SIDE_BY_SIDE].values()) == 2
-    assert sorted(s.high_up for s in every.steps.elements()) == [2, 5]
+    assert every.statuses == Counter({"INVALID": 1, "VALID": 1, "UNMEASURED": 2})
+    assert every.labels[pu.SIDE_BY_SIDE] == 1
+    assert sum(every.forms[pu.SIDE_BY_SIDE].values()) == 1
+    assert [s.high for s in every.steps.elements()] == [K.CURVE]
     # The corpus' word for it: one row per unknown across both pools.
     assert every.labels["BERNOULLI_SMALL_LEFT rails"] == 1
 
 
 def test_corpus_tally_counts_whole_course_and_walk_reasons() -> None:
-    tally = pu.corpus_tally([BUILT["step2"], BUILT["bernoulli_left"], BUILT["step0"]])
+    tally = pu.corpus_tally([TOWARD, BUILT["bernoulli_left"], BUILT["step0"]])
     assert (tally.tracks, tally.colby_tracks) == (3, 3)
     assert tally.labels[pu.SIDE_BY_SIDE] == 1
     assert tally.labels["BERNOULLI_SMALL_LEFT rails"] == 1

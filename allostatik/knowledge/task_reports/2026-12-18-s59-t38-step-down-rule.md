@@ -1,6 +1,8 @@
 # s59-t38 — the step-down rule measured on 2026-12-18, built on a branch for Colby's yes
 
-**Status:** open
+**Status:** STOPPED — needs a task that declares `tests/test_tower_census.py`: its test `test_the_what_if_walk_gets_in_and_stops_on_an_unmeasured_step` pins `heights 33 and 3`, a closed basin side below a pad that the rule now reads as no connection, so the walk stops at `heights 32 and 8`. Everything else in the done check holds.
+
+**In one paragraph:** The checker now reads a launch pad that stands above the piece beside one of its ports the way the app played it on 2026-12-18. If that piece's side to the pad takes no marble in, the pad sends none there, as at one height. If it takes one in, the app refuses the layout, and the course is INVALID before any route is walked. All eleven step board courses read as played; each new test fails on main. In the search sample every one of the 80 UNMEASURED courses moves, 61 to VALID and 19 to INVALID, and nothing else changes: the 65 steps, and also the 15 "second marble at a switch" courses, which were pads standing above a switch. Over every search course the rule changes 70,904 of 4,654,469, all UNMEASURED before: 56,036 to VALID, 14,868 to INVALID. No labelled run and no saved course changes as the checker reads them. 33 of the 80 moves match a played board's piece and height; the rest lean on the rule reaching other heights and pieces. One test outside the scope pins the old stopping point of a saved course's tower what-if, so the task stops for a task that may change it. The branch merges only on Colby's yes.
 
 ## Open (written before the work)
 
@@ -13,3 +15,45 @@
   3. *Miss cases:* a rule wider than measured (a raised piece other than a launch pad, a CATCH step changed); an open side read from the pad's side rather than the lower piece's; counts quoted from s59-t16 instead of re-run.
   4. *Reads:* round judge outputs in `screenshots/night/20261218-120339/round_04_judge.txt` and `screenshots/night/20261218-131709/round_01_judge.txt`, `round_02_judge.txt`; `scripts/plan_unknowns.py` builders; `traxgen/track_graph.py`.
   5. *Check:* affected tests pass with `-n 1`; the three audits' before/after counts quoted; the doc's step-down section updated with the measured rule and what it changes.
+- **Outcomes declared before any live run:** none, because there is no live run.
+
+## Close
+
+- **What happened:**
+  - Read the three judge outputs. The six tests and five controls played once each. Closed sides finished with one trail into the route's goal. Open sides kept the play button pale.
+  - Built the rule in `track_graph._Walk`. A new `_pad_step` answers, for a launch pad above the piece beside one of its ports (no rail, not the CATCH step), whether that piece's side to the pad takes a marble in, by that piece's own rule. `_unmeasured_step` reads a closed side as at one height, so `_accepts` says no connection. `launch` refuses the course INVALID before walking any route when a joined port has an open side below the pad. The CATCH step moved into `_catch_step`, unchanged.
+  - Exported main at 6d3769f to the scratchpad and ran it with the worktree's venv, `__file__` checked, for every "before".
+  - The sample moved more than the 65 steps. All 80 sampled UNMEASURED courses moved, the 15 "second marble at a switch" ones too. In each of those, the switch was the lower piece beside a raised pad's port. The old checker counted that port as a marble route into the switch, because `_accepts` answered yes for any unmeasured step.
+  - `audit_checker_corpus --generated` could not see this rule: it checks only courses the s58-t16 refusal fires on. It now watches the rule on every course and re-checks the ones it fires on with the rule lifted (`before_s59_t38`). The plain audit prints the same line for the saved tracks.
+  - The affected tests found one failure outside the scope: `tests/test_tower_census.py::test_the_what_if_walk_gets_in_and_stops_on_an_unmeasured_step` pins the reason `pieces side by side at heights 33 and 3`. In that saved course (`6ZFQ83RUN3`, "2 Tracks in One"), read through the tower what-if, a pad 33 up stands above a GOAL_BASIN at 3 whose closed side 5 faces it. The rule reads that as no connection, and the walk now stops at `heights 32 and 8`. The rule is doing what it says. The test file is not in this task's scope, so it is left failing and the task stops.
+- **What changed:** `traxgen/track_graph.py` (`PAD_ABOVE_OPEN_SIDE`, `_pad_step`, `_catch_step`, the launch refusal, the closed-side lift); `tests/test_track_graph.py` (the eleven step board courses as played, a closed side alone, the refusal before any route, the CATCH step under a pad); `scripts/plan_unknowns.py` (`Case.reads`, `problems`, the six tests' readings, the step plan's text); `tests/test_plan_unknowns.py` (a raised CURVE step for the tests that need a step still unmeasured); `scripts/audit_checker_corpus.py` (`before_s59_t38`, `pad_step_verdicts`, `PadSteps`, both reports); `tests/test_audit_checker_corpus.py` (one test); `allostatik/knowledge/docs/s60-unknowns.md` (the follow-up results, the step rule section, the ranking note, the two-marble paragraph).
+- **Evidence:**
+  - `s59-t38: in scope -- 8 files changed since open commit 6d3769f, all declared`
+  - Affected tests (`scripts.affected_tests --base 6d3769f`, 76 files, `-n 1`): 2,044 passed, 1 failed, in 705 s. The failure is the tower census pin above.
+  - The new tests on main's code (6d3769f, the constant inlined): 8 of 16 fail, each `UNMEASURED is not INVALID/VALID`: the six test boards, the closed side alone, the refusal before any route. The 5 controls, the table check and the 2 CATCH guards pass on main by design.
+  - Mutants, each killed: no launch refusal, 4 fail; no CATCH exclusion in `_pad_step`, 2 fail; open or closed read from the pad's side instead of the lower piece's, 7 fail.
+  - The lift is exact: main's `check_course` and the branch's `before_s59_t38` agree in status and reason on 4,912 courses (the 4,668 sampled and 244 labelled), 0 differences.
+  - `plan_unknowns`, sampled search (4,668 of 4,654,469): before VALID 4,574, INVALID 14, UNMEASURED 80; after VALID 4,635, INVALID 33, UNMEASURED 0. The rule fires on exactly the 80: 61 to VALID, 19 to INVALID, no other course changes. The 65 steps: 48 closed to VALID, 17 open to INVALID. The 15 switch courses: 13 closed to VALID, 2 open to INVALID. All 18 board courses read `ready`.
+  - `audit_checker_corpus` (app-saved, 674): output identical but for the new line `app-saved: s59-t38's rule fires on none`. On every audit rung and plan_unknowns' towers-modelled reading it fires on 0. Through `tower_census.what_if_walk` it fires on 4, each a closed side: `4QYNXE8XPG` UNMEASURED to VALID; `45V9XEIGR3`, `6ZFQ83RUN3`, `D3GNDIXC9M` stop on a later unknown. None turns INVALID.
+  - `audit_checker_corpus --generated` (23 min): `search: s59-t38's rule fires on 70904, changes 70904: UNMEASURED -> INVALID 14868; UNMEASURED -> VALID 56036`. The labelled runs (252 on disk by then; 244 at the sample run) print no s59-t38 line: the rule fires on none. Main's run of the same command matches line for line but for that line and the labelled count.
+- **Decisions made inside the task:**
+  - The refusal is decided at launch, before any route, because the app plays none of a refused layout; so the verdict does not depend on which port the walk takes first.
+  - Open or closed is the lower piece's rule at the side facing the pad (the doorway's side), never the pad's side.
+  - Only the pad's ports are read, as before; a lower piece beside a side with no port was never read and still is not.
+  - The rule covers every lower piece kind and height, as the brief says. 33 of the 80 sampled moves match a played board's piece and height; 25 use a played piece at another height, 22 a piece no board put there (switch, threeway, cross).
+  - The CATCH step comes first: a pad 6 above a CATCH's side 5 or 3 is still a join, not a refusal.
+  - The audit ladder gets no rung. The s58-t16 rung reproduces the old checker with a refusal made before the walk; the old step verdict depended on walk order, so no such refusal is exact. The lift patches `_Walk._pad_step` to answer None, which is the old walk step for step, and the rule is watched on every course.
+  - `Case.reads` records what a board's test reads once its rule is built; `problems` holds a measured test to it instead of to its old UNMEASURED reason.
+- **For the record:**
+  - `decisions.md`, on Colby's yes: a launch pad above the piece beside its port, joined by no rail: a closed side is no connection, as at one height; an open side, the app refuses the layout (INVALID). Boards `UZZS7P4JUP`, `G8N55XYU7J`, `UNFJB7TCKU` (refused), `FAMAHTUWHZ`, `JEQ3HSZ7WB`, `MEQGF78C5P` (finished), each with a control that finished; played 2026-12-18, once each. Generalized to every lower piece and height.
+  - `plan.md` item 2: the pad step is measured (s59-t38); left: any other piece above its neighbour, and a pad below one. Of deliver's 4,654,469 search courses, 70,904 were UNMEASURED on this step and now read 56,036 VALID, 14,868 INVALID.
+  - The s58-t48 branch's trigger: the sample's 15 "second marble at a switch" courses were pad steps beside a lower switch. With this rule none of the sample needs two-marble ordering.
+  - Candidate observation: an UNMEASURED step counted as a connection (`_accepts` answering yes) inflated a second unknown downstream. Worth a look wherever an unknown is treated as a join.
+  - The labelled runs on disk are 244 now, not 208.
+- **Friction:**
+  - The brief and the done check said "208 labelled runs"; `generated_courses` reads 244.
+  - `--generated` as it stood could not measure a walk rule; the done check assumed it could.
+  - The scope was declared before `affected_tests` was run, and `tests/test_tower_census.py` pins a what-if reason the rule moves. Running `affected_tests` against a sketch before the `TASK-OPEN` line would have caught it.
+  - `python <script path>` imports the worktree's editable install, not the working folder's tree; "before" runs need `-m` or `PYTHONPATH`, and `__file__` printed to prove it.
+  - Load averages reached 118 during the runs; the Mac was shared with other agents.
+- **Next:** a task that declares `tests/test_tower_census.py` and moves its pin to `pieces side by side at heights 32 and 8: unmeasured`. Then Colby's yes to merge `s59-t38`. If he wants the generalization measured first: an open threeway, an open cross and a closed switch, each below a pad 2 up.

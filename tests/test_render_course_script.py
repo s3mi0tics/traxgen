@@ -23,6 +23,7 @@ from traxgen.android import (
     RenderResult,
     WrongForegroundAppError,
 )
+from traxgen.domain import Course
 
 ARRIVAL = MenuArrival(
     elapsed=47.2,
@@ -461,14 +462,27 @@ def test_the_sidecar_path_does_not_depend_on_the_working_directory(
 def label_run_of(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, goal_rotation: int | None
 ) -> dict[str, object]:
-    """A faked render whose trail cannot tell (blank frames), button active, burst
-    finished; with the course file the code came from when `goal_rotation` is given
-    (s54-t6's route: rotation 0 catches, 1 is the planted miss). Returns the sidecar's
-    finish record."""
-    from PIL import Image
-
+    """`finish_of` on s54-t6's route when `goal_rotation` is given (rotation 0 catches,
+    1 is the planted miss), else with no course file."""
     from scripts.deliver import PLANTED_MISS_TILES
     from scripts.probe_trail_cases import course_from
+
+    if goal_rotation is None:
+        return finish_of(tmp_path, monkeypatch, None)
+    tiles = list(PLANTED_MISS_TILES)
+    kind, cell, _ = tiles[-1]
+    tiles[-1] = (kind, cell, goal_rotation)
+    return finish_of(tmp_path, monkeypatch, course_from(tuple(tiles), "t"))
+
+
+def finish_of(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, course: Course | None
+) -> dict[str, object]:
+    """A faked render whose trail cannot tell (blank frames), button active, burst
+    finished; with `course` as the course file the code came from, when given. Returns
+    the sidecar's finish record."""
+    from PIL import Image
+
     from traxgen.android import FinishReading, FinishStatus
     from traxgen.serializer import serialize_course
     from traxgen.trail import TrailReading
@@ -477,12 +491,9 @@ def label_run_of(
     for p in (before, last):
         Image.new("RGB", (2400, 1080), (40, 140, 190)).save(p)
     args = ["ABC1234567", "--reset-first", "--detect-finish"]
-    if goal_rotation is not None:
-        tiles = list(PLANTED_MISS_TILES)
-        kind, cell, _ = tiles[-1]
-        tiles[-1] = (kind, cell, goal_rotation)
+    if course is not None:
         course_file = tmp_path / "c.course"
-        course_file.write_bytes(serialize_course(course_from(tuple(tiles), "t")))
+        course_file.write_bytes(serialize_course(course))
         args += ["--course", str(course_file)]
 
     def render(code: str, *, on_menu: Callable[[MenuArrival], None], **_: object):
@@ -521,6 +532,62 @@ def test_without_a_course_file_nothing_can_be_unverified_valid(
 ) -> None:
     finish = label_run_of(tmp_path, monkeypatch, None)
     assert finish["label"] == "rejected" and "no track rules" in finish["label_reason"]
+
+
+# --- the bucket marks beside the label (s59-t27) -------------------------------------
+
+
+def test_a_goal_drawn_under_a_level_is_marked_goal_hidden_in_the_sidecar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """E6YBPSFZ9B's route: the real trail reader and checker, as deliver reads them."""
+    from tests.test_trail import E6
+
+    finish = finish_of(tmp_path, monkeypatch, E6)
+    assert (finish["label"], finish["goal_hidden"], finish["switch_one_marble"]) == (
+        "unverified valid", True, False)
+
+
+def test_a_course_the_checker_marks_switch_one_marble_carries_the_mark(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.test_deliver import SWITCH_ONE_MARBLE_ROUTE
+    from traxgen.boards import STANDARD_SQUARE
+    from traxgen.route_search import course_of
+
+    course = course_of(SWITCH_ONE_MARBLE_ROUTE, plate_offsets=STANDARD_SQUARE)
+    finish = finish_of(tmp_path, monkeypatch, course)
+    assert (finish["label"], finish["goal_hidden"], finish["switch_one_marble"]) == (
+        "unverified valid", False, True)
+
+
+def test_an_unmarked_course_carries_both_marks_false(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    finish = label_run_of(tmp_path, monkeypatch, 0)
+    assert (finish["goal_hidden"], finish["switch_one_marble"]) == (False, False)
+
+
+def test_without_a_course_file_the_switch_mark_is_null_not_false(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No rules ran, so the sidecar does not claim the course is unmarked."""
+    finish = label_run_of(tmp_path, monkeypatch, None)
+    assert (finish["goal_hidden"], finish["switch_one_marble"]) == (False, None)
+
+
+def test_deliver_s_mark_reader_reads_the_sidecar_and_one_written_before_the_marks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The keys are deliver's, so `night_coverage.marks_of` reads a sidecar's finish
+    record as it reads a deliver.json row; one written before s59-t27 reads unmarked."""
+    from scripts.night_coverage import marks_of
+    from tests.test_trail import E6
+
+    finish = finish_of(tmp_path, monkeypatch, E6)
+    assert marks_of(finish) == {"goal_hidden"}
+    old = {k: v for k, v in finish.items() if k not in ("goal_hidden", "switch_one_marble")}
+    assert marks_of(old) == frozenset()
 
 
 # --- polled steps in the sidecar (s58-t32) ------------------------------------

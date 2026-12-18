@@ -34,12 +34,13 @@ Output:
     - a JSON sidecar, `<name>.json` beside the screenshot (s57-t5, plan item 16):
       the share code, the course file and its sha256, the app version, the
       play-button reading, the finish verdict with its trail ends and burst, the
-      label (verified / unverified valid / rejected, s57-t21),
-      the menu arrivals, every failed attempt, timestamps, the exit code and,
-      on a failure, why. Every run with a well-formed code writes one,
-      failures included, so a share code no longer lives only in terminal
-      output (#52). Its path comes from --screenshot-dir, resolved, never
-      from the working directory. Path printed to stderr as `sidecar saved:`.
+      label (verified / unverified valid / rejected, s57-t21) and its
+      goal-hidden and switch-one-marble marks (s59-t27), the menu arrivals,
+      every failed attempt, timestamps, the exit code and, on a failure, why.
+      Every run with a well-formed code writes one, failures included, so a
+      share code no longer lives only in terminal output (#52). Its path comes
+      from --screenshot-dir, resolved, never from the working directory. Path
+      printed to stderr as `sidecar saved:`.
     - with --fresh, a run that fails also leaves the phone's memory report and
       log in screenshots/device_evidence/, saved before the teardown wipes them
       (the path is printed to stderr as `device evidence saved: ...`)
@@ -68,6 +69,7 @@ from pathlib import Path
 
 from scripts.chime import chime
 from scripts.emulator import menu_arrival_record
+from scripts.night_coverage import GOAL_HIDDEN, SWITCH_ONE_MARBLE
 from traxgen.android import (
     DEFAULT_SCREENSHOT_DIR,
     AdbContext,
@@ -200,21 +202,27 @@ def _label(result: RenderResult, course: Course | None) -> RunLabel | None:
 def _finish_record(
     result: RenderResult, course: Course | None = None
 ) -> dict[str, object] | None:
-    """The finish verdict, where it came from, the label, the trail ends and the burst;
-    None if not read."""
+    """The finish verdict, where it came from, the label and its marks, the trail ends
+    and the burst; None if not read.
+
+    The marks are read as `deliver.judge` reads them (s59-t27): `goal_hidden` from the
+    label, `switch_one_marble` from the track rules' verdict, null when no course file
+    was given and so no rules ran. Sidecars before s59-t27 lack both keys."""
     if result.finish is None:
         return None
     burst = result.finish
     trail = _trail_of(result, course)
     status, source = decide_finish(trail, burst)
-    labelled = _label(result, course)
-    assert labelled is not None
+    rules = check_course(course) if course is not None else None
+    labelled = label_run(trail, burst, placement=result.placement, rules=rules)
     return {
         "status": status.value,
         "source": source,
         "label": labelled.label.value,
         "label_reason": labelled.reason,
         "label_burst": labelled.burst,
+        GOAL_HIDDEN: labelled.goal_hidden,
+        SWITCH_ONE_MARBLE: None if rules is None else rules.switch_one_marble,
         "burst_disagrees": status is not burst.status,
         "burst": {
             "status": burst.status.value,

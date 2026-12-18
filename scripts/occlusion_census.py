@@ -82,14 +82,12 @@ from traxgen.heights import TOWER_SMALL, TOWERS, layer_base, node_heights
 from traxgen.hex import HexVector
 from traxgen.parser import parse_course
 from traxgen.plates import BASEPLATE_LAYER_KINDS
-from traxgen.types import LayerKind, TileKind
+from traxgen.types import TileKind
 
 Point = tuple[float, float]
 Cell = tuple[int, int]
 
 DELIVER = Path("screenshots/deliver")
-# A level's cells around its centre (s52-t7): LARGE_LAYER radius 2, SMALL_LAYER 1.
-LEVEL_RADIUS = {LayerKind.LARGE_LAYER: 2, LayerKind.SMALL_LAYER: 1}
 # Hiders, in the order a run is named by when several hide one goal.
 WHAT = ("level", "tower", "raised piece", "rail")
 
@@ -197,7 +195,7 @@ def hiders(course: Course) -> list[Hider]:
         for q, hq, cq in tops:
             out.append(Hider(what, p, q, step, max(h, hq), frozenset({cell, cq})))
     for layer in course.layer_construction_data:
-        r = LEVEL_RADIUS.get(layer.layer_kind)
+        r = trail.LEVEL_RADIUS.get(layer.layer_kind)
         if r is None:
             continue
         c, h = layer.world_hex_position, layer_base(layer)

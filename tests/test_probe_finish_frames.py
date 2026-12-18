@@ -162,3 +162,63 @@ def test_watch_still_stops_at_the_time_bound(
     assert record["settled"] is False
     assert record["frames"] == int(probe.MAX_SECONDS) // 2  # two clock reads per frame
     assert record["frame_times"][-1] <= probe.MAX_SECONDS + record["tap_time"]
+
+
+# --- two tries in one boot (s59-t33) -----------------------------------------
+# Every failed try is kept, one that a retry recovered included, with its error's
+# fields and its evidence: the night reads a dead boot's first failure from them.
+
+
+def _two_tries(monkeypatch: pytest.MonkeyPatch, outcomes: list[Exception | None]):
+    saved: list[tuple[str, BaseException | None]] = []
+
+    def keep(_ctx: object, reason: str, error: BaseException | None = None) -> str:
+        saved.append((reason, error))
+        return f"/evidence/{len(saved)}.txt"
+
+    monkeypatch.setattr(probe, "keep_evidence", keep)
+    left = list(outcomes)
+
+    def play(attempt: int) -> dict[str, object]:
+        error = left.pop(0)
+        if error is not None:
+            raise error
+        return {"placement": "active", "frames": 9}
+
+    return probe.two_tries(object(), "ABC1234567", play), saved
+
+
+def test_a_try_that_recovers_keeps_the_failure_before_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from traxgen.android import AdbCommandFailedError
+
+    error = AdbCommandFailedError(cmd=["/a/adb", "shell", "monkey"], returncode=-1,
+                                  stderr="timeout")
+    record, saved = _two_tries(monkeypatch, [error, None])
+    assert (record["attempt"], record["placement"], "error" in record) == (2, "active", False)
+    [failed] = record["failed_attempts"]
+    assert failed["attempt"] == 1 and failed["evidence"] == "/evidence/1.txt"
+    assert (failed["type"], failed["returncode"], failed["command"]) == (
+        "AdbCommandFailedError", -1, ["/a/adb", "shell", "monkey"])
+    assert saved == [(f"ABC1234567 attempt 1: AdbCommandFailedError: {error}", error)]
+
+
+def test_two_failed_tries_keep_the_last_as_before_and_both_as_fields(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first, second = KeyError("one"), ValueError("two")
+    second.add_note("a note")
+    record, _ = _two_tries(monkeypatch, [first, second])
+    assert record["attempt"] == 2 and record["error"] == "ValueError: two"
+    assert record["notes"] == "a note" and record["evidence"] == "/evidence/2.txt"
+    assert [a["type"] for a in record["failed_attempts"]] == ["KeyError", "ValueError"]
+    assert record["failed_attempts"][1]["notes"] == ["a note"]
+
+
+def test_a_first_try_that_plays_has_no_failed_attempts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    record, saved = _two_tries(monkeypatch, [None])
+    assert record == {"attempt": 1, "placement": "active", "frames": 9}
+    assert saved == []

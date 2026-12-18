@@ -67,6 +67,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+from scripts.boot_cause import error_fields
 from scripts.chime import chime
 from scripts.emulator import menu_arrival_record
 from scripts.night_coverage import GOAL_HIDDEN, SWITCH_ONE_MARBLE
@@ -154,25 +155,6 @@ class RunRecord:
 def sidecar_path(screenshot_dir: Path, name: str) -> Path:
     """Where a run's sidecar goes: beside its screenshot, whatever the working directory."""
     return screenshot_dir.resolve() / f"{name}.json"
-
-
-def _error_record(exc: BaseException) -> dict[str, object]:
-    """An exception as the sidecar records it: type, message, notes, and what it carries.
-
-    A refused screen carries the frame it refused, which screen it matched and
-    how close (`RefusedScreenError`); those are kept, so the frame can be found
-    and the threshold's calibration data is not lost.
-    """
-    record: dict[str, object] = {
-        "type": type(exc).__name__,
-        "message": str(exc),
-        "notes": list(getattr(exc, "__notes__", ())),
-    }
-    for key in ("path", "screen", "distance", "threshold"):
-        value = getattr(exc, key, None)
-        if value is not None:
-            record[key] = str(value) if isinstance(value, Path) else value
-    return record
 
 
 def _trail_of(result: RenderResult, course: Course | None) -> TrailReading | None:
@@ -480,7 +462,10 @@ def _render(args: argparse.Namespace, code: str, record: RunRecord) -> int:
         record.menu_arrivals.append(menu_arrival_record(arrival))
 
     def on_fail(attempt: int, exc: AndroidAutomationError) -> None:
-        record.failed_attempts.append({"attempt": attempt, **_error_record(exc)})
+        # Type, message, notes and what the error carries: a refused screen's frame,
+        # name and distance (the threshold's calibration data), an adb error's
+        # command, return code and stderr (s59-t33).
+        record.failed_attempts.append({"attempt": attempt, **error_fields(exc)})
 
     attempts = ATTEMPTS if (args.reset_first or args.fresh) else 1
     try:
@@ -561,7 +546,8 @@ def _attempt(
     ctx: AdbContext,
     attempts: int,
     *,
-    keep_evidence: Callable[[AdbContext, str], None] = lambda ctx, reason: None,
+    keep_evidence: Callable[[AdbContext, str, BaseException], None] = (
+        lambda ctx, reason, error: None),
     on_fail: Callable[[int, AndroidAutomationError], None] = lambda attempt, exc: None,
 ) -> RenderResult:
     """Render up to `attempts` times on one device; the last failure propagates.
@@ -585,7 +571,7 @@ def _attempt(
             print(f"attempt {attempt} failed: {exc}", file=sys.stderr)
             for note in getattr(exc, "__notes__", ()):
                 print(f"  {note}", file=sys.stderr)
-            keep_evidence(ctx, f"render attempt {attempt}: {type(exc).__name__}: {exc}")
+            keep_evidence(ctx, f"render attempt {attempt}: {type(exc).__name__}: {exc}", exc)
             continue
         if attempt > 1:
             print(f"passed on attempt {attempt}", file=sys.stderr)
@@ -593,12 +579,13 @@ def _attempt(
     raise AssertionError("unreachable: attempts must be at least 1")
 
 
-def _keep_evidence(ctx: AdbContext, reason: str) -> None:
-    """Save the phone's memory report and log; a failed save is printed, never raised."""
+def _keep_evidence(ctx: AdbContext, reason: str, error: BaseException) -> None:
+    """Save the phone's memory report and log, with `error`'s fields in the header; a
+    failed save is printed, never raised."""
     from scripts.emulator import save_device_evidence
 
     try:
-        path = save_device_evidence(ctx, reason=reason)
+        path = save_device_evidence(ctx, reason=reason, error=error)
     except Exception as exc:
         print(f"device evidence NOT saved: {type(exc).__name__}: {exc}", file=sys.stderr)
         return

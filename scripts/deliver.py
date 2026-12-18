@@ -498,27 +498,48 @@ def hand_out(rows: Sequence[dict[str, object]], count: int) -> list[dict[str, ob
 
 
 def play_in_one_boot(plan: list[tuple[str, Path]]) -> dict[str, dict[str, object]]:
-    """Every code in one emulator session, two tries each (#21), frames kept."""
+    """Every code in one emulator session, two tries each (#21), frames kept. Each
+    record keeps every failed try's error fields and evidence (s59-t33,
+    `probe_finish_frames.two_tries`)."""
     from scripts.emulator import session
-    from scripts.probe_finish_frames import clean_up, keep_evidence, load_by_link, watch
+    from scripts.probe_finish_frames import clean_up, load_by_link, two_tries, watch
 
     records: dict[str, dict[str, object]] = {}
     with session(out=lambda line: print(line, file=sys.stderr)) as ctx:
         for code, folder in plan:
-            record: dict[str, object] = {}
-            for attempt in (1, 2):
+
+            def play(attempt: int, code: str = code, folder: Path = folder) -> dict[str, object]:
                 print(f"{code}: playing, attempt {attempt}", file=sys.stderr)
-                try:
-                    placement = load_by_link(ctx, code, folder)
-                    record = {"attempt": attempt, "placement": placement, **watch(ctx, folder)}
-                    clean_up(ctx)
-                    break
-                except Exception as exc:  # one bad load must not cost the others
-                    error = f"{type(exc).__name__}: {exc}"
-                    record = {"attempt": attempt, "error": error,
-                              "evidence": keep_evidence(ctx, f"{code} attempt {attempt}: {error}")}
+                played = {"placement": load_by_link(ctx, code, folder), **watch(ctx, folder)}
+                clean_up(ctx)
+                return played
+
+            record = two_tries(ctx, code, play)
             (folder / "frames.json").write_text(json.dumps(record, indent=2))
             records[code] = record
+    return records
+
+
+def play_records(out: Path) -> list[dict[str, object]]:
+    """The play records (frames.json) a run left in `out`, in the order its boot played
+    them: the grader's three codes, then the candidates as uploads.json lists them. A
+    code its boot never reached has none, and is left out. The night reads a dead
+    boot's first failure from these (s59-t33)."""
+    folders = [out / "grader" / code
+               for code in (CONTROL_CODE, PLANTED_MISS_CODE, PLANTED_LEVEL_MISS_CODE)]
+    try:
+        uploaded = json.loads((out / "uploads.json").read_text())["uploaded"]
+        folders += [out / str(u["code"]) for u in uploaded]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    records = []
+    for folder in folders:
+        try:
+            record = json.loads((folder / "frames.json").read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(record, dict):
+            records.append(record)
     return records
 
 

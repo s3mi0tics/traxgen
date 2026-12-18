@@ -955,3 +955,25 @@ def test_every_full_flag_a_plan_uses_still_parses() -> None:
         ["--cover", "--count", "4", "--candidates", "8", "--rails", "--max-rails", "2",
          "--levels", "--with-climb", "--seed", "1", "--no-controls", "--dry-run"])
     assert args.no_controls and args.dry_run and args.seed == 1
+
+
+def test_play_records_come_in_the_order_the_boot_played_them(tmp_path: Path) -> None:
+    """s59-t33: the night reads a dead boot's first failure from these."""
+    def frames(folder: Path, record: dict) -> None:
+        folder.mkdir(parents=True)
+        (folder / "frames.json").write_text(json.dumps(record))
+
+    (tmp_path / "uploads.json").write_text(json.dumps({"candidates": 3, "uploaded": [
+        {"name": "c1", "code": "BBBBBBBBB1"}, {"name": "c2", "code": "AAAAAAAAA2"},
+        {"name": "c3", "code": "CCCCCCCCC3"}]}))
+    frames(tmp_path / "AAAAAAAAA2", {"n": 5})
+    frames(tmp_path / "BBBBBBBBB1", {"n": 4})
+    frames(tmp_path / "grader" / deliver.PLANTED_LEVEL_MISS_CODE, {"n": 3})
+    frames(tmp_path / "grader" / deliver.CONTROL_CODE, {"n": 1})
+    frames(tmp_path / "grader" / deliver.PLANTED_MISS_CODE, {"n": 2})
+    # c3 was never reached: no frames.json, so no record.
+    assert [r["n"] for r in deliver.play_records(tmp_path)] == [1, 2, 3, 4, 5]
+
+
+def test_play_records_of_a_folder_with_nothing_played_are_empty(tmp_path: Path) -> None:
+    assert deliver.play_records(tmp_path) == []

@@ -134,7 +134,11 @@ def run_fresh(
         yield object()
 
     monkeypatch.setattr(emulator, "session", session)
-    monkeypatch.setattr(script, "_keep_evidence", lambda ctx, reason: evidence.append(reason))
+    def keep(ctx: object, reason: str, error: BaseException) -> None:
+        assert reason.endswith(f"{type(error).__name__}: {error}")  # the error the reason names
+        evidence.append(reason)
+
+    monkeypatch.setattr(script, "_keep_evidence", keep)
     monkeypatch.setattr(script, "render_course", render)
     status = script.main(["ABC1234567", "--fresh"], chime_fn=quiet)
     return status, sessions, evidence
@@ -341,6 +345,22 @@ def test_a_refused_screen_writes_its_frame_and_distance_to_the_sidecar(
     assert attempt["attempt"] == 1 and attempt["type"] == "RefusedScreenError"
     assert (attempt["path"], attempt["screen"]) == ("/x/r.png", "build_tutorial")
     assert (attempt["distance"], attempt["threshold"]) == (1.841, 10.0)
+
+
+def test_an_adb_failure_keeps_its_command_return_code_and_stderr_as_fields(
+    sidecars_in_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """s59-t31's fourth gap: they were one message string in every record."""
+    from traxgen.android import AdbCommandFailedError
+
+    error = AdbCommandFailedError(cmd=["/a/adb", "-s", "emulator-5554", "shell", "monkey"],
+                                  returncode=-1, stderr="timeout: after 30.0 seconds")
+    render, _ = scripted_render([error, None])
+    run_fresh(monkeypatch, render)
+    [attempt] = sidecar(sidecars_in_tmp)["failed_attempts"]
+    assert attempt["type"] == "AdbCommandFailedError"
+    assert attempt["command"] == ["/a/adb", "-s", "emulator-5554", "shell", "monkey"]
+    assert (attempt["returncode"], attempt["stderr"]) == (-1, "timeout: after 30.0 seconds")
 
 
 def test_a_retried_pass_keeps_the_failed_attempt(

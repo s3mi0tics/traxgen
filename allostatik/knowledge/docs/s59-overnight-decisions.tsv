@@ -30,3 +30,4 @@ time	what	why	evidence	result
 12:34	t30 (item 6b) built on its branch, not merged	waits on Colby; 4 labelled finishes move to the bucket, no miss moves	eval_hidden_miss --all before/after; 1844 passed	branch s59-t30
 12:40	Colby: yes to item 4 (cause record, rule by cause, launch-settle test)	after the t31 census	s59-colby-calls.md morning answers 4	t33 next
 12:49	Colby: yes to item 5 (not played label)	merge after the reviewer	s59-colby-calls.md morning answers 5	pending review
+12:58	Merged t26 (not played) after review and Colby yes; merged t32 (follow-up boards)	reviewer: merge-safe; t32 found the day board tested a 3-of-65 form	1838+ affected passed after merge; 38 plan_unknowns passed	main

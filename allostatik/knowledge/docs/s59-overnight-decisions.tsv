@@ -27,3 +27,4 @@ time	what	why	evidence	result
 12:06	Opened t26-t28, three workers at -n 1 while the emulator runs	memory freed (16 GB Mac, swap 1.8 GB); the overnight cap of no workers during live runs was set for a full Mac	swap read before launch	running
 12:16	Merged t27, t28; t26 kept on its branch	t26 is morning item 5, waiting on Colby; t27/t28 fix named broken windows	task_check in scope for all three; census byte-identical; 17 and 53 tests passed	t27, t28 on main
 12:27	Merged s59-t4-pillar (via t29)	call 6: waits for one render; round 1 read finished as declared	1994 affected passed; audit 1/1/672; --generated 0 changed	merged
+12:34	t30 (item 6b) built on its branch, not merged	waits on Colby; 4 labelled finishes move to the bucket, no miss moves	eval_hidden_miss --all before/after; 1844 passed	branch s59-t30

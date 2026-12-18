@@ -675,3 +675,4 @@ TASK-OPEN s59-t30 base=da90413 scope=traxgen/trail.py,tests/test_trail.py,tests/
 TASK-OPEN s59-t31 base=b810121 scope=allostatik/knowledge/docs/s59-dead-boot-causes.md
 TASK-CLOSED s59-t29 DONE
 TASK-CLOSED s59-t31 DONE
+TASK-CLOSED s59-t30 DONE

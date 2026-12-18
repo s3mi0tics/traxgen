@@ -23,6 +23,7 @@ from traxgen.__main__ import palette, parse_pieces
 from traxgen.android import FinishReading, FinishStatus
 from traxgen.hex import HexVector
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
+from traxgen.parser import parse_course
 from traxgen.route_search import Route
 from traxgen.track_graph import TrackStatus, TrackVerdict, check_course
 from traxgen.trail import TrailReading
@@ -728,6 +729,43 @@ def test_a_course_that_never_played_is_labelled_not_played_not_rejected(
     got = deliver.judge(six[0], tmp_path, record)
     assert (got["verdict"], got["label"], got["label_reason"], got["delivered"]) == (
         "no run", "not played", reason, False)
+
+
+def test_a_course_that_loaded_but_never_started_is_not_played_and_not_handed_out(
+    six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """s59-t34: the button read active and the stop square showed in no frame. The
+    verdict stays `unjudged`, as before; only the label moves off rejected."""
+    for name in ("before.png", "after_00.png", "after_01.png", "after_02.png"):
+        (tmp_path / name).write_bytes(b"")
+    never = FinishReading(FinishStatus.UNJUDGED, 0, 3, "the stop square never showed",
+                          started=False)
+    monkeypatch.setattr(deliver, "judge_finish", lambda *a: never)
+    monkeypatch.setattr(deliver, "read_run", lambda *a: TrailReading(None, "no trail"))
+    got = deliver.judge(six[0], tmp_path, {"attempt": 1, "frames": 3, "placement": "active"})
+    assert (got["verdict"], got["label"], got["label_reason"], got["delivered"]) == (
+        "unjudged", "not played", "play never started: the stop square never showed", False)
+
+
+REVIEWED = android.DEFAULT_SCREENSHOT_DIR / "deliver" / "20261201-035316"
+
+
+def test_s55_t37s_empty_boards_stay_rejected_by_their_pale_button() -> None:
+    """s59-t34: a reviewer named these four rows as play that never started. Each read
+    its play button inactive (s55-t37: the boards loaded empty), so the pale button
+    decides, before not played."""
+    if not (REVIEWED / "deliver.json").exists():
+        pytest.skip("no s55-t37 first run on this machine")
+    got = {}
+    for row in json.loads((REVIEWED / "deliver.json").read_text())["rows"]:
+        data = (REVIEWED / row["file"]).read_bytes()
+        cand = deliver.Candidate(row["name"], None, parse_course(data), data)  # type: ignore[arg-type]
+        folder = REVIEWED / row["code"]
+        v = deliver.judge(cand, folder, json.loads((folder / "frames.json").read_text()))
+        got[row["code"]] = (v["verdict"], v["label"], v["label_reason"], v["delivered"])
+    assert got == dict.fromkeys(
+        ("7PKWT6J77A", "D8V4NGJDVP", "ZZ38DBX7XD", "CC4H4G2QKH"),
+        ("unjudged", "rejected", "play button inactive", False))
 
 
 def test_a_course_whose_goal_is_hidden_is_stored_in_the_goal_hidden_bucket(

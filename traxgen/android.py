@@ -2310,23 +2310,27 @@ class FinishReading:
     reason: str
     peak_sparkles: int = 0
     peak_glow: int = 0
+    # False only when the stop square showed in no frame: play never started (s59-t34).
+    started: bool = True
 
 
 def judge_finish(before_png: bytes, frames: Sequence[bytes]) -> FinishReading:
     """Judge one play run from the frame before play and the frames captured after it.
 
     UNJUDGED, never NOT_FINISHED, when the stop square never showed (play never
-    ran) or still shows on the last frame (the run had not ended): a run that
-    did not happen is not a miss. The burst is judged by its sparkle count, not
-    its white pixels, which a switch's lever also adds (s49-t1), or by light
-    that comes and goes, which the pastel celebration makes (s53-t5).
+    started, and `started` is False) or still shows on the last frame (the run had
+    not ended): a run that did not happen is not a miss. The burst is judged by its
+    sparkle count, not its white pixels, which a switch's lever also adds (s49-t1),
+    or by light that comes and goes, which the pastel celebration makes (s53-t5).
     """
     stops = [button_shows_stop(f) for f in frames]
     added = [_added_white(before_png, f) for f in frames]
     peak = max((a.histogram()[255] for a in added), default=0)
     n = len(frames)
     if not any(stops):
-        return FinishReading(FinishStatus.UNJUDGED, peak, n, "the stop square never showed")
+        return FinishReading(
+            FinishStatus.UNJUDGED, peak, n, "the stop square never showed", started=False
+        )
     if stops[-1]:
         return FinishReading(FinishStatus.UNJUDGED, peak, n, "the run had not ended")
     sparkles = max(_count_sparkles(a) for a in added)

@@ -25,9 +25,11 @@ The user story (vision.md) end to end:
    (`trail.read_run`: the last frame, and earlier frames when the last cannot tell),
    and label it (`trail.label_run`, s57-t21): **verified** when its trail is seen to
    end in the goal; **unverified valid** when the track rules (`check_course`) call it
-   VALID, its play button read active and the reader cannot tell; **rejected** when a
-   trail is seen to end elsewhere, the button is pale, or the burst could not judge the
-   run; **not played** when the course never loaded or no frame came after play (s59-t26).
+   VALID, its play button read active and the reader cannot tell; **rejected** when the
+   button is pale, a trail is seen to end elsewhere, or the run had not ended by its last
+   frame; **not played** when the course never loaded or no frame came after play
+   (s59-t26), or play never started (the stop square in no frame) on a button not read
+   pale (s59-t34).
    The burst is recorded beside the label and never decides it. Two marks, Colby's
    buckets (s59), sit in each row that played and in a deliver.json list of the
    handed-out codes that carry them, and never change a label: `goal_hidden`, an

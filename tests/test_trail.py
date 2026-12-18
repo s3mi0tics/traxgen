@@ -608,7 +608,9 @@ VALID = TrackVerdict(TrackStatus.VALID, "every route ends in a goal")
 INVALID = TrackVerdict(TrackStatus.INVALID, "dead end")
 HIT = FinishReading(FinishStatus.FINISHED, 900, 10, "sparkle burst", 30)
 MISS = FinishReading(FinishStatus.NOT_FINISHED, 9, 10, "no burst", 0)
-NOT_RUN = FinishReading(FinishStatus.UNJUDGED, 0, 10, "stop square never showed", 0)
+NOT_RUN = FinishReading(FinishStatus.UNJUDGED, 0, 10, "the stop square never showed", 0,
+                        started=False)
+NOT_ENDED = FinishReading(FinishStatus.UNJUDGED, 0, 10, "the run had not ended", 0)
 UNREAD = TrailReading(None, "1 of 1 trails reach a goal rail against its catching direction")
 
 
@@ -642,7 +644,8 @@ def test_a_burst_saying_finished_does_not_verify_an_unverified_course() -> None:
     [
         (UNREAD, MISS, "inactive", VALID, "play button inactive"),
         (TrailReading(True, "ok"), MISS, "inactive", VALID, "play button inactive"),
-        (UNREAD, NOT_RUN, "active", VALID, "run not judged"),
+        (UNREAD, NOT_ENDED, "active", VALID, "run not judged"),
+        (UNREAD, NOT_RUN, "inactive", VALID, "play button inactive"),
         (UNREAD, MISS, "active", INVALID, "rules say invalid"),
         (UNREAD, MISS, "active", None, "no track rules"),
         (UNREAD, MISS, None, VALID, "play button not read"),
@@ -659,6 +662,32 @@ def test_a_course_that_never_played_has_its_own_label_and_is_never_handed_out() 
     """s59-t26: `deliver.judge` gives it to a run with no load or no frame after play."""
     assert FinishLabel.NOT_PLAYED.value == "not played"
     assert FinishLabel.NOT_PLAYED not in trail_mod.HANDED_OUT
+
+
+@pytest.mark.parametrize("placement", ["active", None])
+@pytest.mark.parametrize("rules", [VALID, INVALID, None])
+def test_a_run_whose_play_never_started_is_not_played(placement, rules) -> None:
+    """s59-t34: loaded, the button not pale, and the stop square in no frame: the run
+    never happened, so nothing was seen to fail, whatever the rules say."""
+    got = label_run(UNREAD, NOT_RUN, placement=placement, rules=rules)
+    assert got.label is FinishLabel.NOT_PLAYED
+    assert got.reason == "play never started: the stop square never showed"
+
+
+@pytest.mark.parametrize("code", ["UZZS7P4JUP", "G8N55XYU7J"])
+def test_a_pale_button_whose_stop_square_never_showed_stays_rejected(code: str) -> None:
+    """s59-t34: the day night's step-down boards. The app refuses the layout, so play
+    never starts; the pale button says why, and it decides before not played."""
+    folder = DEFAULT_SCREENSHOT_DIR / "finish_frames" / code
+    if not (folder / "frames.json").exists():
+        pytest.skip(f"no saved run of {code} on this machine")
+    meta = json.loads((folder / "frames.json").read_text())
+    before = (folder / "before.png").read_bytes()
+    shots = [(folder / f"after_{i:02d}.png").read_bytes() for i in range(meta["frames"])]
+    burst = judge_finish(before, shots)
+    assert burst.started is False
+    got = label_run(None, burst, placement=placement_of(meta), rules=None)
+    assert (got.label, got.reason) == (FinishLabel.REJECTED, "play button inactive")
 
 
 def test_earlier_frames_verify_only_a_course_the_rules_call_valid() -> None:

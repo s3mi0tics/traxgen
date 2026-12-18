@@ -22,11 +22,13 @@ unknown is counted in two pools:
 The ranking sorts by the search count, then the Colby-kind tracks, then all tracks:
 the search's courses are the ones deliver would hand out. An unknown is buildable from
 Colby's set where a course of his kinds holds it. `PLANS` says which board measures it,
-or why no single board can. The report ends with the sample's pad steps: in each
-UNMEASURED course, a launch pad above the piece beside one of its ports, by that piece,
-its side open or closed, and the pad's height, with the board tests that hold each shape
-(s59-t42). A board never decides a rule: each test reads UNMEASURED on exactly its one
-rule, VALID with that rule lifted, and validates against his set.
+or why no single board can. The report ends with the sample's pad steps: in each sampled
+course, a launch pad above the piece beside one of its ports, by that piece, its side open
+or closed, and the pad's height, with the board tests that hold each shape (s59-t42); a
+shape no board holds is one s59-t38's rule reaches unplayed. A board never decides a rule:
+each test reads UNMEASURED on exactly its one rule, VALID with that rule lifted, and
+validates against his set, until a task builds the rule from its play; then it reads as
+the app played it (`Case.reads`).
 """
 
 from __future__ import annotations
@@ -158,8 +160,8 @@ class Shape:
 
 def pad_steps(course: Course) -> tuple[Step, ...]:
     """Each port of the launch pad with a lower piece beside it, joined by no rail and not the
-    CATCH step, read as the checker's walk reads the course: the steps s59-t38's rule reads,
-    whatever the walk stopped on. Empty where the checker stops before its walk."""
+    CATCH step: the steps s59-t38's rule reads (`_Walk._pad_step`), at every port, whatever
+    the walk stopped on. Empty where the checker stops before its walk."""
     walks: list[tuple[track_graph._Walk, PlacedTile]] = []
     launch = track_graph._Walk.launch
 
@@ -173,13 +175,10 @@ def pad_steps(course: Course) -> tuple[Step, ...]:
     for walk, pad in walks:
         for side in sorted(walk.rules[pad.kind](pad, None, walk.board).exits):
             door, _blocked, low = walk._across(pad, side)
-            if low is None or walk._unmeasured_step(pad, side, low) is None:
+            if low is None or (opens := walk._pad_step(pad, side, low)) is None:
                 continue
-            high_up, low_up = walk._height(pad), walk._height(low)
-            if high_up > low_up:
-                opens = walk.rules[low.kind](low, door.side, walk.board).accepts
-                steps.append(Step(pad.kind, high_up, low.kind, low_up,
-                                  (door.side - low.hex_rotation) % 6, opens))
+            steps.append(Step(pad.kind, walk._height(pad), low.kind, walk._height(low),
+                              (door.side - low.hex_rotation) % 6, opens))
     return tuple(steps)
 
 
@@ -195,8 +194,8 @@ class SearchTally:
     labels: Counter
     forms: dict[str, Counter]
     steps: Counter = field(default_factory=Counter)  # Step -> sampled courses stopped there
-    pads: Counter = field(default_factory=Counter)  # Shape -> unmeasured courses holding it
-    pad_courses: int = 0  # unmeasured courses holding one or more pad steps
+    pads: Counter = field(default_factory=Counter)  # Shape -> sampled courses holding it
+    pad_courses: int = 0  # sampled courses holding one or more pad steps
 
 
 def search_tally(courses: Iterable[Callable[[], Course]], stride: int = STRIDE) -> SearchTally:
@@ -224,9 +223,10 @@ def search_tally(courses: Iterable[Callable[[], Course]], stride: int = STRIDE) 
             step = step_of(course, verdict)
             if step is not None:
                 steps[step] += 1
-            shapes = {shape_of(s) for s in pad_steps(course)}
-            pads.update(shapes)
-            pad_courses += bool(shapes)
+        # Every verdict: since s59-t38 a pad step reads VALID or INVALID, not UNMEASURED.
+        shapes = {shape_of(s) for s in pad_steps(course)}
+        pads.update(shapes)
+        pad_courses += bool(shapes)
     return SearchTally(n, checked, statuses, labels, forms, steps, pads, pad_courses)
 
 
@@ -286,10 +286,10 @@ class Plan:
 PLANS: Mapping[str, Plan] = {
     SIDE_BY_SIDE: Plan(("step-down", "step-closed", "step-open", "generalize-closed",
                         "generalize-open"),
-                       "a launch pad 2 or 5 up beside a lower piece: an open basin side, "
-                       "closed basin, CURVE and GOAL_RAIL sides, an open CURVE side; then "
-                       "closed SWITCH_RIGHT sides, open THREEWAY and CROSS sides, and the "
-                       "played pieces at the other height (s59-t42)"),
+                       "measured for a launch pad above the piece beside it, 14 boards "
+                       "(s59-t38, s59-t42): a closed side is no connection, an open one is "
+                       "refused. What is left: a pad below its neighbour, any other piece "
+                       "above one, and the pad-step shapes below with no board"),
     "a second marble at a switch": Plan(
         (), "no board makes it a rule: which marble reaches the switch first is the app's "
         "timing. s58-t48's state search checks every order instead (branch s58-t48)"),
@@ -378,12 +378,12 @@ def step_report(steps: Counter) -> list[str]:
 
 
 def pad_step_report(pads: Counter, courses: int, boards: Mapping[Shape, list[str]]) -> list[str]:
-    """The sample's unmeasured courses by the pad step they hold, whatever their walk
-    stopped on, each shape with the board tests that hold it (s59-t42)."""
+    """The sampled courses by the pad step they hold, whatever their verdict, each shape with
+    the board tests that hold it (s59-t42); "no board" is the rule's reach no play tested."""
     if not pads:
         return []
     every = sorted(pads.items(), key=lambda kv: (-kv[1], kv[0]))
-    return ["", f"pad steps in the sample's unmeasured courses: {courses} courses hold one; "
+    return ["", f"pad steps in the sample: {courses} courses hold one; "
                 f"by shape ({sum(pads.values())} in all), with the board tests that hold it:",
             *(f"  {shape} {n}: {', '.join(boards.get(shape, ())) or 'no board'}"
               for shape, n in every)]
@@ -563,7 +563,9 @@ def bernoulli_carries(course: Course) -> TrackVerdict:
 @dataclass(frozen=True)
 class Case:
     """One course. A test has `refusal`, its UNMEASURED reason with cells blanked (the audit's
-    `detail`); a control has None and reads VALID."""
+    `detail`); a control has None and reads VALID. `reads` is what a test reads once a task
+    has built its rule from the play: VALID where it finished, INVALID where the app refused
+    it; None while the rule is unbuilt."""
 
     name: str
     make: Callable[[], Course]
@@ -571,6 +573,7 @@ class Case:
     code: str | None
     declared: str
     refusal: str | None = None
+    reads: TrackStatus | None = None
 
 
 @dataclass(frozen=True)
@@ -595,10 +598,12 @@ BOARDS: tuple[Board, ...] = (
         (
             Case("step2", lambda: pad_beside_goal("unknowns-step2", 2),
                  "18cc693a128efa36a81f62d374d89fed990ff9606c72bf7315db46cfa9456e5e", "UZZS7P4JUP",
-                 "any", "pieces side by side at heights 2 and 0: unmeasured"),
+                 "any", "pieces side by side at heights 2 and 0: unmeasured",
+                 TrackStatus.INVALID),
             Case("step5", lambda: pad_beside_goal("unknowns-step5", 5),
                  "86fd67c062d93f673e25e80c1d47cbbcc975b198f2ea969511e8f7c610c4d412", "G8N55XYU7J",
-                 "any", "pieces side by side at heights 5 and 0: unmeasured"),
+                 "any", "pieces side by side at heights 5 and 0: unmeasured",
+                 TrackStatus.INVALID),
             Case("step0", lambda: pad_beside_goal("unknowns-step0", 0),
                  "d14983fc5574a03d1c22b55b5b0fe62c73cbce740c7d4537986a1bf71dc16031", "PKASEE5GTD",
                  FINISH),
@@ -666,7 +671,8 @@ BOARDS: tuple[Board, ...] = (
             Case("basin_closed",
                  lambda: closed_beside("unknowns-basin-closed", K.GOAL_BASIN, 3, 2, 0),
                  "92f0f2e172f7cdc94378848a67a36612054591f01f9802108ee026dbb2e7f9ce", "FAMAHTUWHZ",
-                 "any", "pieces side by side at heights 2 and 0: unmeasured"),
+                 "any", "pieces side by side at heights 2 and 0: unmeasured",
+                 TrackStatus.VALID),
             Case("basin_closed_control",
                  lambda: closed_beside("unknowns-basin-closed-control", K.GOAL_BASIN, 3, 2, 2),
                  "d38dd76fdac03418ec0054ae5812d2f84b43b00c3d4775da8796bb649c5e6456", "NDE5HB6N9V",
@@ -674,7 +680,8 @@ BOARDS: tuple[Board, ...] = (
             Case("curve_closed",
                  lambda: closed_beside("unknowns-curve-closed", K.CURVE, 1, 5, 0),
                  "26c38fbfb45356411f79b77b03fbaf404d642c788f8f5515ba2e0acf3d7d1ed7", "JEQ3HSZ7WB",
-                 "any", "pieces side by side at heights 5 and 0: unmeasured"),
+                 "any", "pieces side by side at heights 5 and 0: unmeasured",
+                 TrackStatus.VALID),
             Case("curve_closed_control",
                  lambda: closed_beside("unknowns-curve-closed-control", K.CURVE, 1, 5, 5),
                  "ed9f478a45858adc476561680cda455013918cba070bf66cb23ed8754a58be0e", "DYF6XKBKGB",
@@ -682,7 +689,8 @@ BOARDS: tuple[Board, ...] = (
             Case("goal_rail_closed",
                  lambda: closed_beside("unknowns-goal-rail-closed", K.GOAL_RAIL, 3, 2, 0),
                  "6a8d0aa70a009259e58d9203df90f07aba8d286fda43286be5011e99576b3181", "MEQGF78C5P",
-                 "any", "pieces side by side at heights 2 and 0: unmeasured"),
+                 "any", "pieces side by side at heights 2 and 0: unmeasured",
+                 TrackStatus.VALID),
             Case("goal_rail_closed_control",
                  lambda: closed_beside("unknowns-goal-rail-closed-control", K.GOAL_RAIL, 3, 2, 2),
                  "97a1d4d73041095af37a6f9bbe44121303594b3836c0c4367bb8ba06e3615ef6", "U5VXOOQ72S",
@@ -700,7 +708,8 @@ BOARDS: tuple[Board, ...] = (
         (
             Case("curve_open", lambda: open_beside("unknowns-curve-open", K.CURVE, 2, 2),
                  "de5de5d5e71c5a22cf75bccb96126b43f98f51e50e3bab28fb063c320379323b", "UNFJB7TCKU",
-                 "any", "pieces side by side at heights 2 and 0: unmeasured"),
+                 "any", "pieces side by side at heights 2 and 0: unmeasured",
+                 TrackStatus.INVALID),
             Case("curve_open_control",
                  lambda: open_beside("unknowns-curve-open-control", K.CURVE, 2, 0),
                  "7e03e5bb511eddd9edea1f1035fdd874f23a58c2105faf7191300e4034bde754", "8SQ8YRC5V6",
@@ -716,13 +725,16 @@ BOARDS: tuple[Board, ...] = (
     # height no board played (this script's pad-step report). One test per shape, the
     # commonest by count, with the three pieces no board put below a pad; each test is
     # declared by the rule. Uploaded 2026-12-18; scripts/night_plans/s59-generalize.json.
+    # Played 2026-12-18 (screenshots/night/20261218-143110): every test as declared, every
+    # control finished; `reads` is that play.
     Board(
         "generalize-closed", step_joins,
         (
             Case("switch_right_closed2",
                  lambda: closed_beside("unknowns-switch-right-closed2", K.SWITCH_RIGHT, 3, 2, 0),
                  "c8a28bd26c287cf39b19230e1e72f9c591f03e56cc5975157617a8c6ad0c2b3e", "W7TBQ9GM7M",
-                 FINISH_ROUTE, "pieces side by side at heights 2 and 0: unmeasured"),
+                 FINISH_ROUTE, "pieces side by side at heights 2 and 0: unmeasured",
+                 TrackStatus.VALID),
             Case("switch_right_closed2_control",
                  lambda: closed_beside("unknowns-switch-right-closed2-control", K.SWITCH_RIGHT,
                                        3, 2, 2),
@@ -731,7 +743,8 @@ BOARDS: tuple[Board, ...] = (
             Case("switch_right_closed5",
                  lambda: closed_beside("unknowns-switch-right-closed5", K.SWITCH_RIGHT, 3, 5, 0),
                  "6aaeb1fdb2390355a49ebb27d6a4a0ad88b3fd441dd01230d0fde8cb6a4f31d0", "XI2C68LFDJ",
-                 FINISH_ROUTE, "pieces side by side at heights 5 and 0: unmeasured"),
+                 FINISH_ROUTE, "pieces side by side at heights 5 and 0: unmeasured",
+                 TrackStatus.VALID),
             Case("switch_right_closed5_control",
                  lambda: closed_beside("unknowns-switch-right-closed5-control", K.SWITCH_RIGHT,
                                        3, 5, 5),
@@ -740,7 +753,8 @@ BOARDS: tuple[Board, ...] = (
             Case("curve_closed2",
                  lambda: closed_beside("unknowns-curve-closed2", K.CURVE, 1, 2, 0),
                  "466457fa853d3df6e23374c1d00827a280a5ac36af683f35ff1954e08ca10902", "6DYRBP6KTV",
-                 FINISH_ROUTE, "pieces side by side at heights 2 and 0: unmeasured"),
+                 FINISH_ROUTE, "pieces side by side at heights 2 and 0: unmeasured",
+                 TrackStatus.VALID),
             Case("curve_closed2_control",
                  lambda: closed_beside("unknowns-curve-closed2-control", K.CURVE, 1, 2, 2),
                  "03cdd51df48baa234474cf8a93cf9324e3d282f3de27fa4a44fcf3effad5267b", "DEM2Q4L267",
@@ -748,7 +762,8 @@ BOARDS: tuple[Board, ...] = (
             Case("basin_closed5",
                  lambda: closed_beside("unknowns-basin-closed5", K.GOAL_BASIN, 3, 5, 0),
                  "54f2ad7ea0e06c2849bf745b1296da530602a03ebc922735913833614841fd3a", "UI3EYKFXGP",
-                 FINISH_ROUTE, "pieces side by side at heights 5 and 0: unmeasured"),
+                 FINISH_ROUTE, "pieces side by side at heights 5 and 0: unmeasured",
+                 TrackStatus.VALID),
             Case("basin_closed5_control",
                  lambda: closed_beside("unknowns-basin-closed5-control", K.GOAL_BASIN, 3, 5, 5),
                  "47fd0b2d824016494995cabf6aefaf5d26688c581aa1f1cb3983ca363aa2af4e", "GUUEOO84D2",
@@ -756,7 +771,8 @@ BOARDS: tuple[Board, ...] = (
             Case("goal_rail_closed5",
                  lambda: closed_beside("unknowns-goal-rail-closed5", K.GOAL_RAIL, 3, 5, 0),
                  "55abfe263aee99d888babab65e4eb0b0634e6667c4c1e294a759895620dd53ac", "PNY899VFEK",
-                 FINISH_ROUTE, "pieces side by side at heights 5 and 0: unmeasured"),
+                 FINISH_ROUTE, "pieces side by side at heights 5 and 0: unmeasured",
+                 TrackStatus.VALID),
             Case("goal_rail_closed5_control",
                  lambda: closed_beside("unknowns-goal-rail-closed5-control", K.GOAL_RAIL,
                                        3, 5, 5),
@@ -778,21 +794,24 @@ BOARDS: tuple[Board, ...] = (
             Case("threeway_open2",
                  lambda: open_beside("unknowns-threeway-open2", K.THREEWAY, 1, 2),
                  "668e29125e3cbba7e62ae41dd8f97919de7ab62f8150bf15de0fb5e9958eb730", "A4Y7IGZ9TA",
-                 REFUSED, "pieces side by side at heights 2 and 0: unmeasured"),
+                 REFUSED, "pieces side by side at heights 2 and 0: unmeasured",
+                 TrackStatus.INVALID),
             Case("threeway_open2_control",
                  lambda: open_beside("unknowns-threeway-open2-control", K.THREEWAY, 1, 0),
                  "52835392ad1fc00653bf59ad68b6ac46c47123d3430fad20b433bd70a455d874", "JWQWV22CJQ",
                  FINISH),
             Case("cross_open5", lambda: open_beside("unknowns-cross-open5", K.CROSS, 1, 5),
                  "d5f2f96b565b34895b75b3d2eb62858ed4b5e0c7c072713c407988977f3224d6", "Z63IVUZ72I",
-                 REFUSED, "pieces side by side at heights 5 and 0: unmeasured"),
+                 REFUSED, "pieces side by side at heights 5 and 0: unmeasured",
+                 TrackStatus.INVALID),
             Case("cross_open5_control",
                  lambda: open_beside("unknowns-cross-open5-control", K.CROSS, 1, 0),
                  "231fb17fa1610b736aa83f39bd32b519f14dcc9c044126d252e72960f22f8b20", "JRQP4DCWIK",
                  FINISH),
             Case("curve_open5", lambda: open_beside("unknowns-curve-open5", K.CURVE, 2, 5),
                  "ba680b071eb4f4f8e2028d3fa89f11999b0b6ede1ce25cdc34569014d9f17066", "CCAUOMFJ2F",
-                 REFUSED, "pieces side by side at heights 5 and 0: unmeasured"),
+                 REFUSED, "pieces side by side at heights 5 and 0: unmeasured",
+                 TrackStatus.INVALID),
             Case("curve_open5_control",
                  lambda: open_beside("unknowns-curve-open5-control", K.CURVE, 2, 0),
                  "fb4549f2bf9457ebbf8f3adc71f47b034cf0d614011bbafcd15444570bf62482", "L69UZODEOX",
@@ -838,9 +857,10 @@ def problems(b: Board, case: Case, course: Course) -> list[str]:
     """Why the case is not ready to play: empty when it isolates its one unknown."""
     out = errors(course)
     plain = check_course(course)
-    if case.refusal is None:
-        if plain.status is not TrackStatus.VALID:
-            out.append(f"control reads {plain.status.name}: {plain.reason}")
+    expected = TrackStatus.VALID if case.refusal is None else case.reads
+    if expected is not None:
+        if plain.status is not expected:
+            out.append(f"reads {plain.status.name} ({plain.reason}), not {expected.name}")
         return out
     if plain.status is not TrackStatus.UNMEASURED or detail(plain.reason) != case.refusal:
         out.append(f"reads {plain.status.name} ({plain.reason}), not '{case.refusal}'")

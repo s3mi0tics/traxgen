@@ -93,9 +93,12 @@ def test_every_reason_is_found_not_only_the_first(course) -> None:
 
 
 def test_the_what_if_walk_gets_in_and_stops_on_an_unmeasured_step(course) -> None:
+    """Until s59-t38 the walk stopped at heights 33 and 3: a launch pad 33 up beside a
+    GOAL_BASIN at 3 whose side to it is closed. The step rule reads that as no connection,
+    so the walk goes on to the next step, which no rule covers."""
     verdict = tc.what_if_walk(course)
     assert verdict.status is TrackStatus.UNMEASURED
-    assert verdict.reason == "pieces side by side at heights 33 and 3: unmeasured"
+    assert verdict.reason == "pieces side by side at heights 32 and 8: unmeasured"
     assert not tc.refused_before_walk(verdict)
 
 

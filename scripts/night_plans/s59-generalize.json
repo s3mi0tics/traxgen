@@ -1,0 +1,34 @@
+[
+  {
+    "name": "generalize-closed",
+    "probe": [
+      "W7TBQ9GM7M",
+      "4G444Z94J7",
+      "XI2C68LFDJ",
+      "SHOT5RLOQL",
+      "6DYRBP6KTV",
+      "DEM2Q4L267",
+      "UI3EYKFXGP",
+      "GUUEOO84D2",
+      "PNY899VFEK",
+      "XCVE4C5QA8"
+    ],
+    "runs": 1,
+    "judge": "scripts.plan_unknowns --judge generalize-closed",
+    "declared": "s59-t38's rule, built from closed sides played 2 and 5 up, declares each test: finished, one trail ending in the route's goal, because a lower piece whose side to a raised pad takes no marble in is no connection, as at one height. Each control (the lower piece raised to the pad's height) finishes the same way. Each test is read alone, beside its own control. A pale play button on a test says the app refuses that piece at that height even with a closed side: the rule's closed half does not reach it. A second trail, from the pad's NW port, says the pad loads a marble toward the closed side. A control that does not finish voids its test's reading"
+  },
+  {
+    "name": "generalize-open",
+    "probe": [
+      "A4Y7IGZ9TA",
+      "JWQWV22CJQ",
+      "Z63IVUZ72I",
+      "JRQP4DCWIK",
+      "CCAUOMFJ2F",
+      "L69UZODEOX"
+    ],
+    "runs": 1,
+    "judge": "scripts.plan_unknowns --judge generalize-open",
+    "declared": "s59-t38's rule, built from open sides played on the GOAL_BASIN 2 and 5 up and the CURVE 2 up, declares each test: refused, a pale play button. Each control (the pad lowered to the piece's height) finishes, its trail ending in the GOAL_BASIN. Each test is read alone, beside its own control. A white button and a trail ending in the basin says a marble steps down into that piece: the rule's open half does not reach it, and courses the rule calls invalid would play. A white button and a trail ending outside the basin says the marble loads and misses. A control that does not finish voids its test's reading"
+  }
+]

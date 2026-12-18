@@ -1,6 +1,6 @@
 # The next unknowns, for the s60 night
 
-Written by s59-t16, 2026-12-17. Every count in the ranking is printed by `uv run python -m scripts.plan_unknowns`. s59-t18 added the paragraph on rails falling into a catch. s59-t32 added the day night's results (2026-12-18) and the follow-up boards.
+Written by s59-t16, 2026-12-17. Every count in the ranking is printed by `uv run python -m scripts.plan_unknowns`. s59-t18 added the paragraph on rails falling into a catch. s59-t32 added the day night's results (2026-12-18) and the follow-up boards. s59-t42 added the boards that test how far the step rule reaches.
 
 ## What the day night found
 
@@ -237,6 +237,81 @@ Balconies, rails that end on balconies, and two tiles in one cell. Each needs a 
 
 A rail falling into a catch. s59-t16 read some saved rails as running down into a catch's way out. That read was not kept, but it probably gave two pieces of one kind in one cell the same height, even when one sat on a level above the other. Read piece by piece, 409 saved rail ends meet a catch. 328 fall away from it, 76 are flat, and 5 fall into it. All 5 are in tracks with towers. None uses only your piece types, and no search course has one. A board would also have to guess where the marble leaves the catch. So this waits for a tower model. `uv run python -m scripts.plan_unknowns --catch-rails` prints these counts.
 
+## How far the step rule reaches (s59-t42)
+
+### The rule, and the question
+
+The six step boards above all played on 2026-12-18. From them, s59-t38 built a rule on its own branch. It waits for your yes. In plain words: a launch pad stands higher than the piece beside one of its sides, with no rail between them. Look at that piece's side facing the pad.
+
+- The side is a wall. The pad sends no marble there. The two pieces are not joined.
+- The side is an opening. The app refuses the layout: the play button stays pale.
+
+The boards measured only three pieces, at two heights. The rule is written for every piece and every height. These boards test whether it really reaches that far.
+
+### Which shapes the boards never played
+
+The search sample has 80 courses the checker cannot judge yet. Each one has exactly one launch pad standing above the piece beside it. A shape here is that piece, whether its side is a wall or an opening, and how high the pad stands. The piece always sits on the plate.
+
+33 of the 80 have a shape a played board already had. The other 47 do not. Their shapes, most common first:
+
+| Piece below the pad, its side | Pad | Of the 47 | Test | Control |
+|---|---|---|---|---|
+| Switch (right), wall | 2 up | 6 | `W7TBQ9GM7M` | `4G444Z94J7` |
+| Curve, wall | 2 up | 6 | `6DYRBP6KTV` | `DEM2Q4L267` |
+| Basin, wall | 5 up | 5 | `UI3EYKFXGP` | `GUUEOO84D2` |
+| Switch (right), wall | 5 up | 4 | `XI2C68LFDJ` | `SHOT5RLOQL` |
+| Goal rail, wall | 5 up | 4 | `PNY899VFEK` | `XCVE4C5QA8` |
+| Curve, opening | 5 up | 4 | `CCAUOMFJ2F` | `L69UZODEOX` |
+| Basin, wall | 7 up | 3 | none | |
+| Switch (left), wall | 2 up | 3 | none | |
+| Threeway, opening | 2 up | 2 | `A4Y7IGZ9TA` | `JWQWV22CJQ` |
+| Cross, opening | 5 up | 2 | `Z63IVUZ72I` | `JRQP4DCWIK` |
+| Switch (right), opening | 5 up | 2 | none | |
+| Basin, wall | 4 up | 2 | none | |
+| Threeway, opening | 5 up | 1 | none | |
+| Cross, opening | 2 up | 1 | none | |
+| Cross, wall | 2 up | 1 | none | |
+| Goal rail, wall | 4 up | 1 | none | |
+
+The 8 boards cover 33 of the 47. Each piece and side in the sample now has a board at one height at least, except three: the left switch's wall (3 courses), the right switch's opening (2) and the cross's wall (1).
+
+How the 8 were picked. The most common shapes first, plus one board each for the three pieces no board had used: the switch, the threeway and the cross. Two choices went against the first guess:
+
+- The cross is tested 5 up, not 2 up. The sample has 2 courses at 5 up and 1 at 2 up.
+- The curve with an opening, 5 up, uses the same side as the curve board already played at 2 up. So the two differ only in height. The sample's commonest side there turns the marble sharply, which would put the next piece, the basin, right beside the pad too: a second thing beside the pad that could change the app's answer.
+
+`uv run python -m scripts.plan_unknowns` prints this table at its end, from the search, about 5 minutes.
+
+### The boards
+
+Each test comes with a control. Each pair differs in one height only.
+
+- **generalize-closed**, five tests. A piece's wall faces the pad. The pad's real route runs east, down a rail, into a goal. Each control raises the piece to the pad's height.
+- **generalize-open**, three tests. A piece's opening faces the pad, and the piece leads on to the basin. Each control lowers the pad to the plate.
+
+What the rule predicts is written down before any play, in `scripts/night_plans/s59-generalize.json`:
+
+- A wall: the course plays, and one trail ends in the route's goal.
+- An opening: the play button stays pale.
+
+### What each outcome teaches
+
+For the walls (both switches, the curve 2 up, the basin and the goal rail 5 up):
+
+- Plays, one trail to the goal. The rule reaches this piece and height.
+- Pale play button. The app refuses even a wall here. This is the costly miss: the rule would call such courses good, and deliver would hand out courses that do not play. The rule would need to leave this piece or height unjudged.
+- A second trail, out of the pad's side toward the wall. The pad sends a marble there anyway.
+
+For the openings (the threeway, the cross, the curve 5 up):
+
+- Pale play button. The rule reaches this piece and height.
+- White button, and the trail ends in the basin. The marble steps down into the piece. The rule would wrongly call such courses broken. That costs less: deliver just skips good courses.
+- White button, and the trail ends outside the basin. The marble loads and misses.
+
+If a control does not finish, its test says nothing. Blame the night, not the rule.
+
+The switches matter most. A switch below a pad is 15 of the 80. Before the rule, the checker read those 15 as "two marbles at one switch".
+
 ## Next in line
 
 - The BERNOULLI straight rail: 6 of your-set tracks, 156 in all. The bernoulli board's script can add it as a third test.
@@ -268,3 +343,11 @@ uv run python -m scripts.night --plan scripts/night_plans/s59-followup.json --un
 ```
 
 It prints three rounds: step-closed (6 plays, about 8 minutes), step-open (2 plays, about 4) and the left BERNOULLI replay (4 plays, about 6). About 18 minutes in all, and no uploads. Read them after with `--judge step-closed`, `--judge step-open` and `--judge bernoulli`.
+
+The step rule's reach (s59-t42), with the dry run first:
+
+```
+uv run python -m scripts.night --plan scripts/night_plans/s59-generalize.json --until 23:59 --dry-run
+```
+
+It prints two rounds: generalize-closed (10 plays, about 12 minutes) and generalize-open (6 plays, about 8). About 20 minutes in all, and no uploads. Read them after with `--judge generalize-closed` and `--judge generalize-open`.

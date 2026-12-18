@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 import scripts.plan_unknowns as pu
-from scripts.height_pieces import E, build, off, rot_for, starter_rot
+from scripts.height_pieces import NW, SE, E, W, build, off, rot_for, starter_rot
 from scripts.height_pieces import Test as Layout
 from scripts.night import ProbeRound, load_plan
 from traxgen.parser import parse_course
@@ -23,7 +23,7 @@ from traxgen.trail import layout_and_hidden
 from traxgen.types import TileKind as K
 
 PLANS_DIR = Path(pu.__file__).resolve().parent / "night_plans"
-PLAN_FILES = ("s60-unknowns.json", "s59-followup.json")
+PLAN_FILES = ("s60-unknowns.json", "s59-followup.json", "s59-generalize.json")
 CASES = [(b, c) for b in pu.BOARDS for c in b.cases]
 BUILT = {c.name: c.make() for _, c in CASES}
 
@@ -75,7 +75,8 @@ def test_the_trail_reader_reads_each_course_with_its_goal_in_view() -> None:
         assert hidden == (), name
 
 
-@pytest.mark.parametrize("name", ["step-closed", "step-open"])
+@pytest.mark.parametrize("name", ["step-closed", "step-open", "generalize-closed",
+                                  "generalize-open"])
 def test_each_step_control_is_its_test_with_one_height_changed(name: str) -> None:
     """The lower piece raised to the pad, or the pad lowered to it; nothing else moves."""
     from traxgen.heights import tile_heights
@@ -105,6 +106,57 @@ def test_step_of_names_the_lower_piece_and_whether_its_side_takes_a_marble() -> 
     form = pu.form_of(toward, check_course(toward))
     assert form == "STARTER 2 beside GOAL_BASIN 0, its side 2 open"
     assert pu.step_of(BUILT["bernoulli_left"], check_course(BUILT["bernoulli_left"])) is None
+
+
+def test_pad_steps_read_each_step_test_as_its_shape_and_each_control_as_none() -> None:
+    shapes = {name: [pu.shape_of(s) for s in pu.pad_steps(course)]
+              for name, course in BUILT.items()}
+    assert shapes["step2"] == [pu.Shape(K.GOAL_BASIN, True, 2)]
+    assert shapes["step5"] == [pu.Shape(K.GOAL_BASIN, True, 5)]
+    assert shapes["basin_closed"] == [pu.Shape(K.GOAL_BASIN, False, 2)]
+    assert shapes["curve_closed"] == [pu.Shape(K.CURVE, False, 5)]
+    assert shapes["goal_rail_closed"] == [pu.Shape(K.GOAL_RAIL, False, 2)]
+    assert shapes["curve_open"] == [pu.Shape(K.CURVE, True, 2)]
+    for _b, case in CASES:
+        if case.refusal is None:
+            assert shapes[case.name] == [], case.name
+    # A rail from a raised pad is no step (rail_over's CURVE sits under the rail).
+    assert shapes["straight5"] == shapes["rail_over_curve"] == []
+
+
+def test_pad_steps_read_every_port_not_only_where_the_walk_stopped() -> None:
+    """A pad 2 up with an open CURVE side at its E port and a closed basin side at its NW
+    port: the walk stops on the first, and both are read."""
+    course = build(Layout("two-steps", ((K.STARTER, (0, 0), starter_rot(E), 2),
+                                        (K.CURVE, off(E), rot_for(2, W), 0),
+                                        (K.GOAL_BASIN, off(NW), rot_for(3, SE), 0))))[1]
+    verdict = check_course(course)
+    assert verdict.status is TrackStatus.UNMEASURED
+    assert pu.step_of(course, verdict) == pu.Step(K.STARTER, 2, K.CURVE, 0, 2, True)
+    assert pu.pad_steps(course) == (pu.Step(K.STARTER, 2, K.CURVE, 0, 2, True),
+                                    pu.Step(K.STARTER, 2, K.GOAL_BASIN, 0, 3, False))
+
+
+def test_each_shape_is_held_by_one_test_and_the_generalize_boards_add_only_new_ones() -> None:
+    shapes = pu.board_shapes()
+    assert all(len(tests) == 1 for tests in shapes.values()), shapes
+    new = {name for b in ("generalize-closed", "generalize-open")
+           for name in (c.name for c in pu.board(b).cases if c.refusal is not None)}
+    assert len(new) == 8
+    assert {s.low for s, (test,) in shapes.items() if test.split()[0] in new} >= {
+        K.SWITCH_RIGHT, K.THREEWAY, K.CROSS}
+
+
+def test_pad_step_report_lists_each_shape_with_its_tests_commonest_first() -> None:
+    pads = Counter({pu.Shape(K.CURVE, False, 2): 6, pu.Shape(K.SWITCH_RIGHT, False, 2): 6,
+                    pu.Shape(K.CROSS, True, 2): 1})
+    lines = pu.pad_step_report(pads, 13, {pu.Shape(K.CURVE, False, 2): ["curve_closed2 ABC"]})
+    assert lines[1].startswith("pad steps in the sample's unmeasured courses: 13 courses hold "
+                               "one; by shape (13 in all)")
+    assert lines[2:] == ["  CURVE, closed side, pad 2 up 6: curve_closed2 ABC",
+                         "  SWITCH_RIGHT, closed side, pad 2 up 6: no board",
+                         "  CROSS, open side, pad 2 up 1: no board"]
+    assert pu.pad_step_report(Counter(), 0, {}) == []
 
 
 def test_step_report_groups_by_the_lower_piece_and_the_fall() -> None:
@@ -158,6 +210,9 @@ def test_search_tally_checks_every_stride_th_course_only() -> None:
     assert every.labels[pu.SIDE_BY_SIDE] == 2
     assert sum(every.forms[pu.SIDE_BY_SIDE].values()) == 2
     assert sorted(s.high_up for s in every.steps.elements()) == [2, 5]
+    assert every.pads == Counter({pu.Shape(K.GOAL_BASIN, True, 2): 1,
+                                  pu.Shape(K.GOAL_BASIN, True, 5): 1})
+    assert every.pad_courses == 2
     # The corpus' word for it: one row per unknown across both pools.
     assert every.labels["BERNOULLI_SMALL_LEFT rails"] == 1
 

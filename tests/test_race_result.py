@@ -27,7 +27,8 @@ from scripts.probe_race import ROUTES
 from traxgen.boards import STANDARD_SQUARE
 from traxgen.route_search import course_of
 from traxgen.serializer import serialize_course
-from traxgen.trail import pieces, screen_point, trail_mask
+from traxgen.trail import piece_point, pieces, screen_point, trail_mask
+from traxgen.types import TileKind
 
 W, H = 2400, 1080
 GREY, PINK, SILVER, WHITE = (128, 128, 128), (200, 30, 120), (225, 225, 235), (255, 255, 255)
@@ -174,6 +175,22 @@ def test_a_route_with_no_trail_is_unread_and_the_run_has_no_spread(race: Race) -
     out = rr.read_frames(before, shots, (*LANES, nowhere), CLOCK)
     assert out[2].outcome is rr.Outcome.UNREAD
     assert rr.spread(out) is None
+
+
+def test_a_route_into_a_basin_is_judged_from_where_the_basin_is_drawn() -> None:
+    """race_search's routes end in GOAL_BASINs: a marble stopped at the basin's far rim,
+    32 px past where it is drawn and away from its cell's ring-map point, finished."""
+    cell = (-2, 3)
+    course = course_of(ROUTES["5RQ7ODFG6K"].route, plate_offsets=STANDARD_SQUARE)
+    [lane] = rr.lanes_for([("r", [(TileKind.STARTER, (-3, 2)), (TileKind.GOAL_BASIN, cell)])],
+                          course)
+    ring, drawn = screen_point(cell), piece_point(TileKind.GOAL_BASIN, cell)
+    away = 32 / math.dist(drawn, ring)
+    stop = (round(drawn[0] + away * (drawn[0] - ring[0])),
+            round(drawn[1] + away * (drawn[1] - ring[1])))
+    assert math.dist(stop, ring) > rr.IN_GOAL_PX  # guards the fixture
+    finish = rr.lane_finish(lane, [(0, lane.place(stop)[1], stop)], frames=2)
+    assert finish.outcome is rr.Outcome.FINISHED
 
 
 def test_the_lane_counts_on_past_its_goal() -> None:

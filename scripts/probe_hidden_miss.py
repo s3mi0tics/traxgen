@@ -321,7 +321,7 @@ def _point(cell: HexVector, height: int = 0) -> Point:
 def geometry(c: Candidate) -> dict[str, object]:
     """Screen distances to the goal's point, each against `trail.IN_GOAL_PX`."""
     layout, _ = trail.layout_and_hidden(c.course)
-    goal, catch = _point(GOAL_CELL), _point(CATCH_CELL)
+    goal, catch = layout.goal_point((GOAL_CELL.y, GOAL_CELL.x)), _point(CATCH_CELL)
     ((drop_cell, drop_height),) = layout.drops
     out: dict[str, object] = {
         "in_goal_px": trail.IN_GOAL_PX,
@@ -457,7 +457,7 @@ def judge_run(course: Course, data: bytes, run: Path, record: dict[str, object])
     layout, _ = trail.layout_and_hidden(course)
     goal = layout.goals[0]
     alone = trail.earlier_frames(before, shots, layout)
-    g = last_growth(before, shots, trail.screen_point(goal, dict(layout.heights).get(goal, 0)))
+    g = last_growth(before, shots, layout.goal_point(goal))
     seen = (
         "no growth" if g is None
         else f"last growth f{g.frame}, {g.pixels} px, {g.inside:.0%} in the circle,"

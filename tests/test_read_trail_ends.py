@@ -7,9 +7,11 @@ from __future__ import annotations
 
 from PIL import Image, ImageDraw
 
+from scripts.read_trail_ends import _layout
 from traxgen.hex import HexVector
 from traxgen.ring_board import screen_position
-from traxgen.trail import IN_GOAL_PX, NEAR_PX, read
+from traxgen.trail import IN_GOAL_PX, NEAR_PX, piece_point, read
+from traxgen.types import TileKind
 
 PAD = (-3, 2)  # DLYQPCH46H's launch pad and goal, s49-t5
 GOAL = (-2, 3)
@@ -54,3 +56,20 @@ def test_the_trail_starts_within_reach_of_its_pad() -> None:
     (sx, sy), (gx, gy) = _px(PAD), _px(GOAL)
     start = (sx + 0.4 * (gx - sx), sy + 0.4 * (gy - sy))
     assert ((start[0] - sx) ** 2 + (start[1] - sy) ** 2) ** 0.5 < NEAR_PX
+
+
+def test_a_basin_in_a_manifest_is_a_goal_read_where_it_is_drawn() -> None:
+    """goal_basin.json's tests end in GOAL_BASINs: each is a goal, measured from where a
+    basin is drawn (s59-t41; before, the command read no goal at all there)."""
+    manifest = {"tests": [{"name": "rot0", "tiles": [["STARTER", list(PAD), 0],
+                                                     ["GOAL_BASIN", list(GOAL), 0]]}]}
+    pads, goals, basins = _layout(manifest, None)
+    assert (pads, goals, basins) == ([("rot0", PAD)], [GOAL], [GOAL])
+    drawn = piece_point(TileKind.GOAL_BASIN, GOAL)
+    before = Image.new("RGB", FRAME, (40, 140, 190))
+    last = before.copy()
+    (sx, sy) = _px(PAD)
+    start = (sx + 0.4 * (drawn[0] - sx), sy + 0.4 * (drawn[1] - sy))
+    ImageDraw.Draw(last).line([start, drawn], fill=(230, 40, 140), width=5)
+    [t] = read(before, last, pads, goals, basins=basins)
+    assert t.goal == GOAL and t.distance_px is not None and t.distance_px < 5

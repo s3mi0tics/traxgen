@@ -204,7 +204,7 @@ def judge_board(
         layout = trail_layout(parse_course(data))
         before = Image.open(run / "before.png")
         last = Image.open(run / f"after_{int(meta['frames']) - 1:02d}.png")
-        ends = read(before, last, layout.pads, layout.goals, layout.heights)
+        ends = read(before, last, layout.pads, layout.goals, layout.heights, basins=layout.basins)
         played = any(e.end is not None for e in ends)
         out.append(f"{row['name']} {code} [{run.name}]: placement {placement_of(meta)}, "
                    f"burst {meta.get('finish')}")

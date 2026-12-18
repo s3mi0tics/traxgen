@@ -19,7 +19,7 @@ has come to rest: on the eight race routes' solo runs the trail reached its
 end 0.8 to 2.1 s after the tap, and the stop square ended 5.2 to 6.8 s after it.
 
 **Whose trail.** Each route is a lane on screen: its pieces' screen points in
-order (`trail.screen_point`, heights from the course), launch pad first, goal
+order (`trail.piece_point`, heights from the course), launch pad first, goal
 last. A trail pixel of the last frame (`trail.trail_mask`, in pieces of at
 least `trail.MIN_PIECE_PX`) belongs to the lane it lies nearest, and to none
 when another lane is within CONTEST_PX of as near. Trails are not followed as
@@ -84,7 +84,7 @@ from scripts.analyze_run_times import SCREENS, frame_stamps, is_code, recorded_c
 from traxgen.domain import Course
 from traxgen.heights import tile_heights
 from traxgen.parser import parse_course
-from traxgen.trail import DIFF_MIN, IN_GOAL_PX, pieces, screen_point, trail_mask
+from traxgen.trail import DIFF_MIN, IN_GOAL_PX, piece_point, pieces, trail_mask
 from traxgen.types import TileKind
 
 # A trail pixel within this many px of being as near another lane is no lane's.
@@ -288,7 +288,7 @@ def lanes_for(routes: Sequence[tuple[str, Sequence[tuple[TileKind, Cell]]]],
     """Each (name, pieces in order) route as a lane, pieces raised to their height on `course`."""
     height = {(kind, cell): h for kind, cell, h in tile_heights(course)}
     return tuple(
-        Lane(name, tuple(screen_point(cell, height.get((kind, cell), 0)) for kind, cell in tiles))
+        Lane(name, tuple(piece_point(k, cell, height.get((k, cell), 0)) for k, cell in tiles))
         for name, tiles in routes
     )
 

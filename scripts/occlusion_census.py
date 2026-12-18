@@ -136,7 +136,7 @@ class Goal:
 
     @property
     def point(self) -> Point:
-        return trail.screen_point(self.cell, self.height)
+        return trail.piece_point(self.kind, self.cell, self.height)
 
 
 def goals_of(course: Course) -> list[Goal]:

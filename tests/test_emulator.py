@@ -30,9 +30,11 @@ from scripts.emulator import (
     DEFAULT_AVD,
     DEFAULT_GPU_MODE,
     QEMU_PATTERN,
+    SETTLE_LOG_ARGS,
     AlreadyRunningError,
     BootTimeoutError,
     EmulatorNotFoundError,
+    SettleWait,
     TeardownGuard,
     boot,
     guarded,
@@ -41,6 +43,7 @@ from scripts.emulator import (
     running_emulator_pids,
     spawn_emulator,
     wait_for_boot,
+    wait_for_launch_settle,
 )
 from tests.test_android_foreground import (
     GRAVITRAX_DUMP,
@@ -537,3 +540,92 @@ def test_an_interrupted_boot_tears_down_what_it_launched(tmp_path: Path) -> None
         )
     assert adb.ran("emu kill"), printed
     assert any("tearing down" in line for line in printed)
+
+
+# --- the launch settle (s59-t35, s59-t48) ------------------------------------
+
+# Real lines from the live probe's second boot, a settled one
+# (`screenshots/launch_settle/20261218-132938/boot02-settled.log`), cut after
+# their first words: the asset-path change during boot, the emulator's first
+# overlay requests, the change that follows them, and the switch to landscape,
+# whose mask lacks the asset-path bit.
+_REQ = "I adbd    : adbd service requested 'shell,v2,TERM=xterm-256color,raw:cmd overlay "
+_ATM = "I ActivityTaskManager: Config changes="
+BOOT_CHANGE = "12-18 13:30:40.440   542   559 " + _ATM + "80000000 {1.0 ?mcc0mnc [en_US] ldltr"
+OVERLAYS = "\n".join([
+    "12-18 13:30:53.586   404   404 " + _REQ
+    + "enable-exclusive --user 0 --category com.android.internal.emulation.pixel_6'",
+    "12-18 13:30:53.821   404   404 " + _REQ
+    + "enable-exclusive --user current --category com.android.systemui.emulation.pixel_6'",
+])
+LANDSCAPE = "12-18 13:30:58.188   542  2659 " + _ATM + "20000480 {1.0 310mcc260mnc [en_US] ldltr"
+CHANGE = "12-18 13:30:54.060   542   559 " + _ATM + "80000000 {1.0 310mcc260mnc [en_US] ldltr"
+SETTLED_LOG = "\n".join([BOOT_CHANGE, OVERLAYS, CHANGE])
+
+
+class LogcatPhone:
+    """`subprocess.run` for the settle's reads: one scripted log dump per poll.
+
+    An entry is the dump's text, an int (adb's exit code for a read the phone
+    refused), or an exception the call raises (the Mac could not start adb).
+    The last entry repeats forever. It answers in bytes, as `logcat -d` does.
+    """
+
+    def __init__(self, dumps: Sequence[object]) -> None:
+        self.dumps = list(dumps)
+        self.calls: list[list[str]] = []
+
+    def __call__(self, cmd: Sequence[str], **_: object) -> subprocess.CompletedProcess:
+        argv = [str(part) for part in cmd]
+        self.calls.append(adb_args(argv))
+        dump = self.dumps[min(len(self.calls), len(self.dumps)) - 1]
+        if isinstance(dump, BaseException):
+            raise dump
+        if isinstance(dump, int):
+            return subprocess.CompletedProcess(argv, dump, b"", b"error: closed")
+        return subprocess.CompletedProcess(argv, 0, str(dump).encode(), b"")
+
+
+def settle(dumps: Sequence[object], **kwargs: float) -> tuple[SettleWait, LogcatPhone]:
+    phone = LogcatPhone(dumps)
+    clock = FakeClock()
+    ctx = AdbContext(adb_path=Path("/nonexistent/adb"), runner=phone)
+    return wait_for_launch_settle(ctx, clock=clock, sleep=clock.sleep, **kwargs), phone
+
+
+def test_the_settle_waits_for_the_asset_change_that_follows_the_overlay_requests() -> None:
+    """The boot-time change comes before the requests and a landscape switch lacks
+    the bit, so neither settles; the change after the requests does."""
+    got, phone = settle([
+        BOOT_CHANGE,
+        "\n".join([BOOT_CHANGE, OVERLAYS]),
+        "\n".join([BOOT_CHANGE, OVERLAYS, LANDSCAPE]),
+        "\n".join([BOOT_CHANGE, OVERLAYS, LANDSCAPE, CHANGE]),
+    ])
+    assert got == SettleWait(seconds=3.0, timed_out=False, polls=4, read_failures=0)
+    # Each poll is the tag-filtered dump the live probe read, on the pinned serial.
+    assert phone.calls == [list(SETTLE_LOG_ARGS)] * 4
+
+
+def test_a_change_already_in_the_log_settles_on_the_first_poll() -> None:
+    got, _ = settle([SETTLED_LOG])
+    assert got == SettleWait(seconds=0.0, timed_out=False, polls=1, read_failures=0)
+
+
+def test_the_settle_returns_at_its_bound_rather_than_raising() -> None:
+    """A phone whose change never comes: the boot goes on, and the outcome says so."""
+    got, _ = settle(["\n".join([BOOT_CHANGE, OVERLAYS])])
+    assert got == SettleWait(seconds=120.0, timed_out=True, polls=121, read_failures=0)
+
+
+@pytest.mark.parametrize(
+    "failure", [1, OSError(12, "Cannot allocate memory")], ids=["adb-refuses", "adb-cannot-start"]
+)
+def test_a_failed_read_is_not_settled_and_the_wait_goes_on(failure: object) -> None:
+    got, _ = settle([failure, failure, SETTLED_LOG])
+    assert got == SettleWait(seconds=2.0, timed_out=False, polls=3, read_failures=2)
+
+
+def test_a_phone_that_never_answers_still_meets_the_bound() -> None:
+    got, _ = settle([1], timeout=5.0)
+    assert got == SettleWait(seconds=5.0, timed_out=True, polls=6, read_failures=6)

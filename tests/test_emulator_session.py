@@ -5,7 +5,9 @@
 happens on the way *out*: the teardown runs on a clean exit, on an exception
 and on a Ctrl-C, or it is not a lifecycle. These tests hand it a fake `boot_fn`,
 `kill_fn` and `evidence_fn` that record the order they were called in, and read
-the promise back from that record. Playwright's fixture teardown is the same
+the promise back from that record. A fake `settle_fn` joins them: the wait for
+the emulator's post-boot overlay change (s59-t48) has to land after the device
+checks and before the body. Playwright's fixture teardown is the same
 contract (`page` is closed after the test whatever the test did); here the
 resource is an emulator process instead of a browser page.
 
@@ -27,6 +29,7 @@ from __future__ import annotations
 import subprocess
 from collections.abc import Sequence
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -35,12 +38,15 @@ from scripts.boot_cause import read_evidence
 from scripts.emulator import (
     EmulatorLifecycleError,
     KillOutcome,
+    SettleWait,
     emulator_started_at,
     save_device_evidence,
     session,
+    wait_for_launch_settle,
 )
 from scripts.preflight import Check
 from tests.test_android_foreground import adb_args
+from tests.test_emulator import FakeClock
 from traxgen.android import AdbCommandFailedError, AdbContext
 
 CTX = AdbContext(adb_path=Path("/nonexistent/adb"))
@@ -58,8 +64,11 @@ def outcome(died: bool = True, detail: str = "no qemu-system process was running
     )
 
 
+SETTLED = SettleWait(seconds=4.1, timed_out=False, polls=5, read_failures=0)
+
+
 class Lifecycle:
-    """Records every boot, kill and evidence capture in the order they happened."""
+    """Records every boot, settle, kill and evidence capture in the order they happened."""
 
     def __init__(
         self,
@@ -67,14 +76,17 @@ class Lifecycle:
         kills: list[KillOutcome] | None = None,
         boot_ok: bool = True,
         evidence_error: Exception | None = None,
+        settle_error: BaseException | None = None,
     ) -> None:
         self.events: list[str] = []
         self.kills = list(kills or [])
         self.boot_ok = boot_ok
         self.evidence_error = evidence_error
+        self.settle_error = settle_error
         self.reasons: list[str] = []
         self.errors: list[BaseException | None] = []
         self.lines: list[str] = []
+        self.settles: list[SettleWait] = []
 
     def kill(self, ctx: AdbContext, **_: object) -> KillOutcome:
         self.events.append("kill")
@@ -83,6 +95,12 @@ class Lifecycle:
     def boot(self, **kwargs: object) -> list[Check]:
         self.events.append("boot")
         return [Check("device_attached", self.boot_ok, "emulator-5554 device")]
+
+    def settle(self, ctx: AdbContext) -> SettleWait:
+        self.events.append("settle")
+        if self.settle_error is not None:
+            raise self.settle_error
+        return SETTLED
 
     def evidence(self, ctx: AdbContext, directory: Path, *, reason: str,
                  error: BaseException | None = None) -> Path:
@@ -97,24 +115,28 @@ class Lifecycle:
         self.lines.append(line)
 
 
-def run_session(life: Lifecycle):
-    return session(
-        ctx=CTX,
-        out=life.out,
-        boot_fn=life.boot,
-        kill_fn=life.kill,
-        evidence_dir=EVIDENCE_DIR,
-        evidence_fn=life.evidence,
-    )
+def run_session(life: Lifecycle, **overrides: object):
+    """`session` on the recording fakes; `overrides` swaps one in for a real thing."""
+    kwargs: dict[str, object] = {
+        "ctx": CTX,
+        "out": life.out,
+        "boot_fn": life.boot,
+        "kill_fn": life.kill,
+        "evidence_dir": EVIDENCE_DIR,
+        "evidence_fn": life.evidence,
+        "settle_fn": life.settle,
+        "on_settle": life.settles.append,
+    }
+    return session(**{**kwargs, **overrides})  # type: ignore[arg-type]
 
 
-def test_kill_boot_body_kill_on_a_clean_run() -> None:
+def test_kill_boot_settle_body_kill_on_a_clean_run() -> None:
     """The exact list is also the no-evidence check: a clean run saves nothing."""
     life = Lifecycle()
     with run_session(life) as ctx:
         life.events.append("body")
         assert ctx is CTX
-    assert life.events == ["kill", "boot", "body", "kill"]
+    assert life.events == ["kill", "boot", "settle", "body", "kill"]
 
 
 def test_teardown_runs_when_the_body_raises_and_the_error_propagates() -> None:
@@ -122,7 +144,7 @@ def test_teardown_runs_when_the_body_raises_and_the_error_propagates() -> None:
     life = Lifecycle()
     with pytest.raises(RuntimeError, match="render blew up"), run_session(life):
         raise RuntimeError("render blew up")
-    assert life.events == ["kill", "boot", "evidence", "kill"]
+    assert life.events == ["kill", "boot", "settle", "evidence", "kill"]
 
 
 def test_teardown_runs_on_keyboard_interrupt() -> None:
@@ -130,7 +152,7 @@ def test_teardown_runs_on_keyboard_interrupt() -> None:
     life = Lifecycle()
     with pytest.raises(KeyboardInterrupt), run_session(life):
         raise KeyboardInterrupt
-    assert life.events == ["kill", "boot", "kill"]
+    assert life.events == ["kill", "boot", "settle", "kill"]
 
 
 def test_refuses_to_boot_over_an_emulator_it_could_not_kill() -> None:
@@ -140,7 +162,7 @@ def test_refuses_to_boot_over_an_emulator_it_could_not_kill() -> None:
     assert life.events == ["kill"]
 
 
-def test_failed_device_checks_tear_down_and_raise_before_the_body() -> None:
+def test_failed_device_checks_tear_down_and_raise_before_the_settle() -> None:
     life = Lifecycle(boot_ok=False)
     with pytest.raises(EmulatorLifecycleError, match="device checks failed"), run_session(life):
         life.events.append("body")
@@ -176,8 +198,73 @@ def test_a_capture_that_fails_neither_skips_the_kill_nor_replaces_the_error() ->
     life = Lifecycle(evidence_error=OSError("No space left on device"))
     with pytest.raises(RuntimeError, match="render blew up"), run_session(life):
         raise RuntimeError("render blew up")
-    assert life.events == ["kill", "boot", "evidence", "kill"]
+    assert life.events == ["kill", "boot", "settle", "evidence", "kill"]
     assert "device evidence NOT saved: OSError: No space left on device" in life.lines
+
+
+# --- the launch settle (s59-t48) ---------------------------------------------
+
+
+def test_the_settle_is_printed_and_handed_over_before_the_body_runs() -> None:
+    """Its line sits between the two kill lines, and `on_settle` has it when the body starts."""
+    life = Lifecycle()
+    with run_session(life):
+        assert life.settles == [SETTLED]
+    kills = [i for i, line in enumerate(life.lines) if "emulator_down" in line]
+    (settle_at,) = [i for i, line in enumerate(life.lines) if "launch_settle" in line]
+    assert kills[0] < settle_at < kills[1]
+    assert life.lines[settle_at].startswith("PASS launch_settle")
+    assert "4.1s" in life.lines[settle_at]
+
+
+def test_a_settle_that_reaches_its_bound_still_runs_the_body() -> None:
+    """The real wait on a phone whose change never comes: the run goes on, and says so."""
+    life = Lifecycle()
+    overlays_only = (
+        b"12-18 13:30:53.586   404   404 I adbd    : adbd service requested "
+        b"'shell,v2,TERM=xterm-256color,raw:cmd overlay enable-exclusive --user 0 "
+        b"--category com.android.internal.emulation.pixel_6'\n"
+    )
+
+    def phone(cmd: Sequence[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(list(cmd), 0, overlays_only, b"")
+
+    clock = FakeClock()
+    wait = partial(wait_for_launch_settle, clock=clock, sleep=clock.sleep)
+    ctx = AdbContext(adb_path=Path("/nonexistent/adb"), runner=phone)
+    with run_session(life, ctx=ctx, settle_fn=wait):
+        life.events.append("body")
+    assert life.events == ["kill", "boot", "body", "kill"]  # no evidence: not a failure
+    assert life.settles == [SettleWait(seconds=120.0, timed_out=True, polls=121, read_failures=0)]
+    assert any(line.startswith("WARN launch_settle") for line in life.lines)
+
+
+def test_no_settle_fn_skips_the_wait() -> None:
+    """The launch-settle probe's control arm: the phone as every run had it before s59-t48."""
+    life = Lifecycle()
+    with run_session(life, settle_fn=None):
+        life.events.append("body")
+    assert life.events == ["kill", "boot", "body", "kill"]
+    assert life.settles == []
+    assert not any("launch_settle" in line for line in life.lines)
+
+
+@pytest.mark.parametrize(
+    ("interrupt", "events"),
+    [
+        (KeyboardInterrupt(), ["kill", "boot", "settle", "kill"]),
+        (RuntimeError("phone gone"), ["kill", "boot", "settle", "evidence", "kill"]),
+    ],
+    ids=["ctrl-c", "error"],
+)
+def test_the_emulator_comes_down_when_the_settle_is_interrupted(
+    interrupt: BaseException, events: list[str]
+) -> None:
+    """The wait can take two minutes; a Ctrl-C in it must not leave a running emulator."""
+    life = Lifecycle(settle_error=interrupt)
+    with pytest.raises(type(interrupt)), run_session(life):
+        life.events.append("body")
+    assert life.events == events
 
 
 # --- the capture itself ------------------------------------------------------
@@ -370,7 +457,8 @@ def test_a_failed_run_leaves_the_file_behind_before_the_teardown_kill(
         return life.kill(ctx, **kwargs)
 
     run = session(
-        ctx=phone_ctx(Phone()), out=life.out, boot_fn=life.boot, kill_fn=kill, evidence_dir=tmp_path
+        ctx=phone_ctx(Phone()), out=life.out, boot_fn=life.boot, kill_fn=kill,
+        evidence_dir=tmp_path, settle_fn=life.settle,
     )
     with pytest.raises(RuntimeError), run:
         raise RuntimeError("render blew up")

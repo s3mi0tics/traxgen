@@ -684,3 +684,4 @@ TASK-OPEN s59-t35 base=bebc636 scope=scripts/probe_launch_settle.py,tests/test_p
 TASK-CLOSED s59-t34 DONE
 TASK-OPEN s59-t36 base=19e0f9f scope=scripts/emulator.py,tests/test_emulator.py
 TASK-OPEN s59-t37 base=c609358 scope=scripts/boot_cause.py,tests/test_boot_cause.py,scripts/emulator.py,tests/test_emulator.py,tests/test_emulator_session.py,scripts/render_course.py,tests/test_render_course_script.py,scripts/probe_finish_frames.py,tests/test_probe_finish_frames.py,scripts/deliver.py,tests/test_deliver.py,scripts/night.py,tests/test_night.py,scripts/night_report.py,tests/test_night_report.py,README.md
+TASK-CLOSED s59-t33 DONE

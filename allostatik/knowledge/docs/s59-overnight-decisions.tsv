@@ -32,3 +32,5 @@ time	what	why	evidence	result
 12:49	Colby: yes to item 5 (not played label)	merge after the reviewer	s59-colby-calls.md morning answers 5	pending review
 12:58	Merged t26 (not played) after review and Colby yes; merged t32 (follow-up boards)	reviewer: merge-safe; t32 found the day board tested a 3-of-65 form	1838+ affected passed after merge; 38 plan_unknowns passed	main
 13:08	Merged t34 though no record on disk has its case	Colby yes to item 5 covers a run that never started; the reviewer's four rows were pale-button runs, correctly rejected	t34 report; 1856 passed on branch	main; grader hole found: an unjudged planted miss passes
+13:15	t33 not merged on its own: reviewer found C rounds reset the dead-boot run; t37 merges it with the fixes	Colby's rule says C does not count toward the swap rule; resetting it lets a broken night run on	reviewer attack: [D,D,C]x4 ran 12 rounds, exit 0	t37 running
+13:15	Round 12 dead boot caused by the main session's waiter shell (pgrep -f matched its text)	the waiter's command held qemu-system	round_12.log survivors 63548 = zsh waiter; round 13 booted after it stopped	t36 fix; exclude round 12 from dead-boot counts

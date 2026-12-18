@@ -698,3 +698,4 @@ TASK-CLOSED s59-t38 STOPPED
 TASK-OPEN s59-t42 base=3d1dd53 scope=scripts/plan_unknowns.py,tests/test_plan_unknowns.py,scripts/night_plans/,allostatik/knowledge/docs/s60-unknowns.md
 TASK-CLOSED s59-t42 DONE
 TASK-CLOSED s59-t41 DONE
+TASK-OPEN s59-t43 base=abc2c47 scope=traxgen/track_graph.py,tests/test_track_graph.py,scripts/plan_unknowns.py,tests/test_plan_unknowns.py,scripts/audit_checker_corpus.py,tests/test_audit_checker_corpus.py,tests/test_tower_census.py,allostatik/knowledge/docs/s60-unknowns.md

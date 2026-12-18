@@ -13,7 +13,9 @@ the night folder).
 `--also` adds deliver folders run outside the runner. Prints rounds and how each
 ended, the codes (verified first, one per line, each once however many rounds list
 it; a code in one of Colby's buckets followed by `goal hidden` or `switch one marble`,
-s59, read from night.json when its round's folder is gone), coverage of the
+s59, read from night.json when its round's folder is gone), under the codes count a
+`REPEAT:` line for each code two or more of the night's rounds handed out (s59-t28;
+`--also` folders are not rounds), coverage of the
 placements the search can make, uploads, boots, each swap wait after three dead boots
 (s59), the stop reason, and the night's tokens (`night_tokens`, from the window's
 transcripts).
@@ -185,10 +187,16 @@ def build(night_folder: Path, also: list[Path], *, wanted: Callable[[], set] | N
            f"{(night.get('stopped') or {}).get('at', 'not stopped')}"]
     out.append("rounds:")
     folders: list[Folder] = []
+    # code -> the rounds that handed it out; a round naming a code twice counts once.
+    rounds_of: dict[str, set[int]] = {}
     for r in night["rounds"]:
         out.append(round_line(r))
         if "probe" not in r:  # a probe round has no deliver folder and no codes
-            folders.append(read_folder(resolve_folder(r["folder"], night_folder)))
+            folder = read_folder(resolve_folder(r["folder"], night_folder))
+            folders.append(folder)
+            handed = [h["code"] for h in r.get("handed_out", [])]
+            for code in handed + (folder.manifest or {}).get("delivered", []):
+                rounds_of.setdefault(code, set()).add(r["index"])
         if r["outcome"] in {o.value for o in BOOTED}:
             rep.boots += 1
             rep.dead_boots += r["outcome"] == Outcome.DEAD_BOOT.value
@@ -218,6 +226,8 @@ def build(night_folder: Path, also: list[Path], *, wanted: Callable[[], set] | N
     out.append(f"codes: {len(ordered)} ({n_ver} verified, {len(ordered) - n_ver} unverified valid"
                + (f", {hidden} of them {MARKS[GOAL_HIDDEN]}" if hidden else "")
                + (f"; {switch} {MARKS[SWITCH_ONE_MARBLE]}" if switch else "") + ")")
+    out += [f"REPEAT: {code} handed out in rounds {', '.join(map(str, sorted(rounds)))}"
+            for code, rounds in rounds_of.items() if len(rounds) > 1]
     out += [f"{code}  {lab}{night_coverage.mark_words(rep.marks[code])}"
             for code, lab in ordered]
     out.append(coverage_line(rep.courses, wanted))

@@ -148,6 +148,33 @@ def test_a_gone_round_folder_keeps_its_codes_marks_from_night_json(tmp_path: Pat
     assert "CCCCCCCCCC  unverified valid" in lines
 
 
+def test_a_code_handed_out_by_two_rounds_is_flagged_under_the_codes_count(
+    tmp_path: Path,
+) -> None:
+    """s58's round 6 handed out five of round 3's codes again, found only by reading
+    deliver.json files by hand (s58-t67). Round 1's codes come from its folder and
+    night.json, round 3's from night.json alone (its folder is gone), round 4's from its
+    folder alone. A code listed twice inside one round is one hand-out, not a repeat."""
+    f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA", "BBBBBBBBBB"])
+    f4 = deliver_folder(tmp_path, "r4", ["BBBBBBBBBB", "DDDDDDDDDD"])
+    rounds = [
+        round_entry(1, "cover", f1, [("AAAAAAAAAA", "verified"), ("BBBBBBBBBB", "verified")]),
+        probe_entry(2),
+        round_entry(3, "rails", tmp_path / "gone" / "r3",
+                    [("CCCCCCCCCC", "verified"), ("CCCCCCCCCC", "verified"),
+                     ("AAAAAAAAAA", "verified")]),
+        round_entry(4, "plain", f4, []),
+    ]
+    lines = run(night_folder(tmp_path, rounds, STOP), tmp_path)
+    after_count = lines[lines.index("codes: 4 (4 verified, 0 unverified valid)") + 1:]
+    assert after_count[:3] == [
+        "REPEAT: AAAAAAAAAA handed out in rounds 1, 3",
+        "REPEAT: BBBBBBBBBB handed out in rounds 1, 4",
+        "AAAAAAAAAA  verified",
+    ]
+    assert [ln for ln in lines if ln.startswith("REPEAT")] == after_count[:2]
+
+
 def test_round_without_deliver_json_does_not_crash(tmp_path: Path) -> None:
     gone = tmp_path / "deliver" / "gone"
     gone.mkdir(parents=True)  # a folder with no deliver.json
@@ -272,6 +299,7 @@ def test_a_probe_round_is_reported_and_hands_out_nothing(tmp_path: Path) -> None
     assert "not run" in text
     assert "codes: 1 (1 verified, 0 unverified valid)" in text
     assert "PPPPPPPPPP" not in text.split("codes:")[1]
+    assert "REPEAT" not in text  # rounds 2 and 3 play the same codes and hand out none
     assert "boots: 3 (1 dead)" in text
 
 

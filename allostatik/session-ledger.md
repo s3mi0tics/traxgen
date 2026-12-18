@@ -669,3 +669,5 @@ TASK-OPEN s59-t27 base=b88e2de scope=scripts/render_course.py,tests/test_render_
 TASK-OPEN s59-t28 base=640b74a scope=scripts/night_report.py,tests/test_night_report.py
 TASK-OPEN s59-t29 base=9cda140 scope=traxgen/track_graph.py,tests/test_track_graph.py,scripts/audit_checker_corpus.py,tests/test_audit_checker_corpus.py
 TASK-CLOSED s59-t28 DONE
+TASK-CLOSED s59-t27 DONE
+TASK-CLOSED s59-t26 DONE

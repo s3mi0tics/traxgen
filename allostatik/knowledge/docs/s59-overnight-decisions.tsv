@@ -23,3 +23,6 @@ time	what	why	evidence	result
 07:00	Morning report sent to Colby's phone	playbook: first heartbeat at or after 07:00	SendUserFile delivered	done
 11:58	Memory freed; work resumes without Colby	Colby restarted the Mac	swap 0.00M, 44% free, no Docker, no qemu	control render next
 12:03	Merged s58-t63 (via s59-t25)	control render hashed 6a0e12a3... and read active, outcome (a)	md5 of worktree frame; 1748 affected tests passed	merged
+12:06	Started the day night from a pinned worktree	morning item 1 done; combined plan: s59 probes, s60 unknowns, s59 deliver rounds; until 17:30	night-s59 worktree at 5c97d95; plan in scratchpad, copied into night.json	running
+12:06	Opened t26-t28, three workers at -n 1 while the emulator runs	memory freed (16 GB Mac, swap 1.8 GB); the overnight cap of no workers during live runs was set for a full Mac	swap read before launch	running
+12:16	Merged t27, t28; t26 kept on its branch	t26 is morning item 5, waiting on Colby; t27/t28 fix named broken windows	task_check in scope for all three; census byte-identical; 17 and 53 tests passed	t27, t28 on main

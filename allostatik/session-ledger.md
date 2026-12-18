@@ -702,3 +702,4 @@ TASK-OPEN s59-t43 base=abc2c47 scope=traxgen/track_graph.py,tests/test_track_gra
 TASK-OPEN s59-t44 base=7310076 scope=scripts/plan_unknowns.py,tests/test_plan_unknowns.py,scripts/night_plans/,allostatik/knowledge/docs/s60-unknowns.md
 TASK-CLOSED s59-t44 DONE
 TASK-CLOSED s59-t43 DONE
+TASK-OPEN s59-t45 base=0e6bf6c scope=traxgen/track_graph.py,tests/test_track_graph.py,scripts/plan_unknowns.py,tests/test_plan_unknowns.py,scripts/audit_checker_corpus.py,tests/test_audit_checker_corpus.py,tests/test_tower_census.py,allostatik/knowledge/docs/s60-unknowns.md

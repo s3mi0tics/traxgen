@@ -64,3 +64,5 @@
   - Done-check line 2 named the four rows as expected `not played`, taken from the reviewer's reading. Neither the reviewer nor the open half checked their button reading. The rows carry it under the old key `validity`, which a search for `placement` misses. I followed the goal sentence and stopped on the conflict.
   - The routine says to play the failure chime after a `STOPPED` close. I did not play it. I am a worker under the session lead, and the question goes to the lead first.
 - **Next:** the lead's call on merging. Nothing else depends on this branch.
+
+- **Lead's call (2026-12-18 13:08):** merged. Colby's yes to morning item 5 covers a course whose play never started; the code is right for it even though no record on disk has that shape yet. The ledger closes this task DONE. The grader hole named above goes to its own task.

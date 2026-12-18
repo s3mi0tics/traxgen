@@ -61,7 +61,8 @@ Stop rules (D132, with Colby's s59 swap rule), each with its reason in night.jso
   round's uploads.json, deliver's own record; the next round's candidates must fit
   under it, and a probe round has none);
 - after a round: a grader alarm (deliver exit 5 where a grader check ran and
-  failed: the control, the planted miss or the planted level miss); two checks not
+  failed: the control, the planted miss or the planted level miss; or exit 5 with no
+  readable deliver.json, since unsure is a stop, s59-t40); two checks not
   loaded with no round played between (below, s59-t33, t37); a deliver round's
   declared outcome missed twice running;
 - three dead boots in a row, of either kind, with no round played between (a check
@@ -95,7 +96,8 @@ the boot's first failed attempt, `scripts.boot_cause`'s classification of its er
 and the phone's log, beside that attempt's `evidence` file. A boot with no record of
 why is `unknown`, and so is a play record that does not parse (s59-t37). One exit-5
 round is not a dead boot: the control played and passed, a planted check did not run
-for a reason about that one course, and a candidate played after it. Either the check
+for a reason about that one course, and a candidate played after it (it loaded and
+its play started; one whose play never started did not play, s59-t40). Either the check
 would not load (a refused screen, a loading screen, a course that never settled:
 `Cause.whole_boot` false, every try), or it loaded and its run was not judged, as play
 never started or had not ended (s59-t37: deliver no longer passes it). That round is
@@ -145,7 +147,14 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from scripts.boot_cause import Cause, failed_attempts, first_failure
-from scripts.deliver import EXIT_SHORT, NOT_RUN, build_parser, play_record, play_records
+from scripts.deliver import (
+    EXIT_GRADER_FAILED,
+    EXIT_SHORT,
+    build_parser,
+    did_not_run,
+    play_record,
+    play_records,
+)
 from scripts.deliver import OUT as DELIVER_ROOT
 from scripts.night_coverage import mark_lists
 from scripts.probe_finish_frames import OUT as FRAMES_ROOT
@@ -563,10 +572,11 @@ def count_uploads(folder: Path) -> int:
 
 def grader_alarm(manifest: dict[str, Any]) -> bool:
     """A grader check ran and failed: the control loaded and rendered wrong, or the
-    planted miss played and was not rejected. A check that did not run (`NOT_RUN`: its
-    load failed, or its run was not judged, s59-t37) is no alarm: it did not run wrong,
-    it did not run. A manifest without per-check problems is an alarm: unsure is a
-    stop."""
+    planted miss played and was not rejected. A check that did not run
+    (`deliver.did_not_run`: its load failed, or its run was not judged, s59-t37) is no
+    alarm: it did not run wrong, it did not run. One the judge would hand out is an
+    alarm, judged or not (s59-t40). A manifest without per-check problems is an alarm:
+    unsure is a stop."""
     control = manifest.get("control") or {}
     # Every planted check deliver records (s58-t59): today's `planted_miss`, and any
     # other `planted_*` key such as s58-t20's `planted_level_miss`. `planted_miss` is
@@ -580,7 +590,7 @@ def grader_alarm(manifest: dict[str, Any]) -> bool:
     control_ran = control.get("error") is None
     if control_ran and control["problems"]:
         return True
-    return any(v.get("verdict") not in NOT_RUN and bool(v["problems"]) for v in planted.values())
+    return any(not did_not_run(v) and bool(v["problems"]) for v in planted.values())
 
 
 @dataclass(frozen=True)
@@ -610,7 +620,7 @@ def _dead_boot(folder: Path, detail: str, uploads: int) -> DeliverReading:
 
 @dataclass(frozen=True)
 class CheckNotRun:
-    """A planted check that did not run (deliver's `NOT_RUN`): it never loaded, or it
+    """A planted check that did not run (`deliver.did_not_run`): it never loaded, or it
     loaded and its run was not judged (s59-t37)."""
 
     code: str
@@ -650,18 +660,20 @@ def check_not_run(folder: Path, check: dict[str, Any]) -> CheckNotRun:
 def checks_not_loaded(folder: Path, manifest: dict[str, Any]) -> list[CheckNotRun] | None:
     """The planted checks that did not run, when they are all that failed this boot's
     grader and each was about that one course (`CheckNotRun.one_course`): the control
-    played and passed, every check that ran passed, and a candidate played after them.
-    None otherwise: the boot is dead, as before s59-t33."""
+    played and passed, every check that ran passed, and a candidate played after them:
+    it loaded and its play started (s59-t40). None otherwise: the boot is dead, as
+    before s59-t33."""
     control = manifest.get("control") or {}
     if control.get("error") is not None or control.get("problems"):
         return None
-    if not any(r.get("verdict") != "no run" for r in manifest.get("rows", [])):
+    if not any(r.get("verdict") != "no run" and r.get("label") != FinishLabel.NOT_PLAYED.value
+               for r in manifest.get("rows", [])):
         return None  # no candidate played: the boot could not do its job
     found = []
     for key, check in manifest.items():
         if not key.startswith("planted_") or not isinstance(check, dict):
             continue
-        if check.get("verdict") not in NOT_RUN:
+        if not did_not_run(check):
             if check.get("problems"):
                 return None
             continue
@@ -708,6 +720,13 @@ def read_deliver(folder: Path, exit_code: int | None) -> DeliverReading:
                               uploads, handed)
     if exit_code is None:
         return DeliverReading(Outcome.INTERRUPTED, "the round never finished", uploads)
+    if exit_code == EXIT_GRADER_FAILED:
+        # deliver says its grader failed, and no record says which check or why: unsure
+        # is a stop (s59-t40).
+        return DeliverReading(
+            Outcome.GRADER_ALARM,
+            f"deliver exit {exit_code} (its grader failed) with no readable deliver.json",
+            uploads)
     if exit_code == EXIT_SHORT and uploads == 0:
         return DeliverReading(Outcome.NO_ROUTE, "no VALID route for these settings", 0)
     record = _json(folder / "uploads.json")

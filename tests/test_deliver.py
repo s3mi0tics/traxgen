@@ -1014,6 +1014,34 @@ def test_a_planted_miss_whose_run_was_not_judged_never_passes(
                                                 night.Cause.UNKNOWN)
 
 
+BURST_OVER_TWO = "no verdict: the trail is unread (x) and a burst over 2 trails cannot say"
+
+
+@pytest.mark.parametrize(("judged", "problem"), [
+    ({"label": "unverified valid", "label_reason": "cannot tell", "delivered": True},
+     "planted miss 9SJW2ZA42P labelled unverified valid (cannot tell)"),
+    ({"label": "verified", "label_reason": "x", "delivered": True},
+     f"planted miss 9SJW2ZA42P read finished ({BURST_OVER_TWO})"),
+], ids=["unverified-valid", "handed-out"])
+def test_a_planted_check_not_judged_that_would_be_handed_out_is_a_grader_alarm(
+    monkeypatch: pytest.MonkeyPatch, judged: dict[str, object], problem: str,
+) -> None:
+    """s59-t40, the second reviewer's second finding: s59-t37 returned "not judged" for
+    an unjudged verdict before it looked at the label, so a planted miss the judge would
+    hand out raised no alarm, and the night read its round as a check not loaded. Both
+    planted courses fail the track checker today, so the judge cannot hand either out;
+    if it ever does, the grader is broken, and that is an alarm."""
+    verdict = {"verdict": "unjudged", "source": BURST_OVER_TWO, **judged}
+    monkeypatch.setattr(deliver, "judge", lambda c, f, r: dict(verdict))
+    problems, graded = deliver.grade_planted_miss(
+        deliver.planted_level_miss(), Path("."), {}, deliver.PLANTED_LEVEL_MISS_CODE)
+    assert problems == [problem]
+    manifest = {"grader": f"failed: {problem}", "control": {"error": None, "problems": []},
+                "planted_miss": {"verdict": "not_finished", "problems": []},
+                "planted_level_miss": {**graded, "problems": problems}}
+    assert night.grader_alarm(manifest)
+
+
 def test_a_rejected_level_miss_passes_and_both_misses_are_recorded(
     six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

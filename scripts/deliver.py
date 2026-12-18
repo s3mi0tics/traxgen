@@ -75,7 +75,7 @@ import hashlib
 import json
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -328,33 +328,42 @@ def grade_control(folder: Path, record: dict[str, object]) -> list[str]:
     return [f"control {CONTROL_CODE}: {p}" for p in check_control(CONTROL_CODE, result)]
 
 
-# A planted check's verdicts when it did not run (s59-t37): it never loaded, or it loaded
-# and its run was not judged, because play never started or had not ended by the last
-# frame. (`decide_finish`'s other unjudged, a burst over several trails, needs two launch
-# pads, and each planted course has one.) Neither is ever a pass, and the night reads
-# neither as a grader alarm: the check did not run wrong, it did not run.
+# A planted check's verdicts when it was not judged (s59-t37): it never loaded, or it
+# loaded and its run was not judged. That is play that never started or had not ended by
+# the last frame, or, where the trail is unread, a finished burst over several trails
+# (`decide_finish`), which the level miss can meet: its CATCH gives its trail two ends.
+# None is ever a pass.
 NOT_RUN = frozenset({"no run", FinishStatus.UNJUDGED.value})
+
+
+def did_not_run(check: Mapping[str, object]) -> bool:
+    """A planted check that was not judged (`NOT_RUN`) and that the judge would not hand
+    out. The night reads it as a check that did not run, never a grader alarm. One the
+    judge would hand out ran wrong, whatever its verdict (s59-t40)."""
+    return (check.get("verdict") in NOT_RUN and not check.get("delivered")
+            and check.get("label") != FinishLabel.UNVERIFIED_VALID.value)
 
 
 def grade_planted_miss(
     miss: Candidate, folder: Path, record: dict[str, object],
     code: str = PLANTED_MISS_CODE,
 ) -> tuple[list[str], dict[str, object]]:
-    """What is wrong with this boot's planted miss, and its verdict. It must have played
-    and been judged (not `NOT_RUN`), and the judge must neither call it finished (by
-    trail or by burst) nor label it anything but rejected (s57-t21)."""
+    """What is wrong with this boot's planted miss, and its verdict. The judge must
+    neither call it finished (by trail or by burst) nor label it anything but rejected
+    (s57-t21), and it must have played and been judged (not `NOT_RUN`). The hand-out is
+    checked first, so a check the judge would hand out is never merely not judged."""
     try:
         verdict = judge(miss, folder, record)
     except Exception as exc:
         verdict = {"verdict": "error", "source": f"{type(exc).__name__}: {exc}",
                    "delivered": False}
     name = f"planted miss {code}"
-    if verdict["verdict"] in NOT_RUN or verdict["verdict"] == "error":
-        return [f"{name} not judged: {verdict['source']}"], verdict
     if verdict.get("label") == FinishLabel.UNVERIFIED_VALID.value:
         return [f"{name} labelled unverified valid ({verdict.get('label_reason')})"], verdict
     if verdict["verdict"] == FinishStatus.FINISHED.value or verdict["delivered"]:
         return [f"{name} read finished ({verdict['source']})"], verdict
+    if did_not_run(verdict) or verdict["verdict"] == "error":
+        return [f"{name} not judged: {verdict['source']}"], verdict
     return [], verdict
 
 

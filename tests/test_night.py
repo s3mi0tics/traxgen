@@ -960,15 +960,16 @@ def _tries(folder: Path, *errors: BaseException, evidence: Path | None = None) -
                             for n, e in enumerate(errors, 1)]})
 
 
-def level_miss_would_not_load(*errors: BaseException, candidates_played: bool = True
-                              ) -> Behaviour:
+def level_miss_would_not_load(*errors: BaseException, candidates_played: bool = True,
+                              row: dict | None = None) -> Behaviour:
     """The control and the ground miss passed; every try at the level miss failed with
-    `errors`, in order; the candidates played, unless told not to (deliver exit 5)."""
+    `errors`, in order; the candidates played, unless told not to (deliver exit 5).
+    `row`, when given, is every candidate's verdict and label instead."""
     def run(folder: Path) -> int:
         _uploaded(folder, 8)
         _tries(folder / "grader" / "9SJW2ZA42P", *errors)
         verdict = "not_finished" if candidates_played else "no run"
-        rows = [{"code": f"UP{i:08d}", "verdict": verdict} for i in range(8)]
+        rows = [{"code": f"UP{i:08d}", **(row or {"verdict": verdict})} for i in range(8)]
         _manifest(folder, 8, "failed: planted miss 9SJW2ZA42P not judged: ...",
                   CONTROL_OK, MISS_OK, [], [], rows=rows,
                   level_miss={"code": "9SJW2ZA42P", "folder": "grader/9SJW2ZA42P",
@@ -1151,10 +1152,51 @@ def test_a_planted_check_that_was_not_judged_takes_its_cause_from_the_evidence(
     assert (_outcomes(data), data["rounds"][0]["cause"]) == ([outcome], cause)
 
 
-def test_a_planted_check_that_was_not_judged_is_never_an_alarm() -> None:
+def test_an_unjudged_planted_check_is_no_alarm_unless_it_would_be_handed_out() -> None:
+    """s59-t40, the second reviewer's second finding: a check the judge would hand out
+    ran wrong, whatever its verdict, so it is an alarm."""
     level = {"code": "LV", "verdict": "unjudged", "problems": ["not judged"]}
     assert not night.grader_alarm(_grader(planted_level_miss=level))
     assert not night.grader_alarm(_grader(planted_miss=level))
+    for handed in ({"label": "unverified valid", "delivered": False},
+                   {"label": "verified", "delivered": True}):
+        assert night.grader_alarm(_grader(planted_level_miss={**level, **handed}))
+        assert night.grader_alarm(_grader(planted_miss={**level, **handed}))
+
+
+NOT_STARTED_ROW = {"verdict": "unjudged", "label": "not played", "source": NEVER_STARTED}
+NOT_ENDED_ROW = {"verdict": "unjudged", "label": "rejected",
+                 "source": "run not judged: the stop square shows on the last frame"}
+
+
+@pytest.mark.parametrize(("row", "outcome"), [
+    (NOT_STARTED_ROW, "dead boot"),
+    # Play started and had not ended by the last frame: the candidate played.
+    (NOT_ENDED_ROW, "check not loaded"),
+], ids=["play-never-started", "run-had-not-ended"])
+def test_a_candidate_counts_as_played_only_when_its_play_started(
+    tmp_path: Path, row: dict, outcome: str,
+) -> None:
+    """s59-t40, the second reviewer's first finding: a candidate whose play never started
+    counted as one that played, so a boot where nothing played read as a check not
+    loaded."""
+    behaviour = level_miss_would_not_load(BUILD_TUTORIAL, BUILD_TUTORIAL, row=row)
+    _, data, _ = _night(tmp_path, [ROUND8], FakeDeliver([behaviour]))
+    assert _outcomes(data) == [outcome]
+
+
+def test_boots_where_no_play_started_reach_the_swap_wait(tmp_path: Path) -> None:
+    """s59-t40: dead boots alternating with boots where no candidate's play started, swap
+    high, stopped at once on two checks not loaded (exit 7) with no swap wait, though
+    nothing played in any boot. Those boots are dead: the third reaches Colby's wait."""
+    nothing_started = level_miss_would_not_load(BUILD_TUTORIAL, BUILD_TUTORIAL,
+                                                row=NOT_STARTED_ROW)
+    fake = FakeDeliver([dead_boot(), nothing_started, dead_boot(), nothing_started])
+    rc, data, _ = _night(tmp_path, [ROUND8] * 4, fake, swap=lambda: HIGH)
+    assert rc == 4
+    assert _outcomes(data) == ["dead boot"] * 3
+    [wait] = data["swap_waits"]
+    assert (wait["dead_rounds"], wait["result"]) == ([1, 2, 3], DEAD_STOP)
 
 
 def test_a_corrupt_grader_record_is_a_dead_boot_of_unknown_cause(tmp_path: Path) -> None:
@@ -1175,14 +1217,40 @@ def test_a_corrupt_grader_record_is_a_dead_boot_of_unknown_cause(tmp_path: Path)
     assert (reading.outcome, reading.cause) == (night.Outcome.DEAD_BOOT, night.Cause.UNKNOWN)
 
 
-def test_a_corrupt_deliver_json_is_read_as_none_never_a_crash(tmp_path: Path) -> None:
-    folder = tmp_path / "d"
-    _uploaded(folder, 8)
-    _write(folder, "played.json", [])
-    (folder / "deliver.json").write_text('{"grader": "fai')
-    reading = night.read_deliver(folder, 5)
-    assert reading.outcome is night.Outcome.ERROR
-    assert reading.detail == "deliver exit 5 with no readable deliver.json"
+def unreadable_deliver_json(exit_code: int, text: str | None) -> Behaviour:
+    """deliver played and exited `exit_code`, and its deliver.json holds `text` (None:
+    there is none)."""
+    def run(folder: Path) -> int:
+        _uploaded(folder, 8)
+        _write(folder, "played.json", [])
+        if text is not None:
+            (folder / "deliver.json").write_text(text)
+        return exit_code
+    return run
+
+
+@pytest.mark.parametrize("text", ['{"grader": "failed: control KN6F459ZR3: md5', None],
+                         ids=["corrupt", "missing"])
+def test_exit_5_with_no_readable_deliver_json_stops_the_night_as_an_alarm(
+    tmp_path: Path, text: str | None,
+) -> None:
+    """s59-t40, the second reviewer's third finding: deliver said its grader failed and no
+    record says which check, so it is an alarm (unsure is a stop). s59-t37 read it as an
+    error round, and the night went on."""
+    fake = FakeDeliver([unreadable_deliver_json(5, text), played(), played()])
+    rc, data, _ = _night(tmp_path, [ROUND8] * 3, fake)
+    assert rc == 5
+    assert _outcomes(data) == ["grader alarm"]
+    assert data["stopped"]["detail"] == (
+        "round 1: deliver exit 5 (its grader failed) with no readable deliver.json")
+
+
+def test_another_exit_with_a_corrupt_deliver_json_is_an_error_never_a_crash(
+    tmp_path: Path,
+) -> None:
+    _, data, _ = _night(tmp_path, [ROUND8], FakeDeliver([unreadable_deliver_json(1, '{"gr')]))
+    assert _outcomes(data) == ["error"]
+    assert data["rounds"][0]["detail"] == "deliver exit 1 with no readable deliver.json"
 
 
 def dead_boot_after_a_self_close(evidence: Path) -> Behaviour:

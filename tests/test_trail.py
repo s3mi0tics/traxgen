@@ -945,13 +945,15 @@ def test_the_level_plate_is_drawn_over_e6s_goal_and_over_no_flat_goal() -> None:
     assert goals_under_level(course(ROUTE)) == ()
 
 
-@pytest.mark.parametrize("finished", [False, None])
-def test_under_a_level_a_miss_or_no_verdict_is_goal_hidden_and_asks_no_earlier_frames(
+@pytest.mark.parametrize("finished", [True, False, None])
+def test_under_a_level_every_reading_is_goal_hidden_and_asks_no_earlier_frames(
     monkeypatch: pytest.MonkeyPatch, finished: bool | None,
 ) -> None:
     """Option 3: a seen miss under a level's plate is "cannot tell". Earlier frames are
     not asked there, nor where the last frame says nothing: a hidden goal is the rules'
-    alone (call 3), even where earlier frames would see the marble come in."""
+    alone (call 3), even where earlier frames would see the marble come in. Since
+    s59-t30 a seen finish there is "cannot tell" too; until then this test pinned it
+    as a finish, verified without asking the rules."""
     asked = _last_frame_reads(monkeypatch, finished)
     got = read_run(b"", [b""], E6)
     assert got.finished is None and got.goal_hidden
@@ -959,18 +961,58 @@ def test_under_a_level_a_miss_or_no_verdict_is_goal_hidden_and_asks_no_earlier_f
     assert not asked
 
 
-def test_a_trail_seen_to_end_in_a_goal_under_a_level_stays_a_finish(
-    monkeypatch: pytest.MonkeyPatch,
+def _e6_frames(rail_rotation: int) -> tuple[bytes, bytes]:
+    """A blank board, and the same board with a trail from beside E6's CATCH into its
+    goal, its final stretch along the way a goal rail at `rail_rotation` catches."""
+    before = Image.new("RGB", FRAME, (40, 140, 190))
+    last = before.copy()
+    catch, goal = screen_point((-2, 2)), screen_point((0, 1))
+    o = screen_position(HexVector(0, 0))
+    to = screen_position(HexVector(*HEX_DIRECTIONS[trail_mod.catching_direction(rail_rotation)]))
+    step = (to[0] - o[0], to[1] - o[1])
+    back = 1.5 * trail_mod.STRETCH_PX / math.hypot(*step)
+    turn = (goal[0] - back * step[0], goal[1] - back * step[1])
+    ImageDraw.Draw(last).line(
+        [(catch[0] + 6, catch[1] + 6), turn, goal], fill=(230, 40, 140), width=5
+    )
+    return png(before), png(last)
+
+
+@pytest.mark.parametrize(
+    ("rail_rotation", "status", "label", "mark"),
+    [
+        (5, TrackStatus.VALID, FinishLabel.UNVERIFIED_VALID, True),  # E6's own rail
+        (0, TrackStatus.INVALID, FinishLabel.REJECTED, False),  # turned: no way in
+    ],
+)
+def test_a_seen_finish_under_a_level_is_left_to_the_rules(
+    rail_rotation: int, status: TrackStatus, label: FinishLabel, mark: bool,
 ) -> None:
-    asked = _last_frame_reads(monkeypatch, True)
-    got = read_run(b"", [b""], E6)
-    assert got.finished is True and not got.goal_hidden and not asked
+    """Morning item 6(b), s59-t30: the last frame sees the trail end in a goal under a
+    level's plate, the way the rail catches. Until s59-t30 that was verified without
+    asking the rules, even with the rail turned so the rules call the course a dead
+    end. Now the rules alone decide: unverified valid in the goal-hidden bucket when
+    they pass it, rejected when they do not."""
+    route = Route((*E6_ROUTE.tiles[:-1], (TileKind.GOAL_RAIL, HexVector(y=0, x=1), rail_rotation)),
+                  (), E6_ROUTE.level)
+    parsed = course_of(route, plate_offsets=STANDARD_SQUARE)
+    rules = check_course(parsed)
+    assert rules.status is status, rules.reason
+    before, last = _e6_frames(rail_rotation)
+    assert judge_trail(before, last, trail_layout(parsed)).finished is True  # seen to finish
+    reading = read_run(before, [last], parsed)
+    assert reading.finished is None and reading.goal_hidden
+    got = label_run(reading, HIT, placement="active", rules=rules)
+    assert (got.label, got.goal_hidden) == (label, mark)
 
 
-def test_a_seen_miss_in_clear_view_stays_a_miss(monkeypatch: pytest.MonkeyPatch) -> None:
-    asked = _last_frame_reads(monkeypatch, False)
+@pytest.mark.parametrize("finished", [True, False])
+def test_a_seen_finish_or_miss_in_clear_view_stands(
+    monkeypatch: pytest.MonkeyPatch, finished: bool,
+) -> None:
+    asked = _last_frame_reads(monkeypatch, finished)
     got = read_run(b"", [b""], course(ROUTE))
-    assert got.finished is False and not got.goal_hidden and not asked
+    assert got.finished is finished and not got.goal_hidden and not asked
 
 
 @pytest.mark.parametrize("finished", [True, False, None])

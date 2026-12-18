@@ -230,36 +230,33 @@ def test_the_labelled_set_and_its_goals_under_a_level(labelled) -> None:
 
 
 @needs_disk
-def test_option_3_moves_only_e6_and_into_the_goal_hidden_bucket(labelled) -> None:
-    """Since s59-t3 ``today`` is option 3 (Colby's call 5). A goal under a level changes a
-    run only where the last frame does not see a trail end in it. The reader refuses 13 of
-    the 18 as hidden under the raised route (`trail.read_run`); of the 5 it reads, 4 end
-    in the goal in the last frame, and E6YBPSFZ9B, a seen miss rejected before s59, now
-    reads "cannot tell", marked goal hidden. Its earlier frames would see it come in at
-    frame 1 (s58-t6), but a hidden goal is the rules' alone (call 3), so it goes out
-    unverified valid, and the two wrappers find no seen miss left to change."""
+def test_every_readable_goal_under_a_level_is_in_the_goal_hidden_bucket(labelled) -> None:
+    """Since s59-t3 ``today`` is option 3 (Colby's call 5), and since s59-t30 a seen
+    finish under a level is "cannot tell" too (morning item 6b). The reader refuses 13 of
+    the 18 as hidden under the raised route (`trail.read_run`). The 5 it reads all
+    finished and now read "cannot tell", marked goal hidden: E6YBPSFZ9B, a seen miss
+    rejected before s59-t3, and 4 whose trail the last frame sees end in the goal,
+    verified before s59-t30. Earlier frames are not asked (call 3: a hidden goal is the
+    rules' alone), the rules pass all 5, so all 5 go out unverified valid, and the two
+    wrappers find no seen miss left to change."""
     under = [c for c in labelled if c.hidden]
     readable = [c for c in under if oc_refusal(c) is None]
     assert len(under) - len(readable) == 13
     assert sorted(c.name for c in readable) == [
         "5G54M37F4X", "AE9JFGXT6M", "E6YBPSFZ9B", "FJ3Q3YSONC", "WRHWR4OWJN",
     ]
-    scored = {c.name: ehm.score(c) for c in readable}
-    today = {n: s.readings[Rule.TODAY].finished for n, s in scored.items()}
-    assert today == {
-        "5G54M37F4X": True, "AE9JFGXT6M": True, "E6YBPSFZ9B": None,
-        "FJ3Q3YSONC": True, "WRHWR4OWJN": True,
-    }
-    for name, s in scored.items():
-        assert trail.goals_under_level(s.case.course) == s.case.hidden, name
-        if name != "E6YBPSFZ9B":
-            assert {s.labels[r].label for r in Rule} == {trail.FinishLabel.VERIFIED}, name
-            assert not any(s.labels[r].goal_hidden for r in Rule), name
-    e6 = scored["E6YBPSFZ9B"]
-    for rule in Rule:
-        assert e6.readings[rule].goal_hidden and e6.readings[rule].frame is None, rule
-        assert e6.labels[rule].label is trail.FinishLabel.UNVERIFIED_VALID, rule
-        assert e6.labels[rule].goal_hidden, rule
+    assert all(c.label for c in readable)
+    for c in readable:
+        s = ehm.score(c)
+        assert trail.goals_under_level(c.course) == c.hidden, c.name
+        saw = "end outside a goal)" if c.name == "E6YBPSFZ9B" else "end in a goal)"
+        assert s.readings[Rule.TODAY].reason.endswith(saw), (c.name, s.readings[Rule.TODAY])
+        for rule in Rule:
+            reading, label = s.readings[rule], s.labels[rule]
+            assert reading.finished is None and reading.goal_hidden, (c.name, rule)
+            assert reading.frame is None, (c.name, rule)
+            assert label.label is trail.FinishLabel.UNVERIFIED_VALID, (c.name, rule)
+            assert label.goal_hidden, (c.name, rule)
 
 
 def oc_refusal(case: ehm.Case) -> str | None:

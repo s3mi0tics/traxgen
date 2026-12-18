@@ -29,6 +29,7 @@ from collections.abc import Callable
 from itertools import pairwise
 from pathlib import Path
 
+from scripts.boot_cause import error_fields
 from traxgen.android import (
     DEFAULT_SCREENSHOT_DIR,
     PLAY_BUTTON_SAMPLE_CENTER,
@@ -142,21 +143,50 @@ def clean_up(ctx: AdbContext) -> None:
     ctx.sleep(WAITS["after_delete"])
 
 
-def keep_evidence(ctx: AdbContext, reason: str) -> str:
+def keep_evidence(ctx: AdbContext, reason: str, error: BaseException | None = None) -> str:
     """Save the phone's memory report and log now, before the next attempt resets the app.
 
     The session only saves evidence when the whole body raises, and this loop
     catches per attempt, so without this a failed attempt kept nothing (s41-t3,
-    s42-t1). A failed save is reported in the record, never raised.
+    s42-t1). A failed save is reported in the record, never raised. `error`'s fields
+    go into the file's header (s59-t33).
     """
     from scripts.emulator import save_device_evidence
 
     try:
-        path = str(save_device_evidence(ctx, reason=reason))
+        path = str(save_device_evidence(ctx, reason=reason, error=error))
     except Exception as exc:
         path = f"NOT saved: {type(exc).__name__}: {exc}"
     print(f"device evidence: {path}", file=sys.stderr)
     return path
+
+
+def two_tries(ctx: AdbContext, code: str,
+              play: Callable[[int], dict[str, object]]) -> dict[str, object]:
+    """`play(attempt)` up to twice in this boot: the first launch after a cold boot died
+    in 4 of 7 s41 sessions, and no later launch in the same boot did (#21).
+
+    The record is the try that played, else the last that failed (`error`, `notes`,
+    `evidence`, as before s59-t33). Every failed try, one that a retry recovered
+    included, is in `failed_attempts`, with its evidence and its error's fields
+    (`boot_cause.error_fields`): the night reads a boot's first failure from it.
+    """
+    failed: list[dict[str, object]] = []
+    record: dict[str, object] = {}
+    for attempt in (1, 2):
+        try:
+            record = {"attempt": attempt, **play(attempt)}
+            break
+        except Exception as exc:  # one bad course must not cost the others
+            error = f"{type(exc).__name__}: {exc}"
+            evidence = keep_evidence(ctx, f"{code} attempt {attempt}: {error}", exc)
+            failed.append({"attempt": attempt, **error_fields(exc), "evidence": evidence})
+            record = {"attempt": attempt, "error": error,
+                      "notes": " | ".join(getattr(exc, "__notes__", ())), "evidence": evidence}
+            print(f"{code}: attempt {attempt} failed: {error}", file=sys.stderr)
+    if failed:
+        record["failed_attempts"] = failed
+    return record
 
 
 def holds_frames(folder: Path) -> bool:
@@ -184,29 +214,22 @@ def main(codes: list[str], runs: int = 1) -> int:
             folder = frame_folder(OUT, code, runs)
             folder.mkdir(parents=True, exist_ok=True)
             print(f"{code}: frames -> {folder}", file=sys.stderr)
-            # Two tries in the same boot: the first launch after a cold boot died in 4 of
-            # 7 s41 sessions, and no later launch in the same boot did (#21).
-            for attempt in (1, 2):
+
+            def play(attempt: int, code: str = code, folder: Path = folder) -> dict[str, object]:
                 print(f"{code}: rendering, attempt {attempt}", file=sys.stderr)
-                try:
-                    if BY_LINK:
-                        placement = load_by_link(ctx, code, folder)
-                    else:
-                        placement = render_course(
-                            code, ctx=ctx, screenshot_dir=folder, screenshot_name="rendered",
-                            cleanup=False, detect_placement=True, reset_first=True, by_link=False,
-                            on_menu=lambda a: print(a.line(), file=sys.stderr),
-                        ).placement
-                    record = {"attempt": attempt, "by_link": BY_LINK, "placement": placement,
-                              **watch(ctx, folder)}
-                    clean_up(ctx)
-                    break
-                except Exception as exc:  # one bad course must not cost the others' frames
-                    notes = " | ".join(getattr(exc, "__notes__", ()))
-                    error = f"{type(exc).__name__}: {exc}"
-                    record = {"attempt": attempt, "error": error, "notes": notes,
-                              "evidence": keep_evidence(ctx, f"{code} attempt {attempt}: {error}")}
-                    print(f"{code}: attempt {attempt} failed: {record}", file=sys.stderr)
+                if BY_LINK:
+                    placement = load_by_link(ctx, code, folder)
+                else:
+                    placement = render_course(
+                        code, ctx=ctx, screenshot_dir=folder, screenshot_name="rendered",
+                        cleanup=False, detect_placement=True, reset_first=True, by_link=False,
+                        on_menu=lambda a: print(a.line(), file=sys.stderr),
+                    ).placement
+                played = {"by_link": BY_LINK, "placement": placement, **watch(ctx, folder)}
+                clean_up(ctx)
+                return played
+
+            record = two_tries(ctx, code, play)
             (folder / "frames.json").write_text(json.dumps(record, indent=2))
             label = str(folder.relative_to(OUT))
             print(f"{label}: {json.dumps(record)}", file=sys.stderr)

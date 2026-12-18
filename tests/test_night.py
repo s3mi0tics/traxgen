@@ -21,8 +21,16 @@ from pathlib import Path
 import pytest
 
 import scripts.night as night
+from scripts.boot_cause import error_fields
 from scripts.deliver import build_parser, play_and_judge
+from tests.test_boot_cause import CLOSED_ITSELF  # 20261124-072539.txt's A1 lines
 from traxgen.__main__ import palette, parse_pieces
+from traxgen.android import (
+    AdbCommandFailedError,
+    OracleFrameError,
+    RefusedScreenError,
+    WrongForegroundAppError,
+)
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET
 from traxgen.types import TileKind
 
@@ -543,12 +551,13 @@ def test_an_old_night_json_without_the_readings_resumes(tmp_path: Path) -> None:
     path = _one_round_then_the_window(tmp_path)
     data = json.loads(path.read_text())
     for r in data["rounds"]:
-        for key in ("swap_mb", "memory_free_pct", "read_at", "load_avg"):
+        for key in ("swap_mb", "memory_free_pct", "read_at", "load_avg", "cause", "evidence"):
             del r[key]
     path.write_text(json.dumps(data))
     loaded = night.Night.load(path.parent)
     assert loaded.rounds[0].swap_mb is None
     assert loaded.rounds[0].load_avg is None
+    assert (loaded.rounds[0].cause, loaded.rounds[0].evidence) == (None, None)  # s59-t33
     rc = _resume(tmp_path, FakeDeliver([played()]), "--until", FAR, swap=lambda: 7.0)
     assert rc == 0
     rounds = _night_json(tmp_path)["rounds"]
@@ -920,12 +929,306 @@ def test_a_grader_alarm_stops_the_night_at_once(
 
 def test_a_level_miss_that_never_played_is_a_dead_boot(tmp_path: Path) -> None:
     """s58-t20's deliver fails its grader (exit 5) when the level miss never loads. The
-    check could not run, so the boot is dead, as for the ground miss (s58-t59)."""
+    check could not run, so the boot is dead, as for the ground miss (s58-t59). With no
+    play record to say why, its cause is unknown, a whole-boot cause (s59-t33)."""
     fake = FakeDeliver([level_miss_never_played(), played()])
     rc, data, _ = _night(tmp_path, [ROUND8] * 2, fake)
     assert rc == 0
     assert _outcomes(data) == ["dead boot", "played"]
     assert "9SJW2ZA42P not judged" in data["rounds"][0]["detail"]
+    assert [r["cause"] for r in data["rounds"]] == ["unknown", None]
+
+
+# --- a dead boot's cause, and a check that did not load (s59-t33) ----------------------
+
+BUILD_TUTORIAL = RefusedScreenError(screen="build_tutorial", distance=1.841, threshold=10.0,
+                                    path=Path("rendered.png"))
+LOADING = OracleFrameError("rendered.png: 0.650 of the frame is near-white (limit 0.5)")
+ADB_TIMEOUT = AdbCommandFailedError(cmd=["adb", "-s", "emulator-5554", "shell", "monkey"],
+                                    returncode=-1, stderr="timeout: after 30.0 seconds")
+D1 = "D1 a refused screen instead of the course"
+C1 = "C1 phone did not answer adb in time"
+
+
+def _tries(folder: Path, *errors: BaseException, evidence: Path | None = None) -> None:
+    """A play record (frames.json) whose every try failed, as `two_tries` writes it."""
+    path = None if evidence is None else str(evidence)
+    last = errors[-1]
+    _write(folder, "frames.json", {
+        "attempt": len(errors), "error": f"{type(last).__name__}: {last}", "evidence": path,
+        "failed_attempts": [{"attempt": n, **error_fields(e), "evidence": path}
+                            for n, e in enumerate(errors, 1)]})
+
+
+def level_miss_would_not_load(*errors: BaseException, candidates_played: bool = True
+                              ) -> Behaviour:
+    """The control and the ground miss passed; every try at the level miss failed with
+    `errors`, in order; the candidates played, unless told not to (deliver exit 5)."""
+    def run(folder: Path) -> int:
+        _uploaded(folder, 8)
+        _tries(folder / "grader" / "9SJW2ZA42P", *errors)
+        verdict = "not_finished" if candidates_played else "no run"
+        rows = [{"code": f"UP{i:08d}", "verdict": verdict} for i in range(8)]
+        _manifest(folder, 8, "failed: planted miss 9SJW2ZA42P not judged: ...",
+                  CONTROL_OK, MISS_OK, [], [], rows=rows,
+                  level_miss={"code": "9SJW2ZA42P", "folder": "grader/9SJW2ZA42P",
+                              "verdict": "no run", "problems": [
+                                  "planted miss 9SJW2ZA42P not judged: ..."]})
+        return 5
+    return run
+
+
+NOT_LOADED = level_miss_would_not_load(BUILD_TUTORIAL, BUILD_TUTORIAL)
+
+
+def test_a_check_that_would_not_load_for_one_course_is_not_a_dead_boot(
+    tmp_path: Path,
+) -> None:
+    rc, data, _ = _night(tmp_path, [ROUND8] * 2, FakeDeliver([NOT_LOADED, played()]))
+    assert rc == 0
+    assert _outcomes(data) == ["check not loaded", "played"]
+    first = data["rounds"][0]
+    assert (first["handed_out"], first["met"], first["cause"]) == ([], None, D1)
+    assert first["detail"] == ("the control played; planted check did not load: "
+                               f"9SJW2ZA42P: {D1}, screen 'build_tutorial'")
+    assert [h["round"] for h in data["handed_out"]] == [2] * 4  # none from round 1
+
+
+def test_two_checks_that_would_not_load_in_a_row_stop_the_night_naming_code_and_screen(
+    tmp_path: Path,
+) -> None:
+    fake = FakeDeliver([NOT_LOADED, level_miss_would_not_load(LOADING, BUILD_TUTORIAL),
+                        played()])
+    rc, data, _ = _night(tmp_path, [ROUND8] * 3, fake)
+    assert rc == 7
+    assert len(fake.calls) == 2
+    assert data["stopped"]["reason"] == "a planted check did not load twice running"
+    detail = data["stopped"]["detail"]
+    assert detail.startswith("round 1: the control played; planted check did not load: "
+                             f"9SJW2ZA42P: {D1}, screen 'build_tutorial'; round 2: ")
+    assert "9SJW2ZA42P: D2 a loading screen instead of the course" in detail
+
+
+def test_a_check_not_loaded_is_no_dead_boot(tmp_path: Path) -> None:
+    """Two dead boots around it are two, not three: no swap wait."""
+    fake = FakeDeliver([dead_boot(), NOT_LOADED, dead_boot(), played()])
+    rc, data, _ = _night(tmp_path, [ROUND8] * 4, fake, swap=lambda: HIGH)
+    assert rc == 0
+    assert data["stopped"]["reason"] == "plan finished"
+    assert data["swap_waits"] == []
+
+
+def test_a_check_not_loaded_does_not_end_a_run_of_dead_boots(tmp_path: Path) -> None:
+    """s59-t37, the reviewer's first finding: s59-t33 let it end the run, so dead boots
+    with a check not loaded every third round never reached Colby's swap wait, and the
+    night ran its plan out handing nothing out. It neither counts nor resets the run."""
+    fake = FakeDeliver([dead_boot(), dead_boot(), NOT_LOADED, dead_boot(), played()])
+    rc, data, _ = _night(tmp_path, [ROUND8] * 5, fake, swap=lambda: HIGH)
+    assert rc == 4
+    assert _outcomes(data) == ["dead boot", "dead boot", "check not loaded", "dead boot"]
+    [wait] = data["swap_waits"]
+    assert (wait["dead_rounds"], wait["result"]) == ([1, 2, 4], DEAD_STOP)
+
+
+def test_after_a_wait_a_check_not_loaded_is_no_round_played(tmp_path: Path) -> None:
+    """The second-wait guard sees through it too: three more dead boots after the wait,
+    with only a check not loaded between them, stop the night with no second wait."""
+    fake = FakeDeliver([dead_boot()] * 3 + [dead_boot(), NOT_LOADED, dead_boot(), dead_boot()]
+                       + [played()])
+    rc, data, _ = _night(tmp_path, [ROUND8] * 8, fake, swap=lambda: LOW)
+    assert rc == 4
+    assert len(fake.calls) == 7
+    assert data["stopped"]["detail"] == (
+        "rounds 4, 6, 7, after a swap wait resumed the night, with no round played since: "
+        "the wait did not cure them")
+
+
+def test_checks_not_loaded_with_a_dead_boot_between_stop_the_night(tmp_path: Path) -> None:
+    """s59-t37: a dead boot between them no longer resets the two in a row (Colby's
+    rule counts the checks, and only a round that played ends their run)."""
+    fake = FakeDeliver([NOT_LOADED, dead_boot(), NOT_LOADED, played()])
+    rc, data, _ = _night(tmp_path, [ROUND8] * 4, fake)
+    assert rc == 7
+    assert _outcomes(data) == ["check not loaded", "dead boot", "check not loaded"]
+    assert data["stopped"]["detail"].startswith("round 1: the control played; ")
+    assert "; round 3: the control played; " in data["stopped"]["detail"]
+
+
+def test_a_played_round_between_checks_not_loaded_ends_their_run(tmp_path: Path) -> None:
+    fake = FakeDeliver([NOT_LOADED, played(), NOT_LOADED, played()])
+    rc, data, _ = _night(tmp_path, [ROUND8] * 4, fake)
+    assert rc == 0
+    assert data["stopped"]["reason"] == "plan finished"
+
+
+def test_a_swap_wait_does_not_end_a_run_of_checks_not_loaded(tmp_path: Path) -> None:
+    """Only a round that played ends it: the wait restarts the dead-boot count alone."""
+    fake = FakeDeliver([NOT_LOADED] + [dead_boot()] * 3 + [NOT_LOADED, played()])
+    rc, data, _ = _night(tmp_path, [ROUND8] * 6, fake, swap=lambda: LOW)
+    assert rc == 7
+    assert [w["result"] for w in data["swap_waits"]] == ["resumed"]
+    assert len(fake.calls) == 5
+
+
+@pytest.mark.parametrize(("behaviour", "cause"), [
+    (level_miss_would_not_load(ADB_TIMEOUT, ADB_TIMEOUT), C1),
+    # One try's cause was the boot's: the check's failure is not one course's alone.
+    (level_miss_would_not_load(BUILD_TUTORIAL, ADB_TIMEOUT), D1),
+    # No candidate played after it: the boot could not do its job.
+    (level_miss_would_not_load(BUILD_TUTORIAL, BUILD_TUTORIAL, candidates_played=False), D1),
+], ids=["whole-boot-cause", "a-whole-boot-try", "no-candidate-played"])
+def test_a_check_that_would_not_load_is_still_a_dead_boot_unless_it_was_one_course(
+    tmp_path: Path, behaviour: Behaviour, cause: str,
+) -> None:
+    """Whole-boot causes stay dead boots and feed the swap wait exactly as before. The
+    cause is the boot's first failure, here the level miss's first try."""
+    rc, data, _ = _night(tmp_path, [ROUND8] * 4, FakeDeliver([behaviour] * 3),
+                         swap=lambda: HIGH)
+    assert rc == 4
+    assert _outcomes(data) == ["dead boot"] * 3
+    assert [r["cause"] for r in data["rounds"]] == [cause] * 3
+    [wait] = data["swap_waits"]
+    assert (wait["dead_rounds"], wait["result"]) == ([1, 2, 3], DEAD_STOP)
+
+
+NEVER_STARTED = "run not judged: the stop square never showed"
+CONTROL_TIMED_OUT = {"code": "KN6F459ZR3", "error": f"AdbCommandFailedError: {ADB_TIMEOUT}",
+                     "problems": ["control KN6F459ZR3 never loaded: AdbCommandFailedError"]}
+
+
+def level_miss_not_judged(*errors: BaseException, control: dict = CONTROL_OK,
+                          candidates_played: bool = True) -> Behaviour:
+    """The level miss loaded, after `errors` (its failed tries, if any), and its run was
+    not judged: play never started. Since s59-t37 deliver fails its grader on that (exit
+    5). The control passed unless `control` says otherwise; then its one try timed out."""
+    def run(folder: Path) -> int:
+        _uploaded(folder, 8)
+        if control is not CONTROL_OK:
+            _tries(folder / "grader" / "KN6F459ZR3", ADB_TIMEOUT)
+        _write(folder / "grader" / "9SJW2ZA42P", "frames.json", {
+            "attempt": len(errors) + 1, "placement": "active", "frames": 3,
+            "failed_attempts": [{"attempt": n, **error_fields(e), "evidence": None}
+                                for n, e in enumerate(errors, 1)]})
+        verdict = "not_finished" if candidates_played else "no run"
+        rows = [{"code": f"UP{i:08d}", "verdict": verdict} for i in range(8)]
+        problem = f"planted miss 9SJW2ZA42P not judged: {NEVER_STARTED}"
+        _manifest(folder, 8, f"failed: {problem}", control, MISS_OK, [], [], rows=rows,
+                  level_miss={"code": "9SJW2ZA42P", "folder": "grader/9SJW2ZA42P",
+                              "verdict": "unjudged", "source": NEVER_STARTED,
+                              "label": "not played", "problems": [problem]})
+        return 5
+    return run
+
+
+def test_a_planted_check_that_was_not_judged_is_a_check_not_loaded_not_an_alarm(
+    tmp_path: Path,
+) -> None:
+    """s59-t37, the grader hole s59-t34 named: it did not run wrong, it did not run. The
+    control and the candidates played, so the boot worked; no failed try says why."""
+    rc, data, _ = _night(tmp_path, [ROUND8] * 2, FakeDeliver([level_miss_not_judged(),
+                                                               played()]))
+    assert rc == 0
+    assert _outcomes(data) == ["check not loaded", "played"]
+    first = data["rounds"][0]
+    assert (first["handed_out"], first["met"], first["cause"]) == ([], None, "unknown")
+    assert first["detail"] == ("the control played; planted check not judged: "
+                               f"9SJW2ZA42P: {NEVER_STARTED}")
+
+
+@pytest.mark.parametrize(("behaviour", "outcome", "cause"), [
+    (level_miss_not_judged(BUILD_TUTORIAL), "check not loaded", D1),
+    # A try that failed for the boot's cause: not one course's alone, as for a check
+    # that never loaded (s59-t33).
+    (level_miss_not_judged(ADB_TIMEOUT), "dead boot", C1),
+    (level_miss_not_judged(control=CONTROL_TIMED_OUT), "dead boot", C1),
+    (level_miss_not_judged(candidates_played=False), "dead boot", "unknown"),
+], ids=["a-one-course-try", "a-whole-boot-try", "control-never-loaded",
+        "no-candidate-played"])
+def test_a_planted_check_that_was_not_judged_takes_its_cause_from_the_evidence(
+    tmp_path: Path, behaviour: Behaviour, outcome: str, cause: str,
+) -> None:
+    _, data, _ = _night(tmp_path, [ROUND8], FakeDeliver([behaviour]))
+    assert (_outcomes(data), data["rounds"][0]["cause"]) == ([outcome], cause)
+
+
+def test_a_planted_check_that_was_not_judged_is_never_an_alarm() -> None:
+    level = {"code": "LV", "verdict": "unjudged", "problems": ["not judged"]}
+    assert not night.grader_alarm(_grader(planted_level_miss=level))
+    assert not night.grader_alarm(_grader(planted_miss=level))
+
+
+def test_a_corrupt_grader_record_is_a_dead_boot_of_unknown_cause(tmp_path: Path) -> None:
+    """s59-t37, the reviewer's third finding: it raised out of `read_deliver` and killed
+    the runner. A candidate's later failure must not stand in for it either: the boot's
+    first failure is the one no record can name."""
+    folder = tmp_path / "d"
+    _uploaded(folder, 8)
+    (folder / "grader" / "9SJW2ZA42P").mkdir(parents=True)
+    (folder / "grader" / "9SJW2ZA42P" / "frames.json").write_text('{"attempt": 1, "err')
+    _tries(folder / "UP00000001", BUILD_TUTORIAL)
+    rows = [{"code": f"UP{i:08d}", "verdict": "no run" if i == 1 else "not_finished"}
+            for i in range(8)]
+    _manifest(folder, 8, "failed: ...", CONTROL_OK, MISS_OK, [], [], rows=rows,
+              level_miss={"code": "9SJW2ZA42P", "folder": "grader/9SJW2ZA42P",
+                          "verdict": "no run", "problems": ["x"]})
+    reading = night.read_deliver(folder, 5)
+    assert (reading.outcome, reading.cause) == (night.Outcome.DEAD_BOOT, night.Cause.UNKNOWN)
+
+
+def test_a_corrupt_deliver_json_is_read_as_none_never_a_crash(tmp_path: Path) -> None:
+    folder = tmp_path / "d"
+    _uploaded(folder, 8)
+    _write(folder, "played.json", [])
+    (folder / "deliver.json").write_text('{"grader": "fai')
+    reading = night.read_deliver(folder, 5)
+    assert reading.outcome is night.Outcome.ERROR
+    assert reading.detail == "deliver exit 5 with no readable deliver.json"
+
+
+def dead_boot_after_a_self_close(evidence: Path) -> Behaviour:
+    """The control's first try met the home screen after GraviTrax closed itself, its
+    second the phone not answering; deliver then died in its boot."""
+    def run(folder: Path) -> int:
+        _uploaded(folder, 8)
+        wrong = WrongForegroundAppError(expected="com.ravensburger.gravitrax",
+                                        found="com.google.android.apps.nexuslauncher")
+        _write(folder / "grader" / "KN6F459ZR3", "frames.json", {
+            "attempt": 2, "error": f"AdbCommandFailedError: {ADB_TIMEOUT}",
+            "failed_attempts": [{"attempt": 1, **error_fields(wrong), "evidence": str(evidence)},
+                                {"attempt": 2, **error_fields(ADB_TIMEOUT)}]})
+        return 1
+    return run
+
+
+def test_a_dead_boot_records_the_cause_and_evidence_of_its_first_failure(
+    tmp_path: Path,
+) -> None:
+    evidence = tmp_path / "device_evidence" / "20261124-072539.txt"
+    evidence.parent.mkdir()
+    evidence.write_text("device evidence, 2026-11-24 07:25:39\nwhy: x\n"
+                        f"\n===== adb logcat -d -b all =====\n{CLOSED_ITSELF}\n")
+    _, data, lines = _night(tmp_path, [ROUND8],
+                             FakeDeliver([dead_boot_after_a_self_close(evidence)]))
+    [r] = data["rounds"]
+    assert (r["outcome"], r["cause"]) == ("dead boot", "A1 app closed itself after a relaunch")
+    night_folder = next((tmp_path / "night").iterdir())
+    assert r["evidence"] == "../../device_evidence/20261124-072539.txt"
+    assert night.resolve_path(night_folder, r["evidence"]) == evidence.resolve()
+    assert any("dead boot; cause A1 app closed itself" in line for line in lines)
+
+
+def test_a_played_round_has_no_cause(tmp_path: Path) -> None:
+    _, data, _ = _night(tmp_path, [ROUND8], FakeDeliver([played()]))
+    assert (data["rounds"][0]["cause"], data["rounds"][0]["evidence"]) == (None, None)
+
+
+def test_a_probe_round_that_loaded_nothing_records_its_first_failures_cause(
+    tmp_path: Path,
+) -> None:
+    _, data, _ = _night(tmp_path, [PROBE, PROBE], FakeDeliver([]),
+                        probe=FakeProbe([probe_nothing_loaded(), probe_no_results()]))
+    assert _outcomes(data) == ["dead boot", "dead boot"]
+    assert [r["cause"] for r in data["rounds"]] == [D1, "unknown"]
 
 
 def test_a_manifest_without_per_check_problems_is_an_alarm() -> None:

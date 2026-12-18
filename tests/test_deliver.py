@@ -971,6 +971,49 @@ def test_a_level_miss_that_never_played_delivers_nothing(
     assert night.read_deliver(run, rc).outcome is night.Outcome.DEAD_BOOT
 
 
+NEVER_STARTED = FinishReading(FinishStatus.UNJUDGED, 0, 1, "the stop square never showed",
+                              started=False)
+NOT_ENDED = FinishReading(FinishStatus.UNJUDGED, 0, 1, "the stop square shows on the last frame")
+
+
+@pytest.mark.parametrize("burst", [NEVER_STARTED, NOT_ENDED], ids=["never-started", "not-ended"])
+def test_a_planted_miss_whose_run_was_not_judged_never_passes(
+    six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    burst: FinishReading,
+) -> None:
+    """s59-t37, the hole s59-t34 named: the planted miss must have played, yet a run that
+    never started, or had not ended, passed the grader. It is not judged now, as a miss
+    that never loaded is; and the night reads no grader alarm, since it did not run
+    wrong, it did not run. The control and the candidates played: a check not loaded."""
+    real = _fake_play({})
+
+    def play_all(plan):
+        records = real(plan)
+        for code, folder in plan:  # as the real player leaves a record beside each play
+            (folder / "frames.json").write_text(json.dumps(records[code]))
+        return records
+
+    bursts = iter([burst] + [BURST_MISS] * 3)
+    trails = iter([TRAIL_OUT, TRAIL_OUT] + [TrailReading(True, "1 of 1 trails end in a goal")] * 2)
+    monkeypatch.setattr(trail_mod, "judge_trail", lambda *a: next(trails))
+    monkeypatch.setattr(deliver, "judge_finish", lambda *a: next(bursts))
+    monkeypatch.setattr(deliver, "candidates", lambda inv, n, m, u, **kw: six[:2])
+    codes = iter(["AAAAAAAAA1", "AAAAAAAAA2"])
+    rc = deliver.main(["--count", "2"], upload=lambda d: next(codes), play_all=play_all,
+                      out_root=tmp_path)
+    [run] = list(tmp_path.iterdir())
+    manifest = json.loads((run / "deliver.json").read_text())
+    assert rc == deliver.EXIT_GRADER_FAILED
+    assert manifest["delivered"] == []
+    assert manifest["planted_miss"]["verdict"] == "unjudged"
+    assert manifest["grader"] == (
+        f"failed: planted miss NEJM79WSO7 not judged: run not judged: {burst.reason}")
+    assert not night.grader_alarm(manifest)
+    reading = night.read_deliver(run, rc)
+    assert (reading.outcome, reading.cause) == (night.Outcome.CHECK_NOT_LOADED,
+                                                night.Cause.UNKNOWN)
+
+
 def test_a_rejected_level_miss_passes_and_both_misses_are_recorded(
     six: list[deliver.Candidate], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1009,3 +1052,45 @@ def test_every_full_flag_a_plan_uses_still_parses() -> None:
         ["--cover", "--count", "4", "--candidates", "8", "--rails", "--max-rails", "2",
          "--levels", "--with-climb", "--seed", "1", "--no-controls", "--dry-run"])
     assert args.no_controls and args.dry_run and args.seed == 1
+
+
+def test_play_records_come_in_the_order_the_boot_played_them(tmp_path: Path) -> None:
+    """s59-t33: the night reads a dead boot's first failure from these."""
+    def frames(folder: Path, record: dict) -> None:
+        folder.mkdir(parents=True)
+        (folder / "frames.json").write_text(json.dumps(record))
+
+    (tmp_path / "uploads.json").write_text(json.dumps({"candidates": 3, "uploaded": [
+        {"name": "c1", "code": "BBBBBBBBB1"}, {"name": "c2", "code": "AAAAAAAAA2"},
+        {"name": "c3", "code": "CCCCCCCCC3"}]}))
+    frames(tmp_path / "AAAAAAAAA2", {"n": 5})
+    frames(tmp_path / "BBBBBBBBB1", {"n": 4})
+    frames(tmp_path / "grader" / deliver.PLANTED_LEVEL_MISS_CODE, {"n": 3})
+    frames(tmp_path / "grader" / deliver.CONTROL_CODE, {"n": 1})
+    frames(tmp_path / "grader" / deliver.PLANTED_MISS_CODE, {"n": 2})
+    # c3 was never reached: no frames.json, so no record.
+    assert [r["n"] for r in deliver.play_records(tmp_path)] == [1, 2, 3, 4, 5]
+
+
+def test_play_records_of_a_folder_with_nothing_played_are_empty(tmp_path: Path) -> None:
+    assert deliver.play_records(tmp_path) == []
+
+
+@pytest.mark.parametrize("text", ['{"attempt": 1, "err', '["not", "a", "record"]'])
+def test_an_unreadable_play_record_keeps_its_place_as_a_failure_of_unknown_cause(
+    tmp_path: Path, text: str,
+) -> None:
+    """s59-t37: it was dropped as if never played, so a later code's failure became the
+    boot's first. It is the boot's first failure, and no record says why."""
+    control = tmp_path / "grader" / deliver.CONTROL_CODE
+    control.mkdir(parents=True)
+    (control / "frames.json").write_text(text)
+    (tmp_path / "uploads.json").write_text(json.dumps(
+        {"candidates": 1, "uploaded": [{"name": "c1", "code": "AAAAAAAAA1"}]}))
+    (tmp_path / "AAAAAAAAA1").mkdir()
+    (tmp_path / "AAAAAAAAA1" / "frames.json").write_text(json.dumps(
+        {"attempt": 2, "error": "RefusedScreenError: rendered.png matches the refused "
+                                "screen 'build_tutorial' (distance 1.9 <= 10.0)"}))
+    records = deliver.play_records(tmp_path)
+    assert len(records) == 2
+    assert night.first_failure_cause(records) == (night.Cause.UNKNOWN, None)

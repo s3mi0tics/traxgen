@@ -61,15 +61,18 @@ Stop rules (D132, with Colby's s59 swap rule), each with its reason in night.jso
   round's uploads.json, deliver's own record; the next round's candidates must fit
   under it, and a probe round has none);
 - after a round: a grader alarm (deliver exit 5 where a grader check ran and
-  failed: the control, the planted miss or the planted level miss); a deliver round's
+  failed: the control, the planted miss or the planted level miss); two checks not
+  loaded with no round played between (below, s59-t33, t37); a deliver round's
   declared outcome missed twice running;
-- three dead boots in a row, of either kind: at the plan's end they stop the night,
-  since nothing is left to boot. Otherwise the window and the upload cap are checked
-  as before a round, then a swap wait starts (Colby, s59, call 1): swap (`sysctl -n
-  vm.swapusage`'s `used =`) and free memory are read at once and then every 5 minutes
-  for up to an hour, each check written to night.json's `swap_waits`. Swap at 10 GB or
-  less resumes the night and restarts the dead-boot count; swap still over 10 GB, or
-  unreadable, at the hour stops it. The window still ends the night during a wait.
+- three dead boots in a row, of either kind, with no round played between (a check
+  not loaded neither counts nor ends the run, s59-t37): at the plan's end they stop
+  the night, since nothing is left to boot. Otherwise the window and the upload cap
+  are checked as before a round, then a swap wait starts (Colby, s59, call 1): swap
+  (`sysctl -n vm.swapusage`'s `used =`) and free memory are read at once and then
+  every 5 minutes for up to an hour, each check written to night.json's `swap_waits`.
+  Swap at 10 GB or less resumes the night and restarts the dead-boot count; swap still
+  over 10 GB, or unreadable, at the hour stops it. The window still ends the night
+  during a wait.
 - three more dead boots in a row after a wait resumed the night, with no round played
   since, stop it with no second wait (s59-t11): the wait did not cure them, so swap is
   not what kills these boots (an app update that preflight refuses, say). This is
@@ -87,6 +90,23 @@ rule can stop the night on them. A deliver round with no VALID route (deliver ex
 before any upload) neither boots nor misses. A judge that exits non-zero is recorded
 in its round and stops nothing: the frames are kept, so it can be run again by hand.
 
+Each dead boot records its `cause` (s59-t33, Colby's morning item 4): the cause of
+the boot's first failed attempt, `scripts.boot_cause`'s classification of its error
+and the phone's log, beside that attempt's `evidence` file. A boot with no record of
+why is `unknown`, and so is a play record that does not parse (s59-t37). One exit-5
+round is not a dead boot: the control played and passed, a planted check did not run
+for a reason about that one course, and a candidate played after it. Either the check
+would not load (a refused screen, a loading screen, a course that never settled:
+`Cause.whole_boot` false, every try), or it loaded and its run was not judged, as play
+never started or had not ended (s59-t37: deliver no longer passes it). That round is
+`check not loaded`: it hands nothing out and is not judged on its outcome. Its cause
+is the check's first failed try's, or `unknown` when it had none. It is no dead boot,
+and it does not end a run of dead boots either: only a round that played does
+(s59-t37). Two of them with no round played between stop the night with the codes
+and the screens, whatever dead boots or swap wait came between. Every other exit-5
+round with a check that did not run is a dead boot, whatever its cause: it feeds the
+swap wait as before.
+
 night.json is rewritten when the night starts, when a round starts, after every round
 and at every swap check, so a crash loses no finished round. `--resume` carries on
 from it: uploads and the window carry over; the dead-boot and missed-outcome counts
@@ -101,8 +121,9 @@ absolute paths; `resolve_path` reads both, and a resume keeps each as it was wri
 
 Exit 0 when the window, the upload cap or the plan ends the night; 4 dead boots (at
 the plan's end, still there after an hour's swap wait, or back with no played round
-after a wait); 5 grader alarm; 6 missed twice; 130 interrupted; 2 usage. (3 was D132's
-swap stop before a boot, retired in s59.)
+after a wait); 5 grader alarm; 6 missed twice; 7 a planted check that did not load
+twice running (s59-t33); 130 interrupted; 2 usage. (3 was D132's swap stop before a
+boot, retired in s59.)
 """
 
 from __future__ import annotations
@@ -123,13 +144,14 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, ClassVar
 
-from scripts.deliver import EXIT_SHORT, build_parser
+from scripts.boot_cause import Cause, failed_attempts, first_failure
+from scripts.deliver import EXIT_SHORT, NOT_RUN, build_parser, play_record, play_records
 from scripts.deliver import OUT as DELIVER_ROOT
 from scripts.night_coverage import mark_lists
 from scripts.probe_finish_frames import OUT as FRAMES_ROOT
 from scripts.render_door import SHARE_CODE
 from traxgen.__main__ import parse_pieces
-from traxgen.android import DEFAULT_SCREENSHOT_DIR
+from traxgen.android import DEFAULT_SCREENSHOT_DIR, FinishStatus
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 from traxgen.trail import FinishLabel
 from traxgen.types import TileKind
@@ -140,6 +162,7 @@ REPO = Path(__file__).resolve().parents[1]
 UPLOAD_CAP = 750  # D132
 DEAD_BOOTS_IN_A_ROW = 3  # D132
 MISSES_IN_A_ROW = 2  # D132
+CHECKS_NOT_LOADED_IN_A_ROW = 2  # Colby, s59 morning item 4
 
 # Colby's s59 swap rule (s59-colby-calls.md, call 1): after three dead boots in a row,
 # swap is read every 5 minutes for up to an hour. "Too high" is over 10 GB, the figure
@@ -189,11 +212,16 @@ class Outcome(StrEnum):
     NO_ROUTE = "no route"  # no VALID route: nothing uploaded, no boot
     DEAD_BOOT = "dead boot"  # the boot could not run its grader, or load a probe's codes
     GRADER_ALARM = "grader alarm"  # a grader check ran and failed
+    # The control played and passed, but a planted check would not load, for a cause
+    # about that one course (boot_cause, D1 to D3), or loaded and its run was not judged
+    # (s59-t37); a candidate played after it (s59-t33).
+    CHECK_NOT_LOADED = "check not loaded"
     ERROR = "error"  # deliver failed outside its boot
     INTERRUPTED = "interrupted"  # the round never finished
 
 
-BOOTED = frozenset({Outcome.PLAYED, Outcome.DEAD_BOOT, Outcome.GRADER_ALARM})
+BOOTED = frozenset({Outcome.PLAYED, Outcome.DEAD_BOOT, Outcome.GRADER_ALARM,
+                    Outcome.CHECK_NOT_LOADED})
 
 
 class Stop(StrEnum):
@@ -203,12 +231,13 @@ class Stop(StrEnum):
     DEAD_BOOTS = "dead boots"  # three in a row that no swap wait cleared; the detail says why
     GRADER = "grader alarm"
     MISSED_TWICE = "declared outcome missed twice running"
+    CHECK_NOT_LOADED = "a planted check did not load twice running"
     INTERRUPTED = "interrupted"
 
 
 EXIT_CODES: dict[Stop, int] = {
     Stop.TIME: 0, Stop.UPLOADS: 0, Stop.PLAN_DONE: 0,
-    Stop.DEAD_BOOTS: 4, Stop.GRADER: 5, Stop.MISSED_TWICE: 6,
+    Stop.DEAD_BOOTS: 4, Stop.GRADER: 5, Stop.MISSED_TWICE: 6, Stop.CHECK_NOT_LOADED: 7,
     Stop.INTERRUPTED: 130,
 }
 
@@ -511,7 +540,12 @@ def run_probe(argv: list[str], log: Path, results: Path) -> int:
 
 
 def _json(path: Path) -> object:
-    return json.loads(path.read_text()) if path.is_file() else None
+    """A file deliver wrote; None when it is missing or does not parse. A run killed
+    mid-write leaves one half-written, and the runner reads on past it (s59-t37)."""
+    try:
+        return json.loads(path.read_text()) if path.is_file() else None
+    except (OSError, ValueError):
+        return None
 
 
 def count_uploads(folder: Path) -> int:
@@ -529,9 +563,10 @@ def count_uploads(folder: Path) -> int:
 
 def grader_alarm(manifest: dict[str, Any]) -> bool:
     """A grader check ran and failed: the control loaded and rendered wrong, or the
-    planted miss played and was not rejected. A check that could not run (its load
-    failed) is the boot's fault. A manifest without per-check problems is an alarm:
-    unsure is a stop."""
+    planted miss played and was not rejected. A check that did not run (`NOT_RUN`: its
+    load failed, or its run was not judged, s59-t37) is no alarm: it did not run wrong,
+    it did not run. A manifest without per-check problems is an alarm: unsure is a
+    stop."""
     control = manifest.get("control") or {}
     # Every planted check deliver records (s58-t59): today's `planted_miss`, and any
     # other `planted_*` key such as s58-t20's `planted_level_miss`. `planted_miss` is
@@ -545,7 +580,7 @@ def grader_alarm(manifest: dict[str, Any]) -> bool:
     control_ran = control.get("error") is None
     if control_ran and control["problems"]:
         return True
-    return any(v.get("verdict") != "no run" and bool(v["problems"]) for v in planted.values())
+    return any(v.get("verdict") not in NOT_RUN and bool(v["problems"]) for v in planted.values())
 
 
 @dataclass(frozen=True)
@@ -554,13 +589,95 @@ class DeliverReading:
     detail: str
     uploads: int
     handed_out: list[HandOut] = field(default_factory=list)
+    # A dead boot's cause, from its first failed attempt; a check that did not load,
+    # that check's. None for any other outcome (s59-t33).
+    cause: Cause | None = None
+    evidence: str | None = None  # that attempt's evidence file
+
+
+def first_failure_cause(records: Sequence[dict[str, Any]]) -> tuple[Cause, str | None]:
+    """A dead boot's cause: its first failed attempt's, read from the records in the
+    order the boot played them, and that attempt's evidence. Unknown, a whole-boot
+    cause, when no record says why."""
+    first = first_failure(records)
+    return (Cause.UNKNOWN, None) if first is None else (first.cause(), first.evidence)
+
+
+def _dead_boot(folder: Path, detail: str, uploads: int) -> DeliverReading:
+    cause, evidence = first_failure_cause(play_records(folder))
+    return DeliverReading(Outcome.DEAD_BOOT, detail, uploads, cause=cause, evidence=evidence)
+
+
+@dataclass(frozen=True)
+class CheckNotRun:
+    """A planted check that did not run (deliver's `NOT_RUN`): it never loaded, or it
+    loaded and its run was not judged (s59-t37)."""
+
+    code: str
+    loaded: bool  # True: it loaded and its run was not judged; False: it never loaded
+    source: str  # the judge's why, for a run not judged
+    cause: Cause  # its first failed try's; unknown when it has none
+    evidence: str | None  # that try's evidence file
+    screen: str | None  # the screen that try saw instead of the course
+    one_course: bool  # its record says it was about that one course, not the boot
+
+    def line(self) -> str:
+        if self.loaded:
+            return f"planted check not judged: {self.code}: {self.source}"
+        screen = f", screen {self.screen!r}" if self.screen else ""
+        return f"planted check did not load: {self.code}: {self.cause}{screen}"
+
+
+def check_not_run(folder: Path, check: dict[str, Any]) -> CheckNotRun:
+    """One planted check that did not run, from its play record. It is about that one
+    course only when the record says so: no try failed for a cause about the boot
+    (`Cause.whole_boot`), and one that never loaded failed at least once. A record that
+    is missing or unreadable says nothing, so it is the boot's (s59-t37)."""
+    record = play_record(folder / str(check.get("folder", "")))
+    attempts = failed_attempts(record) if record is not None else []
+    causes = [a.cause() for a in attempts]
+    loaded = check.get("verdict") == FinishStatus.UNJUDGED.value
+    first = attempts[0] if attempts else None
+    return CheckNotRun(
+        code=str(check.get("code")), loaded=loaded, source=str(check.get("source", "")),
+        cause=causes[0] if causes else Cause.UNKNOWN,
+        evidence=None if first is None else first.evidence,
+        screen=None if first is None else first.screen,
+        one_course=(record is not None and not any(c.whole_boot for c in causes)
+                    and (loaded or bool(causes))))
+
+
+def checks_not_loaded(folder: Path, manifest: dict[str, Any]) -> list[CheckNotRun] | None:
+    """The planted checks that did not run, when they are all that failed this boot's
+    grader and each was about that one course (`CheckNotRun.one_course`): the control
+    played and passed, every check that ran passed, and a candidate played after them.
+    None otherwise: the boot is dead, as before s59-t33."""
+    control = manifest.get("control") or {}
+    if control.get("error") is not None or control.get("problems"):
+        return None
+    if not any(r.get("verdict") != "no run" for r in manifest.get("rows", [])):
+        return None  # no candidate played: the boot could not do its job
+    found = []
+    for key, check in manifest.items():
+        if not key.startswith("planted_") or not isinstance(check, dict):
+            continue
+        if check.get("verdict") not in NOT_RUN:
+            if check.get("problems"):
+                return None
+            continue
+        not_run = check_not_run(folder, check)
+        if not not_run.one_course:
+            return None
+        found.append(not_run)
+    return found or None
 
 
 def read_deliver(folder: Path, exit_code: int | None) -> DeliverReading:
     """What a deliver round came to, from its folder and deliver's exit code (None: it
     never returned). Each handed-out code is `{code, label}`, plus true or false for
     every mark list deliver.json holds (`night_coverage.MARKS`, s59), so night.json
-    keeps Colby's buckets when the round's folder is gone."""
+    keeps Colby's buckets when the round's folder is gone. A dead boot carries its
+    cause, and a check that did not load the check's (s59-t33)."""
     uploads = count_uploads(folder)
     manifest = _json(folder / "deliver.json")
     if isinstance(manifest, dict):
@@ -568,15 +685,20 @@ def read_deliver(folder: Path, exit_code: int | None) -> DeliverReading:
         if grader.startswith("failed"):
             if grader_alarm(manifest):
                 return DeliverReading(Outcome.GRADER_ALARM, grader, uploads)
-            return DeliverReading(Outcome.DEAD_BOOT,
-                                  f"the boot could not run its grader: {grader}", uploads)
+            unloaded = checks_not_loaded(folder, manifest)
+            if unloaded is not None:
+                first = unloaded[0]
+                return DeliverReading(
+                    Outcome.CHECK_NOT_LOADED,
+                    "the control played; " + "; ".join(u.line() for u in unloaded),
+                    uploads, cause=first.cause, evidence=first.evidence)
+            return _dead_boot(folder, f"the boot could not run its grader: {grader}", uploads)
         rows = manifest.get("rows", [])
         if rows and all(r.get("verdict") == "no run" for r in rows):
             # The grader's codes loaded, then not one candidate did: no judged play, so
             # no miss (s59-t1). Two of these must not stop the night before the swap wait.
-            return DeliverReading(Outcome.DEAD_BOOT,
-                                  f"the grader passed and none of its {len(rows)} "
-                                  "candidates played", uploads)
+            return _dead_boot(folder, f"the grader passed and none of its {len(rows)} "
+                                      "candidates played", uploads)
         unverified = set(manifest.get("unverified", []))
         marked = mark_lists(manifest)
         handed = [{"code": c, "label": UNVERIFIED if c in unverified else VERIFIED,
@@ -591,11 +713,10 @@ def read_deliver(folder: Path, exit_code: int | None) -> DeliverReading:
     record = _json(folder / "uploads.json")
     all_up = isinstance(record, dict) and len(record["uploaded"]) == record["candidates"]
     if all_up and not (folder / "played.json").is_file():
-        return DeliverReading(Outcome.DEAD_BOOT,
-                              f"deliver exit {exit_code} in its boot, before played.json",
-                              uploads)
-    return DeliverReading(Outcome.ERROR, f"deliver exit {exit_code} with no deliver.json",
+        return _dead_boot(folder, f"deliver exit {exit_code} in its boot, before played.json",
                           uploads)
+    return DeliverReading(Outcome.ERROR,
+                          f"deliver exit {exit_code} with no readable deliver.json", uploads)
 
 
 @dataclass(frozen=True)
@@ -604,12 +725,14 @@ class ProbeReading:
     detail: str
     loaded: int
     frames: list[str]
+    cause: Cause | None = None  # a dead boot's, as DeliverReading's (s59-t33)
+    evidence: str | None = None
 
 
 def read_probe(results: Path, exit_code: int | None) -> ProbeReading:
     """What a probe round came to, from the results probe_finish_frames printed: one
-    record per play, keyed by its frame folder under FRAMES_ROOT, with `error` when the
-    play never loaded."""
+    record per play in the order it played them, keyed by its frame folder under
+    FRAMES_ROOT, with `error` when the play never loaded."""
     try:
         records = json.loads(results.read_text())
     except (OSError, ValueError):
@@ -619,12 +742,14 @@ def read_probe(results: Path, exit_code: int | None) -> ProbeReading:
             return ProbeReading(Outcome.INTERRUPTED, "the round never finished", 0, [])
         return ProbeReading(Outcome.DEAD_BOOT,
                             f"probe exit {exit_code} with no results: its boot played nothing",
-                            0, [])
+                            0, [], cause=Cause.UNKNOWN)
     frames = [str(FRAMES_ROOT / label) for label in records]
     loaded = sum(1 for r in records.values() if isinstance(r, dict) and "error" not in r)
     if loaded == 0:
+        cause, evidence = first_failure_cause(
+            [r for r in records.values() if isinstance(r, dict)])
         return ProbeReading(Outcome.DEAD_BOOT, f"nothing loaded: 0 of {len(records)} plays",
-                            0, frames)
+                            0, frames, cause=cause, evidence=evidence)
     return ProbeReading(Outcome.PLAYED,
                         f"probe exit {exit_code}, {loaded} of {len(records)} plays loaded",
                         loaded, frames)
@@ -648,6 +773,11 @@ class RoundResult:
     memory_free_pct: float | None = None
     read_at: str | None = None
     load_avg: list[float] | None = None  # [1, 5, 15] min, read before the boot (s58-t64)
+    # A dead boot's or a check that did not load's cause (`boot_cause.Cause`'s value)
+    # and its first failed attempt's evidence file, relative to the night folder; None
+    # on other rounds and on rounds from before s59-t33.
+    cause: str | None = None
+    evidence: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -720,13 +850,24 @@ def stop_before(rnd: Round, done: Sequence[RoundResult], now: datetime,
     return None
 
 
+# What ends a run of dead boots, or of checks not loaded: a boot that played (a grader
+# alarm stops the night anyway). Each run sees through the other's rounds and through
+# rounds that did not boot (s59-t37): a check not loaded neither counts toward nor ends
+# a run of dead boots, and a dead boot does not end a run of checks not loaded. When
+# each ended the other, a night of both reached neither stop.
+ENDS_A_RUN = frozenset({Outcome.PLAYED, Outcome.GRADER_ALARM})
+
+
+def in_a_row[R: RoundResult](done: Sequence[R], outcome: Outcome, n: int) -> list[R] | None:
+    """The last `n` rounds with `outcome`, when no round that ends a run came after the
+    first of them."""
+    run = [r for r in done if r.outcome is outcome or r.outcome in ENDS_A_RUN][-n:]
+    return run if len(run) == n and all(r.outcome is outcome for r in run) else None
+
+
 def dead_boots_in_a_row(done: Sequence[RoundResult]) -> list[RoundResult] | None:
-    """The last three rounds that booted, when all three were dead boots."""
-    booted = [r for r in done if r.outcome in BOOTED][-DEAD_BOOTS_IN_A_ROW:]
-    if (len(booted) == DEAD_BOOTS_IN_A_ROW
-            and all(r.outcome is Outcome.DEAD_BOOT for r in booted)):
-        return booted
-    return None
+    """The last three dead boots, when no round played after the first of them."""
+    return in_a_row(done, Outcome.DEAD_BOOT, DEAD_BOOTS_IN_A_ROW)
 
 
 def dead_boots_stop(dead: Sequence[RoundResult], rnd: Round | None,
@@ -745,11 +886,16 @@ def dead_boots_stop(dead: Sequence[RoundResult], rnd: Round | None,
 
 
 def stop_after(done: Sequence[Result]) -> tuple[Stop, str] | None:
-    """A rule the rounds so far have met: grader alarm, missed twice."""
+    """A rule the rounds so far have met: grader alarm, two checks not loaded with no
+    round played between (`in_a_row`), missed twice."""
     if not done:
         return None
     if done[-1].outcome is Outcome.GRADER_ALARM:
         return Stop.GRADER, f"round {done[-1].index}: {done[-1].detail}"
+    unloaded = in_a_row(done, Outcome.CHECK_NOT_LOADED, CHECKS_NOT_LOADED_IN_A_ROW)
+    if unloaded is not None:
+        return Stop.CHECK_NOT_LOADED, "; ".join(
+            f"round {r.index}: {r.detail}" for r in unloaded)
     judged = [r for r in done if isinstance(r, DeliverResult) and r.met is not None]
     judged = judged[-MISSES_IN_A_ROW:]
     if len(judged) == MISSES_IN_A_ROW and not any(r.met for r in judged):
@@ -886,13 +1032,20 @@ def finish_round(night: Night, i: int, rnd: Round, started: datetime, now: datet
         "memory_free_pct": before.get("memory_free_pct"), "read_at": before.get("read_at"),
         "load_avg": before.get("load_avg"),
     }
+
+    def why(reading: DeliverReading | ProbeReading) -> dict[str, Any]:
+        """The reading's cause and evidence as night.json holds them."""
+        return {"cause": None if reading.cause is None else reading.cause.value,
+                "evidence": (None if reading.evidence is None
+                             else record_path(night.folder, Path(reading.evidence)))}
+
     result: Result
     match rnd:
         case DeliverRound():
             folder = str(running["folder"])  # kept as written: an s58 resume's is absolute
             reading = read_deliver(resolve_path(night.folder, folder), exit_code)
             result = DeliverResult(
-                **common, outcome=reading.outcome, detail=reading.detail,
+                **common, **why(reading), outcome=reading.outcome, detail=reading.detail,
                 uploads=reading.uploads, args=list(rnd.args), folder=folder,
                 handed_out=reading.handed_out, min_handed_out=rnd.min_handed_out,
                 min_verified=rnd.min_verified, met=outcome_met(rnd, reading))
@@ -900,7 +1053,7 @@ def finish_round(night: Night, i: int, rnd: Round, started: datetime, now: datet
             results = night.round_file(i, PROBE_RESULTS)
             probed = read_probe(results, exit_code)
             result = ProbeResult(
-                **common, outcome=probed.outcome, detail=probed.detail, uploads=0,
+                **common, **why(probed), outcome=probed.outcome, detail=probed.detail, uploads=0,
                 probe=list(rnd.probe), runs=rnd.runs, declared=rnd.declared,
                 judge=rnd.judge, results=record_path(night.folder, results),
                 frames=[record_path(night.folder, Path(f)) for f in probed.frames],
@@ -914,11 +1067,12 @@ def finish_round(night: Night, i: int, rnd: Round, started: datetime, now: datet
 
 
 def summary(result: Result, night: Night) -> str:
+    cause = f"; cause {result.cause}" if result.cause else ""
     match result:
         case DeliverResult():
             verified = sum(1 for h in result.handed_out if h["label"] == VERIFIED)
             met = {True: "met", False: "MISSED", None: "not judged"}[result.met]
-            return (f"round {result.index} {result.name}: {result.outcome}; "
+            return (f"round {result.index} {result.name}: {result.outcome}{cause}; "
                     f"{len(result.handed_out)} handed out ({verified} verified), "
                     f"declared {result.min_handed_out}: {met}; {result.uploads} uploads "
                     f"({sum(r.uploads for r in night.rounds)} tonight); "
@@ -927,7 +1081,7 @@ def summary(result: Result, night: Night) -> str:
             judged = ("no judge" if result.judge is None
                       else "not judged" if result.judge_exit is None
                       else f"judge exit {result.judge_exit}, {result.judge_output}")
-            return (f"round {result.index} {result.name}: {result.outcome}; "
+            return (f"round {result.index} {result.name}: {result.outcome}{cause}; "
                     f"{result.loaded} of {result.plays} plays loaded; {judged}; "
                     f"{result.seconds / 60:.1f} min; {result.detail}")
 

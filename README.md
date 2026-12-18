@@ -56,6 +56,7 @@ early on any of the stop rules in D132:
 - the 750-upload cap for a night
 - three dead boots in a row that a swap wait does not clear (below)
 - a failed grader check
+- a planted check that does not run in two boots, with no played round between (below)
 - a round that misses its declared outcome twice in a row
 
 A dead boot is an emulator boot that could not play its courses. After three
@@ -66,6 +67,20 @@ more dead boots come before any round plays, the night stops with no second
 wait, because the first wait did not cure them (s59-t11). A plan that ends on
 three dead boots stops too, with no wait. Swap is read and recorded before
 every boot, but it no longer stops one.
+
+Each dead boot records its cause, read from the boot's first failed attempt by
+`scripts.boot_cause` (s59-t33). The causes are the census in
+`allostatik/knowledge/docs/s59-dead-boot-causes.md`, such as the app closing
+itself after a relaunch or the phone not answering adb, plus `unknown`. One
+case is not a dead boot: the control played and passed, a planted check did not
+run because of something about that one course, and a candidate played after
+it. The check either would not load (a refused screen, a loading screen, a
+course that never settled), or it loaded and play never started or never ended.
+That round hands nothing out and is recorded as `check not loaded`. It does not
+count toward the three dead boots, and it does not reset them either: only a
+round that played does (s59-t37). Two such rounds with no played round between
+stop the night, naming the code and the screen, even with dead boots between
+them.
 
 It rewrites `screenshots/night/<stamp>/night.json` after every round.
 `scripts.night_report` turns that record into a one-screen morning summary.

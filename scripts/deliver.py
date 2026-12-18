@@ -328,20 +328,28 @@ def grade_control(folder: Path, record: dict[str, object]) -> list[str]:
     return [f"control {CONTROL_CODE}: {p}" for p in check_control(CONTROL_CODE, result)]
 
 
+# A planted check's verdicts when it did not run (s59-t37): it never loaded, or it loaded
+# and its run was not judged, because play never started or had not ended by the last
+# frame. (`decide_finish`'s other unjudged, a burst over several trails, needs two launch
+# pads, and each planted course has one.) Neither is ever a pass, and the night reads
+# neither as a grader alarm: the check did not run wrong, it did not run.
+NOT_RUN = frozenset({"no run", FinishStatus.UNJUDGED.value})
+
+
 def grade_planted_miss(
     miss: Candidate, folder: Path, record: dict[str, object],
     code: str = PLANTED_MISS_CODE,
 ) -> tuple[list[str], dict[str, object]]:
-    """What is wrong with this boot's planted miss, and its verdict. It must have played,
-    and the judge must neither call it finished (by trail or by burst) nor label it
-    anything but rejected (s57-t21)."""
+    """What is wrong with this boot's planted miss, and its verdict. It must have played
+    and been judged (not `NOT_RUN`), and the judge must neither call it finished (by
+    trail or by burst) nor label it anything but rejected (s57-t21)."""
     try:
         verdict = judge(miss, folder, record)
     except Exception as exc:
         verdict = {"verdict": "error", "source": f"{type(exc).__name__}: {exc}",
                    "delivered": False}
     name = f"planted miss {code}"
-    if verdict["verdict"] in ("no run", "error"):
+    if verdict["verdict"] in NOT_RUN or verdict["verdict"] == "error":
         return [f"{name} not judged: {verdict['source']}"], verdict
     if verdict.get("label") == FinishLabel.UNVERIFIED_VALID.value:
         return [f"{name} labelled unverified valid ({verdict.get('label_reason')})"], verdict
@@ -501,28 +509,58 @@ def hand_out(rows: Sequence[dict[str, object]], count: int) -> list[dict[str, ob
 
 
 def play_in_one_boot(plan: list[tuple[str, Path]]) -> dict[str, dict[str, object]]:
-    """Every code in one emulator session, two tries each (#21), frames kept."""
+    """Every code in one emulator session, two tries each (#21), frames kept. Each
+    record keeps every failed try's error fields and evidence (s59-t33,
+    `probe_finish_frames.two_tries`)."""
     from scripts.emulator import session
-    from scripts.probe_finish_frames import clean_up, keep_evidence, load_by_link, watch
+    from scripts.probe_finish_frames import clean_up, load_by_link, two_tries, watch
 
     records: dict[str, dict[str, object]] = {}
     with session(out=lambda line: print(line, file=sys.stderr)) as ctx:
         for code, folder in plan:
-            record: dict[str, object] = {}
-            for attempt in (1, 2):
+
+            def play(attempt: int, code: str = code, folder: Path = folder) -> dict[str, object]:
                 print(f"{code}: playing, attempt {attempt}", file=sys.stderr)
-                try:
-                    placement = load_by_link(ctx, code, folder)
-                    record = {"attempt": attempt, "placement": placement, **watch(ctx, folder)}
-                    clean_up(ctx)
-                    break
-                except Exception as exc:  # one bad load must not cost the others
-                    error = f"{type(exc).__name__}: {exc}"
-                    record = {"attempt": attempt, "error": error,
-                              "evidence": keep_evidence(ctx, f"{code} attempt {attempt}: {error}")}
+                played = {"placement": load_by_link(ctx, code, folder), **watch(ctx, folder)}
+                clean_up(ctx)
+                return played
+
+            record = two_tries(ctx, code, play)
             (folder / "frames.json").write_text(json.dumps(record, indent=2))
             records[code] = record
     return records
+
+
+def play_record(folder: Path) -> dict[str, object] | None:
+    """The play record (frames.json) in `folder`; None when there is none, so the boot
+    never reached that code. One on disk that does not read as a record is a play that
+    failed for a reason no record says (s59-t37): `{"error": ...}`, as `play_and_judge`
+    records a code that was never played, so its cause reads `unknown`."""
+    path = folder / "frames.json"
+    if not path.is_file():
+        return None
+    try:
+        record = json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        return {"error": f"play record unreadable ({type(exc).__name__}: {exc})"}
+    if not isinstance(record, dict):
+        return {"error": f"play record unreadable (a {type(record).__name__}, not a record)"}
+    return record
+
+
+def play_records(out: Path) -> list[dict[str, object]]:
+    """The play records (frames.json) a run left in `out`, in the order its boot played
+    them: the grader's three codes, then the candidates as uploads.json lists them. A
+    code its boot never reached has none, and is left out. The night reads a dead
+    boot's first failure from these (s59-t33)."""
+    folders = [out / "grader" / code
+               for code in (CONTROL_CODE, PLANTED_MISS_CODE, PLANTED_LEVEL_MISS_CODE)]
+    try:
+        uploaded = json.loads((out / "uploads.json").read_text())["uploaded"]
+        folders += [out / str(u["code"]) for u in uploaded]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return [r for r in map(play_record, folders) if r is not None]
 
 
 def print_dry_run(cands: Sequence[Candidate], plan: CoverPlan | None) -> None:

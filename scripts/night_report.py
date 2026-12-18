@@ -11,7 +11,8 @@ first, relative to the night folder since s59-t19; if it is gone, as an s58 nigh
 absolute path into a removed worktree is, the deliver folder of the same name beside
 the night folder).
 `--also` adds deliver folders run outside the runner. Prints rounds and how each
-ended, the codes (verified first, one per line, each once however many rounds list
+ended (a dead boot with its cause, a planted check that did not load with its code and
+screen, s59-t33), the codes (verified first, one per line, each once however many rounds list
 it; a code in one of Colby's buckets followed by `goal hidden` or `switch one marble`,
 s59, read from night.json when its round's folder is gone), under the codes count a
 `REPEAT:` line for each code two or more of the night's rounds handed out (s59-t28;
@@ -69,6 +70,7 @@ class Report:
     uploads: int = 0
     boots: int = 0
     dead_boots: int = 0
+    checks_not_loaded: int = 0  # s59-t33
 
 
 def _json(path: Path) -> object:
@@ -109,6 +111,15 @@ def add_codes(report: Report, manifest: dict) -> None:
                     report.codes[code], report.marks[code]))
 
 
+def why(r: dict) -> str:
+    """Why a round did not play (s59-t33): a dead boot's cause, or the codes, causes
+    and screens of the planted checks that did not load. Empty for any other round,
+    and for a round from before s59-t33."""
+    if r["outcome"] == Outcome.CHECK_NOT_LOADED.value:
+        return f" ({r['detail']})"
+    return f" ({r['cause']})" if r.get("cause") else ""
+
+
 def probe_line(r: dict) -> str:
     """A probe round hands out nothing: say what it played, its judge, and whether it died."""
     plays = r.get("plays", len(r["probe"]) * r.get("runs", 1))
@@ -118,7 +129,7 @@ def probe_line(r: dict) -> str:
     else:
         judge = "no judge"
     life = "DEAD" if r["outcome"] == Outcome.DEAD_BOOT.value else r["outcome"]
-    return (f"  round {r['index']} {r['name']}: probe, {life}, {len(r['probe'])} codes, "
+    return (f"  round {r['index']} {r['name']}: probe, {life}{why(r)}, {len(r['probe'])} codes, "
             f"{r.get('loaded', 0)} of {plays} plays loaded; {judge}; "
             f"{r.get('uploads', 0)} uploads, {r['seconds'] / 60:.0f} min")
 
@@ -129,8 +140,8 @@ def round_line(r: dict) -> str:
     handed = r.get("handed_out", [])
     verified = sum(1 for h in handed if h.get("label") == VERIFIED)
     met = {True: "met", False: "MISSED", None: "not judged"}[r.get("met")]
-    return (f"  round {r['index']} {r['name']}: {r['outcome']}, {len(handed)} handed out "
-            f"({verified} verified), declared {r['min_handed_out']}: {met}; "
+    return (f"  round {r['index']} {r['name']}: {r['outcome']}{why(r)}, {len(handed)} handed "
+            f"out ({verified} verified), declared {r['min_handed_out']}: {met}; "
             f"{r['uploads']} uploads, {r['seconds'] / 60:.0f} min")
 
 
@@ -200,6 +211,7 @@ def build(night_folder: Path, also: list[Path], *, wanted: Callable[[], set] | N
         if r["outcome"] in {o.value for o in BOOTED}:
             rep.boots += 1
             rep.dead_boots += r["outcome"] == Outcome.DEAD_BOOT.value
+            rep.checks_not_loaded += r["outcome"] == Outcome.CHECK_NOT_LOADED.value
     # Uploads, from the runner's own count (rounds' uploads); folders only for --also.
     rep.uploads = sum(r["uploads"] for r in night["rounds"])
     for path in also:
@@ -232,7 +244,9 @@ def build(night_folder: Path, also: list[Path], *, wanted: Callable[[], set] | N
             for code, lab in ordered]
     out.append(coverage_line(rep.courses, wanted))
     out.append(f"uploads: {rep.uploads} (cap {night.get('upload_cap', '?')})")
-    out.append(f"boots: {rep.boots} ({rep.dead_boots} dead)")
+    unloaded = (f", {rep.checks_not_loaded} with a planted check not loaded"
+                if rep.checks_not_loaded else "")
+    out.append(f"boots: {rep.boots} ({rep.dead_boots} dead{unloaded})")
     out += [swap_wait_line(w) for w in night.get("swap_waits", [])]
     stopped = night.get("stopped")
     out.append("stopped: " + (f"{stopped['reason']}: {stopped['detail']}" if stopped

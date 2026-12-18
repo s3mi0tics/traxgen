@@ -696,3 +696,4 @@ TASK-CLOSED s59-t39 DONE
 TASK-OPEN s59-t41 base=49d7738 scope=traxgen/trail.py,tests/test_trail.py,scripts/race_result.py,tests/test_race_result.py,scripts/read_trail_ends.py,tests/test_read_trail_ends.py,scripts/occlusion_census.py,tests/test_occlusion_census.py,scripts/probe_threeway_rail.py,scripts/probe_spiral_height.py,scripts/probe_pillar_curve.py,scripts/plan_unknowns.py,scripts/probe_hidden_miss.py,tests/test_probe_threeway_rail.py,tests/test_probe_spiral_height.py,tests/test_probe_pillar_curve.py,tests/test_plan_unknowns.py,tests/test_probe_hidden_miss.py
 TASK-CLOSED s59-t38 STOPPED
 TASK-OPEN s59-t42 base=3d1dd53 scope=scripts/plan_unknowns.py,tests/test_plan_unknowns.py,scripts/night_plans/,allostatik/knowledge/docs/s60-unknowns.md
+TASK-CLOSED s59-t42 DONE

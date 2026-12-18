@@ -727,7 +727,7 @@ def decide_finish(trail: TrailReading | None, burst: FinishReading) -> tuple[Fin
     return burst.status, f"by burst, a guess ({why})"
 
 
-# --- Labels: verified, unverified valid, rejected (s57-t21), not played (s59-t26) --
+# --- Labels: verified, unverified valid, rejected (s57-t21), not played (s59-t26, t34)
 
 
 class FinishLabel(StrEnum):
@@ -738,8 +738,12 @@ class FinishLabel(StrEnum):
 
     VERIFIED = "verified"  # its trail is seen to end in the goal
     UNVERIFIED_VALID = "unverified valid"  # rules pass, button active, the reader cannot tell
-    REJECTED = "rejected"  # it played, and its trail is seen to end elsewhere or a check fails
-    NOT_PLAYED = "not played"  # it never loaded, or no frame came after play
+    # Its play button read pale, its trail is seen to end elsewhere, a check fails, or
+    # the run had not ended by the last frame.
+    REJECTED = "rejected"
+    # It never loaded, no frame came after play, or play never started (the stop square
+    # in no frame) with a button not read pale (s59-t26, s59-t34).
+    NOT_PLAYED = "not played"
 
 
 # The labels a course may be handed out under, best first.
@@ -768,23 +772,28 @@ def label_run(
     placement: str | None,
     rules: TrackVerdict | None,
 ) -> RunLabel:
-    """One played run's label, from its trail reading, play button and track rules.
+    """One loaded run's label, from its trail reading, play button and track rules.
 
-    Verified: the trail is seen to end in a goal in the last frame, or in an earlier
-    one (`read_run`) on a course the rules call VALID: earlier frames only upgrade an
-    unverified-valid course, never one the rules refuse. Rejected: the run was not
-    judged (the burst says UNJUDGED: it never played or had not ended), the play
-    button read anything but active, or a trail is seen to end outside every goal.
-    Otherwise the reader cannot tell, and the course is unverified valid only when the
-    graph checker calls it VALID (`rules`); without a VALID verdict, or with no button
-    reading, it is rejected. An unverified-valid course whose reading is `goal_hidden`
-    carries the mark. The burst never decides.
+    In this order. Rejected when the play button read anything but active: the app
+    refuses the layout, so play never starts either (s59's step-down boards).
+    Not played when play never started (`burst.started` is False: the stop square in
+    no frame), whatever the trail and rules say, since nothing was seen to fail.
+    Rejected when the run had not ended by the last frame (the burst's other UNJUDGED).
+    Rejected when a trail is seen to end outside every goal. Verified when the trail is
+    seen to end in a goal in the last frame, or in an earlier one (`read_run`) on a
+    course the rules call VALID: earlier frames only upgrade an unverified-valid course,
+    never one the rules refuse. Otherwise the reader cannot tell, and the course is
+    unverified valid only when the graph checker calls it VALID (`rules`); without a
+    VALID verdict, or with no button reading, it is rejected. An unverified-valid course
+    whose reading is `goal_hidden` carries the mark. The burst never decides.
     """
     said = f"burst says {burst.status.value}"
-    if burst.status is FinishStatus.UNJUDGED:
-        return RunLabel(FinishLabel.REJECTED, f"run not judged: {burst.reason}", said)
     if placement is not None and placement != "active":
         return RunLabel(FinishLabel.REJECTED, f"play button {placement}", said)
+    if not burst.started:
+        return RunLabel(FinishLabel.NOT_PLAYED, f"play never started: {burst.reason}", said)
+    if burst.status is FinishStatus.UNJUDGED:
+        return RunLabel(FinishLabel.REJECTED, f"run not judged: {burst.reason}", said)
     if trail is not None and trail.finished is False:
         return RunLabel(FinishLabel.REJECTED, f"seen to miss: {trail.reason}", said)
     valid = rules is not None and rules.status is TrackStatus.VALID

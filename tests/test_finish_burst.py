@@ -177,6 +177,20 @@ def test_no_frames_is_unjudged():
     assert judge_finish(BEFORE, []).status is FinishStatus.UNJUDGED
 
 
+def test_only_a_run_whose_stop_square_never_showed_is_marked_never_started():
+    """s59-t34: a label tells play that never began from a run cut off mid-way by this
+    field, not by the reason's words."""
+    never = judge_finish(BEFORE, [frame(), frame(), frame()])
+    cut_off = judge_finish(BEFORE, [frame(stop=True, sparkles=20), frame(stop=True)])
+    finished = judge_finish(BEFORE, [frame(stop=True), frame(stop=True, sparkles=20), frame()])
+    missed = judge_finish(BEFORE, [frame(stop=True), frame(stop=True, sparkles=2), frame()])
+    assert [r.status for r in (never, cut_off, finished, missed)] == [
+        FinishStatus.UNJUDGED, FinishStatus.UNJUDGED,
+        FinishStatus.FINISHED, FinishStatus.NOT_FINISHED,
+    ]
+    assert [r.started for r in (never, cut_off, finished, missed)] == [False, True, True, True]
+
+
 # --- The labelled runs on this machine --------------------------------------
 #
 # Frames are gitignored (the probe regenerates them), so this skips where they

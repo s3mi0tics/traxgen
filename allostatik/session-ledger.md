@@ -681,3 +681,4 @@ TASK-OPEN s59-t33 base=4e04b85 scope=scripts/boot_cause.py,tests/test_boot_cause
 TASK-OPEN s59-t34 base=8d14560 scope=traxgen/android.py,tests/test_finish_burst.py,traxgen/trail.py,tests/test_trail.py,scripts/deliver.py,tests/test_deliver.py
 TASK-CLOSED s59-t32 DONE
 TASK-OPEN s59-t35 base=bebc636 scope=scripts/probe_launch_settle.py,tests/test_probe_launch_settle.py,allostatik/knowledge/docs/s59-launch-settle.md
+TASK-CLOSED s59-t34 DONE

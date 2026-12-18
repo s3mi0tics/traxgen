@@ -94,9 +94,10 @@ DEFAULT_AVD = "traxgen_m6c"
 # this file rather than of a config nobody reads.
 DEFAULT_GPU_MODE = "host"
 
-# What `pgrep -f` is matched against. The emulator process is `qemu-system-aarch64`
-# on this Mac; the prefix is used so an SDK update that renames the suffix does not
-# silently turn the teardown confirmation into "nothing was running".
+# The process name `pgrep` matches (not the command line, s59-t36). The emulator
+# process is `qemu-system-aarch64` on this Mac, shown as `qemu-system-aar`; the
+# prefix is used so an SDK update that renames the suffix does not silently turn
+# the teardown confirmation into "nothing was running".
 QEMU_PATTERN = "qemu-system"
 
 BOOT_TIMEOUT = 300.0
@@ -162,8 +163,11 @@ def running_emulator_pids(*, run: Callable[..., object] = subprocess.run) -> tup
 
     `pgrep` exits 1 when nothing matches, which is the expected case at open and
     the success case at close -- so a non-zero exit here is data, not an error.
+    It matches the process name (`qemu-system-aar` on this Mac), never the command
+    line: with `-f`, a shell whose command text merely mentioned qemu-system read
+    as a running emulator and killed a night's round (s59-t36).
     """
-    result = run(["pgrep", "-f", QEMU_PATTERN], capture_output=True, text=True, check=False)
+    result = run(["pgrep", QEMU_PATTERN], capture_output=True, text=True, check=False)
     return tuple(pid for pid in result.stdout.split() if pid.strip())
 
 

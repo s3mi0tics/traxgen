@@ -125,7 +125,7 @@ class ScriptedAdb:
 
 
 class FakePgrep:
-    """`subprocess.run` stand-in for `pgrep -f qemu-system`.
+    """`subprocess.run` stand-in for `pgrep qemu-system`.
 
     Scripted as a sequence of pid-tuples, one per call, last repeating -- so a
     test can say "up, up, gone" without any timing.
@@ -196,7 +196,9 @@ def test_no_match_is_data_not_an_error() -> None:
 def test_reports_every_running_pid() -> None:
     pgrep = FakePgrep([("501", "502")])
     assert running_emulator_pids(run=pgrep) == ("501", "502")
-    assert pgrep.calls[0] == ["pgrep", "-f", QEMU_PATTERN]
+    # The process name, never the command line: `-f` matched a shell that only
+    # mentioned qemu-system and refused a night's boot (s59-t36).
+    assert pgrep.calls[0] == ["pgrep", QEMU_PATTERN]
 
 
 # --- launching -------------------------------------------------------------

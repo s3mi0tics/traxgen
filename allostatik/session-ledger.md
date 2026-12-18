@@ -680,3 +680,4 @@ TASK-OPEN s59-t32 base=19e7091 scope=scripts/plan_unknowns.py,tests/test_plan_un
 TASK-OPEN s59-t33 base=4e04b85 scope=scripts/boot_cause.py,tests/test_boot_cause.py,scripts/emulator.py,tests/test_emulator.py,tests/test_emulator_session.py,scripts/render_course.py,tests/test_render_course_script.py,scripts/probe_finish_frames.py,tests/test_probe_finish_frames.py,scripts/deliver.py,tests/test_deliver.py,scripts/night.py,tests/test_night.py,scripts/night_report.py,tests/test_night_report.py,README.md
 TASK-OPEN s59-t34 base=8d14560 scope=traxgen/android.py,tests/test_finish_burst.py,traxgen/trail.py,tests/test_trail.py,scripts/deliver.py,tests/test_deliver.py
 TASK-CLOSED s59-t32 DONE
+TASK-OPEN s59-t35 base=bebc636 scope=scripts/probe_launch_settle.py,tests/test_probe_launch_settle.py,allostatik/knowledge/docs/s59-launch-settle.md

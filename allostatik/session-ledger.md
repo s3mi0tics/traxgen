@@ -704,3 +704,4 @@ TASK-CLOSED s59-t44 DONE
 TASK-CLOSED s59-t43 DONE
 TASK-OPEN s59-t45 base=0e6bf6c scope=traxgen/track_graph.py,tests/test_track_graph.py,scripts/plan_unknowns.py,tests/test_plan_unknowns.py,scripts/audit_checker_corpus.py,tests/test_audit_checker_corpus.py,tests/test_tower_census.py,allostatik/knowledge/docs/s60-unknowns.md
 TASK-CLOSED s59-t45 DONE
+TASK-OPEN s59-t46 base=dd1951a scope=scripts/rail_board.py,tests/test_rail_board.py,scripts/rail_landings.py,tests/test_rail_landings.py,scripts/height_pieces.py,tests/test_height_pieces.py,scripts/probe_rail_limit.py,tests/test_probe_rail_limit.py,scripts/score_trail_maps.py,tests/test_score_trail_maps.py

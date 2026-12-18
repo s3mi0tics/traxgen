@@ -692,3 +692,4 @@ TASK-OPEN s59-t39 base=b044d97 scope=traxgen/trail.py,tests/test_trail.py
 TASK-CLOSED s59-t37 DONE
 TASK-OPEN s59-t40 base=794bd91 scope=scripts/night.py,tests/test_night.py,scripts/deliver.py,tests/test_deliver.py
 TASK-CLOSED s59-t40 DONE
+TASK-CLOSED s59-t39 DONE

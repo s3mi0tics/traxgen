@@ -1,10 +1,12 @@
-"""The unknowns planner: its ranking, its boards, and the s60 night plan that plays them (s59-t16).
+"""The unknowns planner: its ranking, its boards, and the night plans that play them (s59-t16,
+s59-t32).
 
 Path: traxgen/tests/test_plan_unknowns.py
 """
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from pathlib import Path
 
@@ -20,7 +22,8 @@ from traxgen.track_graph import TrackStatus, check_course
 from traxgen.trail import layout_and_hidden
 from traxgen.types import TileKind as K
 
-PLAN = Path(pu.__file__).resolve().parent / "night_plans" / "s60-unknowns.json"
+PLANS_DIR = Path(pu.__file__).resolve().parent / "night_plans"
+PLAN_FILES = ("s60-unknowns.json", "s59-followup.json")
 CASES = [(b, c) for b in pu.BOARDS for c in b.cases]
 BUILT = {c.name: c.make() for _, c in CASES}
 
@@ -47,12 +50,12 @@ def test_tests_read_unmeasured_on_their_rule_and_controls_valid() -> None:
 
 
 def test_each_lift_lifts_its_own_rule_and_no_other() -> None:
-    """Every other board's lift leaves a test UNMEASURED: no lift passes everything."""
+    """Every other rule's lift leaves a test UNMEASURED: no lift passes everything."""
     for b, case in CASES:
         if case.refusal is None:
             continue
         for other in pu.BOARDS:
-            if other is not b:
+            if other.lift is not b.lift:
                 lifted = other.lift(BUILT[case.name])
                 assert lifted.status is TrackStatus.UNMEASURED, (case.name, other.name)
 
@@ -68,8 +71,52 @@ def test_a_lift_still_reads_the_course() -> None:
 def test_the_trail_reader_reads_each_course_with_its_goal_in_view() -> None:
     for name, course in BUILT.items():
         layout, hidden = layout_and_hidden(course)
-        assert len(layout.pads) == 1 and len(layout.goals) == 1, name
+        assert len(layout.pads) == 1 and layout.goals, name
         assert hidden == (), name
+
+
+@pytest.mark.parametrize("name", ["step-closed", "step-open"])
+def test_each_step_control_is_its_test_with_one_height_changed(name: str) -> None:
+    """The lower piece raised to the pad, or the pad lowered to it; nothing else moves."""
+    from traxgen.heights import tile_heights
+
+    cases = {c.name: c for c in pu.board(name).cases}
+    tests = [c for c in cases.values() if c.refusal is not None]
+    assert tests and len(cases) == 2 * len(tests)
+    for test in tests:
+        before = sorted(tile_heights(BUILT[test.name]))
+        after = sorted(tile_heights(BUILT[f"{test.name}_control"]))
+        changed = [(a, b) for a, b in zip(before, after, strict=True) if a != b]
+        assert len(changed) == 1, test.name
+        (kind, cell, _), (kind2, cell2, up) = changed[0]
+        step = pu.step_of(BUILT[test.name], check_course(BUILT[test.name]))
+        assert (kind, cell) == (kind2, cell2) and step is not None
+        assert up == (step.high_up if kind is step.low else step.low_up), test.name
+
+
+def test_step_of_names_the_lower_piece_and_whether_its_side_takes_a_marble() -> None:
+    away = build(Layout("away", ((K.STARTER, (0, 0), starter_rot(E), 2),
+                                 (K.GOAL_BASIN, off(E), 0, 0))))[1]
+    toward = BUILT["step2"]
+    assert pu.step_of(toward, check_course(toward)) == pu.Step(K.STARTER, 2, K.GOAL_BASIN, 0,
+                                                               2, True)
+    assert pu.step_of(away, check_course(away)) == pu.Step(K.STARTER, 2, K.GOAL_BASIN, 0,
+                                                           3, False)
+    form = pu.form_of(toward, check_course(toward))
+    assert form == "STARTER 2 beside GOAL_BASIN 0, its side 2 open"
+    assert pu.step_of(BUILT["bernoulli_left"], check_course(BUILT["bernoulli_left"])) is None
+
+
+def test_step_report_groups_by_the_lower_piece_and_the_fall() -> None:
+    steps = Counter({pu.Step(K.STARTER, 2, K.GOAL_BASIN, 0, 2, True): 3,
+                     pu.Step(K.STARTER, 5, K.CURVE, 0, 0, True): 2,
+                     pu.Step(K.STARTER, 2, K.CURVE, 0, 1, False): 1})
+    lines = pu.step_report(steps)
+    assert lines[1] == "steps between heights in the search sample: 6"
+    assert lines[-2] == ("  by the lower piece: GOAL_BASIN, open side 3; CURVE, open side 2; "
+                         "CURVE, closed side 1")
+    assert lines[-1] == "  by the fall: 2 4; 5 2"
+    assert pu.step_report(Counter()) == []
 
 
 def test_walk_labels_drop_the_cell_and_heights() -> None:
@@ -110,6 +157,7 @@ def test_search_tally_checks_every_stride_th_course_only() -> None:
     every = pu.search_tally([maker(n) for n in names], stride=1)
     assert every.labels[pu.SIDE_BY_SIDE] == 2
     assert sum(every.forms[pu.SIDE_BY_SIDE].values()) == 2
+    assert sorted(s.high_up for s in every.steps.elements()) == [2, 5]
     # The corpus' word for it: one row per unknown across both pools.
     assert every.labels["BERNOULLI_SMALL_LEFT rails"] == 1
 
@@ -134,18 +182,44 @@ def test_rank_puts_the_search_first_then_colbys_tracks_then_all() -> None:
 
 def test_every_planned_board_exists() -> None:
     names = {b.name for b in pu.BOARDS}
-    assert {p.board for p in pu.PLANS.values() if p.board} == names
+    assert {b for p in pu.PLANS.values() for b in p.boards} == names
 
 
-def test_the_night_plan_plays_every_board_once_with_its_codes() -> None:
-    plan = load_plan(PLAN, repeat=False, seed=0)
-    rounds = [r for r in plan.rounds if isinstance(r, ProbeRound)]
-    assert len(rounds) == len(plan.rounds) == len(pu.BOARDS)
-    for rnd, b in zip(rounds, pu.BOARDS, strict=True):
-        assert rnd.name == b.name
-        assert rnd.probe == tuple(c.code for c in b.cases)
-        assert rnd.judge == f"scripts.plan_unknowns --judge {b.name}"
-        assert rnd.declared == b.declared
+def test_the_night_plans_play_every_board_once_with_its_codes() -> None:
+    """Across the plans each board is played whole once, under its declared outcome; a
+    replay plays some of a board's codes again under a declared outcome of its own."""
+    whole: Counter = Counter()
+    for name in PLAN_FILES:
+        plan = load_plan(PLANS_DIR / name, repeat=False, seed=0)
+        assert all(isinstance(r, ProbeRound) for r in plan.rounds), name
+        for rnd in plan.rounds:
+            assert isinstance(rnd, ProbeRound) and rnd.judge is not None
+            b = pu.board(rnd.judge.removeprefix("scripts.plan_unknowns --judge "))
+            assert rnd.judge == f"scripts.plan_unknowns --judge {b.name}"
+            codes = tuple(c.code for c in b.cases)
+            if rnd.probe == codes:
+                assert (rnd.name, rnd.declared, rnd.runs) == (b.name, b.declared, 1)
+                whole[b.name] += 1
+            else:
+                assert set(rnd.probe) < set(codes) and rnd.declared != b.declared, rnd.name
+    assert whole == Counter({b.name: 1 for b in pu.BOARDS})
+
+
+def test_judge_reads_a_pale_play_button_as_refused_on_every_run(tmp_path: Path) -> None:
+    """A pale button is its own reading, not 'unread'; a replay's runs each get a line."""
+    step2 = pu.board("step-down").cases[0]
+    folder = tmp_path / step2.code
+    for run, record in ((folder, {"error": "the app died"}),
+                        (folder / "run_2", {"placement": "inactive", "frames": 0}),
+                        (folder / "run_1", {"placement": "inactive", "frames": 0})):
+        run.mkdir(parents=True, exist_ok=True)
+        (run / "frames.json").write_text(json.dumps(record))
+    lines = [line for line in pu.judge("step-down", tmp_path) if line.startswith("step2 ")]
+    assert lines[0] == f"step2 {step2.code} [{step2.code}]: no run (the app died)"
+    assert [line.split("]")[0] for line in lines[1:]] == [f"step2 {step2.code} [run_1",
+                                                         f"step2 {step2.code} [run_2"]
+    assert all(f"reads as: {pu.REFUSED};" in line for line in lines[1:])
+    assert all("unread" not in line for line in lines)
 
 
 def test_judge_says_no_run_where_no_frames_are(tmp_path: Path) -> None:

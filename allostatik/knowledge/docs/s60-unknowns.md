@@ -1,6 +1,19 @@
 # The next unknowns, for the s60 night
 
-Written by s59-t16, 2026-12-17. Every count in the ranking is printed by `uv run python -m scripts.plan_unknowns`. s59-t18 added the paragraph on rails falling into a catch.
+Written by s59-t16, 2026-12-17. Every count in the ranking is printed by `uv run python -m scripts.plan_unknowns`. s59-t18 added the paragraph on rails falling into a catch. s59-t32 added the day night's results (2026-12-18) and the follow-up boards.
+
+## What the day night found
+
+The four boards played on 2026-12-18, in `screenshots/night/20261218-120339`. Each control finished.
+
+- **step-down.** Both tests were refused. The play button stayed pale: the app would not play the layout. No marble moved.
+- **rail-over.** The rail carried the marble over the curve into the basin.
+- **catch-rail.** A flat rail carried the marble out of the catch into the basin.
+- **bernoulli.** The right rail carried the marble down 6. The left rail gave two answers. The trail ended outside the basin, but the burst said finished, by its glow, on 5 sparkles. That one plays again.
+
+One thing the step-down board got wrong. This page said its shape was the search's commonest: a pad 2 up beside a basin, 13 of the 65. That count did not say which side of the basin faces the pad. Counted again with the side, those 13 turn the basin's closed side to the pad. The board turned the basin's open side to it. Only 3 of the 65 do that. So the refusal is real, but it covers 3 courses, not 13. The follow-up boards below test the closed sides.
+
+None of this is a rule yet. Each answer becomes a rule in its own task, after you say yes.
 
 ## What this page is
 
@@ -26,7 +39,7 @@ The ranking sorts by the search pile first. Those are the courses deliver would 
 
 | Rank | What is unknown | Search sample | About, of all | Your-set tracks | All tracks | Board |
 |---|---|---|---|---|---|---|
-| 1 | A piece beside a lower piece | 65 | 64,805 | 8 | 8 | step-down |
+| 1 | A piece beside a lower piece | 65 | 64,805 | 8 | 8 | step-down, step-closed, step-open |
 | 2 | Two marbles reach one switch | 15 | 14,955 | 6 | 6 | none |
 | 3 | A rail with a piece beside its end | 0 | 0 | 16 | 406 | rail-over |
 | 4 | Towers | 0 | 0 | 12 | 260 | none |
@@ -55,9 +68,21 @@ A launch pad stands 2 small stackers up. A goal basin sits beside it, on the pla
 
 A second test does the same from 5 up. The control has the pad on the plate.
 
-This is the most common unknown in the search. Its most common shape is this one: a pad 2 up beside a basin, 13 of the 65.
+This is the most common unknown in the search. The basin turns its open side to the pad. 3 of the 65 sampled courses look like that (the count is corrected above).
 
 Codes: step2 `UZZS7P4JUP`, step5 `G8N55XYU7J`, control `PKASEE5GTD`.
+
+Measured 2026-12-18, as `uv run python -m scripts.plan_unknowns --judge step-down` reads it now:
+
+```
+step2 UZZS7P4JUP [UZZS7P4JUP]: placement inactive; trail no trail beside any launch pad; burst unjudged (0 sparkles); reads as: refused: a pale play button, the app refuses the layout; declared any
+step5 G8N55XYU7J [G8N55XYU7J]: placement inactive; trail no trail beside any launch pad; burst unjudged (0 sparkles); reads as: refused: a pale play button, the app refuses the layout; declared any
+step0 PKASEE5GTD [PKASEE5GTD]: placement active; trail 1 of 1 trails end in a goal; burst finished (32 sparkles); reads as: finished; declared finished: the trail ends in the GOAL_BASIN
+```
+
+The night's own judge printed "unread" for the two pale runs. The judge now names a pale play button as its own reading.
+
+None of the three outcomes declared below happened. A fourth did: the app refused the layout. The rail-over board had declared that outcome; this one had not.
 
 What each outcome teaches:
 
@@ -79,6 +104,15 @@ What each outcome teaches:
 - The trail stops at the curve, or there is no trail. The piece gets in the way.
 - The play button stays pale. The app refuses the layout.
 
+Measured 2026-12-18: the first outcome.
+
+```
+rail_over_curve ZO4GOXNRB9 [ZO4GOXNRB9]: placement active; trail 1 of 1 trails end in a goal; burst finished (30 sparkles); reads as: finished; declared any
+rail_clear 3RZDMBJI54 [3RZDMBJI54]: placement active; trail 1 of 1 trails end in a goal; burst finished (33 sparkles); reads as: finished; declared finished: the trail ends in the GOAL_BASIN
+```
+
+So a raised pad with a lower piece beside it is not refused as such. Here the curve's side to the pad was closed, and the rail left by that side.
+
 ### catch-rail
 
 This is the level board already measured, with a drop. A pad sits on the level. The drop sits at the level's corner, with a catch under it. Here the catch sends the marble along a flat rail, 2 cells, into the basin. Does a rail carry the marble out of a catch?
@@ -91,6 +125,13 @@ What each outcome teaches:
 
 - The trail out of the catch ends in the basin. A rail carries the marble out of a catch.
 - The trail stops at the catch. It does not.
+
+Measured 2026-12-18: the first outcome.
+
+```
+catch_rail IWG9UZCJCF [IWG9UZCJCF]: placement active; trail 1 of 1 trails end in a goal; burst finished (31 sparkles); reads as: finished; declared any
+catch_beside WJEF6IGLCO [WJEF6IGLCO]: placement active; trail 1 of 1 trails end in a goal; burst finished (17 sparkles); reads as: finished; declared finished: the trail ends in the GOAL_BASIN
+```
 
 ### bernoulli
 
@@ -108,6 +149,83 @@ What each outcome teaches, for each rail on its own:
 
 - The trail ends in the basin. That rail carries the marble down 6, laid this way.
 - No trail, or one that stops short. It does not, laid this way.
+
+Measured 2026-12-18:
+
+```
+bernoulli_left 53BGHGUWAD [53BGHGUWAD]: placement active; trail 1 of 1 trails end outside a goal; burst finished (5 sparkles); reads as: not finished; declared any
+bernoulli_right R4TEGL8DMT [R4TEGL8DMT]: placement active; trail 1 of 1 trails end in a goal; burst finished (34 sparkles); reads as: finished; declared any
+straight5 KSI4JZPSIC [KSI4JZPSIC]: placement active; trail 1 of 1 trails end in a goal; burst finished (30 sparkles); reads as: finished; declared finished: the trail ends in the GOAL_BASIN
+```
+
+The right rail: the first outcome. The left rail: the trail says it stopped short, and the burst says it finished. The burst counted 5 sparkles, one short of a sparkle finish, and called it finished by its glow instead (`finish_reason: glow burst` in its `frames.json`). The follow-up plan plays the left rail and its control twice more.
+
+## The follow-up boards (s59-t32)
+
+### Which steps the search has
+
+The script now says which side of the lower piece faces the pad, and whether that side takes a marble in. "Open" means it does. "Closed" means it is a wall. Its count of the 65, grouped by the lower piece:
+
+| Lower piece, side to the pad | Of the 65 | Board |
+|---|---|---|
+| Basin, closed | 23 | step-closed: `basin_closed` |
+| Curve, closed | 13 | step-closed: `curve_closed` |
+| Goal rail, closed | 11 | step-closed: `goal_rail_closed` |
+| Curve, open | 8 | step-open: `curve_open` |
+| Basin, open | 3 | step-down (refused, 2026-12-18) |
+| Threeway, open | 3 | none yet |
+| Cross, open | 3 | none yet |
+| Cross, closed | 1 | none yet |
+
+48 of the 65 have a closed side to the pad. 17 have an open side. The boards cover 58 of the 65.
+
+In all 65 the higher piece is the launch pad. The pad stands 2 up in 33, 5 up in 26, 4 up in 3 and 7 up in 3.
+
+Each test uses its row's commonest exact shape. For the open curve, two shapes tie at 2; the board takes the one at 2 up. Its control is the same course with one height changed, so the two pieces stand at one height.
+
+### step-closed
+
+Three tests. In each, the pad stands up high and sends its marble east, down a straight rail, into a goal. A second piece sits on the plate beside the pad's north-west side. Its closed side faces the pad.
+
+- `basin_closed`: pad 2 up, the basin beside it, its side 3 to the pad. The route ends in the goal rail, after a curve, because your set has one basin. 7 of the 65 have this exact shape.
+- `curve_closed`: pad 5 up, a curve beside it, its side 1 to the pad. The route ends in the basin. 4 of the 65.
+- `goal_rail_closed`: pad 2 up, the goal rail beside it, its side 3 to the pad. The route ends in the basin. 3 of the 65.
+
+Each control raises the piece beside the pad to the pad's height.
+
+| Test | Code | Control | Code |
+|---|---|---|---|
+| `basin_closed` | `FAMAHTUWHZ` | `basin_closed_control` | `NDE5HB6N9V` |
+| `curve_closed` | `JEQ3HSZ7WB` | `curve_closed_control` | `DYF6XKBKGB` |
+| `goal_rail_closed` | `MEQGF78C5P` | `goal_rail_closed_control` | `U5VXOOQ72S` |
+
+What each outcome teaches, for each test on its own:
+
+- A white play button and one trail, ending in the route's goal. A closed side beside a raised pad is no connection, the same as at one height. The checker could then pass courses with a closed side, if the rest of the course agrees.
+- A pale play button. The app refuses a raised pad beside a lower piece, even a closed side.
+- A second trail, out of the pad's north-west side. The pad sends a marble toward the closed side too.
+
+### step-open
+
+One test. The pad stands 2 up. A curve sits on the plate beside it, its open side 2 to the pad. The curve leads on to the basin. 2 of the 65 have this exact shape, and 8 have an open curve side of any kind.
+
+The control is the same course with the pad on the plate.
+
+Codes: test `UNFJB7TCKU`, control `8SQ8YRC5V6`.
+
+What each outcome teaches:
+
+- A pale play button. The app refuses a lower open side on a curve too, as it did beside the basin. Then the rule is likely "a raised pad beside a lower open side is refused", whatever the piece.
+- A white button and a trail ending in the basin. The marble steps down 2 into a curve. Then the refusal is about some pieces, not all.
+- A white button and a trail ending outside the basin. The marble loads and misses.
+
+### The left BERNOULLI again
+
+The follow-up plan plays `53BGHGUWAD` and its control `KSI4JZPSIC` twice more. The judge prints every run of each code, the 2026-12-18 run first.
+
+- Both new trails end in the basin. The left rail carries the marble down 6, and the first trail read was wrong.
+- Both end outside it. The left rail falls short, laid this way.
+- One of each. The reading is not settled. Look at the frames by eye before writing a rule.
 
 ## What gets no board, and why
 
@@ -142,3 +260,11 @@ uv run python -m scripts.plan_unknowns --judge step-down
 ```
 
 Each round plays each code once. One play can miss by chance, so a second night can repeat the plan before a rule is written down.
+
+The follow-up plan, with the dry run first:
+
+```
+uv run python -m scripts.night --plan scripts/night_plans/s59-followup.json --until 23:59 --dry-run
+```
+
+It prints three rounds: step-closed (6 plays, about 8 minutes), step-open (2 plays, about 4) and the left BERNOULLI replay (4 plays, about 6). About 18 minutes in all, and no uploads. Read them after with `--judge step-closed`, `--judge step-open` and `--judge bernoulli`.

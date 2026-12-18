@@ -14,3 +14,13 @@ The ten calls from `s58-decisions-for-colby.md`, asked one at a time on 2026-12-
 | 8 | Two marbles at a switch (`s58-t48`) | Option 1, narrow D104's guard to a switch a second marble can reach, and the courses it lets back in go into their own bucket. | Colby approved the AI's pick: "option 1 and put them in a bucket" | One task; a *switch, one marble* mark; the state search stays on its branch. |
 | 9 | Race mode on the table or app only | Neither yet. Finish the rules for ordinary courses first, then derive the race modes, table races from the set included. | Colby overruled the AI (AI's pick: app only, then race boards from the set tonight): "there are other types of goals including one that has three entries." / "lets figure out the non race mode everything first and then we can derive the race modes." | Nothing tonight. s58-t9's "a race needs three launch pads" missed D106 (one pad releases one marble per exit) and the set's other goals. |
 | 10 | Small level against `transparent_levels` (#46) | Keep D131. | Colby approved the AI's pick: "agree" | None. |
+
+## Morning answers (2026-12-17 to 18)
+
+The twelve items waiting in `Claude outputs/traxgen-s59-morning-report-2026-12-17.md`, asked one at a time.
+
+| # | Item | Answer | Who cell | What it sets in motion |
+|---|---|---|---|---|
+| 1 | Free memory before the control render and the night | Done: the Mac restarted, swap 0 GB, 44% free at 11:57 on 2026-12-18. | Colby: "ok I think I cleared up a ton of memory and I want you to work with out me for a while." | The control render for `s58-t63`, then the night. |
+| 2 | Push main | Pushed by Colby, `c363da4..a3886cc`. | Colby: "push now" | None. |
+| 3 | The second-wait guard on the swap rule (s59-t11) | Keep it. | Colby approved the AI's pick: "for question 3 keep it." | None; it is on main. |

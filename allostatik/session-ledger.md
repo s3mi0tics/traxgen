@@ -672,3 +672,4 @@ TASK-CLOSED s59-t28 DONE
 TASK-CLOSED s59-t27 DONE
 TASK-CLOSED s59-t26 DONE
 TASK-OPEN s59-t30 base=da90413 scope=traxgen/trail.py,tests/test_trail.py,tests/test_probe_hidden_miss.py,scripts/eval_hidden_miss.py,tests/test_eval_hidden_miss.py
+TASK-OPEN s59-t31 base=b810121 scope=allostatik/knowledge/docs/s59-dead-boot-causes.md

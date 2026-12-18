@@ -1,6 +1,6 @@
 # The next unknowns, for the s60 night
 
-Written by s59-t16, 2026-12-17. Every count in the ranking is printed by `uv run python -m scripts.plan_unknowns`. s59-t18 added the paragraph on rails falling into a catch. s59-t32 added the day night's results (2026-12-18) and the follow-up boards. s59-t42 added the boards that test how far the step rule reaches.
+Written by s59-t16, 2026-12-17. Every count in the ranking is printed by `uv run python -m scripts.plan_unknowns`. s59-t18 added the paragraph on rails falling into a catch. s59-t32 added the day night's results (2026-12-18) and the follow-up boards. s59-t42 added the boards that test how far the step rule reaches. s59-t44 added boards for the last 8 shapes.
 
 ## What the day night found
 
@@ -262,18 +262,20 @@ The search sample has 80 courses the checker cannot judge yet. Each one has exac
 | Switch (right), wall | 5 up | 4 | `XI2C68LFDJ` | `SHOT5RLOQL` |
 | Goal rail, wall | 5 up | 4 | `PNY899VFEK` | `XCVE4C5QA8` |
 | Curve, opening | 5 up | 4 | `CCAUOMFJ2F` | `L69UZODEOX` |
-| Basin, wall | 7 up | 3 | none | |
-| Switch (left), wall | 2 up | 3 | none | |
+| Basin, wall | 7 up | 3 | `K28BJ44OCN` (s59-t44) | `5PV3FNLXPS` |
+| Switch (left), wall | 2 up | 3 | `KIQDVEVEX3` (s59-t44) | `M4DALZOPY8` |
 | Threeway, opening | 2 up | 2 | `A4Y7IGZ9TA` | `JWQWV22CJQ` |
 | Cross, opening | 5 up | 2 | `Z63IVUZ72I` | `JRQP4DCWIK` |
-| Switch (right), opening | 5 up | 2 | none | |
-| Basin, wall | 4 up | 2 | none | |
-| Threeway, opening | 5 up | 1 | none | |
-| Cross, opening | 2 up | 1 | none | |
-| Cross, wall | 2 up | 1 | none | |
-| Goal rail, wall | 4 up | 1 | none | |
+| Switch (right), opening | 5 up | 2 | `PIKFZA3HCV` (s59-t44) | `7O7ATLT3EZ` |
+| Basin, wall | 4 up | 2 | `2QMB978F6H` (s59-t44) | `HOTAD8ESTV` |
+| Threeway, opening | 5 up | 1 | `PB58NQFKR8` (s59-t44) | `6URVD2OP24` |
+| Cross, opening | 2 up | 1 | `IVT28AQ8HT` (s59-t44) | `6IJBDX49OZ` |
+| Cross, wall | 2 up | 1 | `GIV24FTLQL` (s59-t44) | `YKCF66F7Z2` |
+| Goal rail, wall | 4 up | 1 | `RV2467HHTB` (s59-t44) | `J2RLKWCSBC` |
 
 The 8 boards cover 33 of the 47. Each piece and side in the sample now has a board at one height at least, except three: the left switch's wall (3 courses), the right switch's opening (2) and the cross's wall (1).
+
+s59-t44 added boards for the last 8 rows, the 14 courses left. Every shape in the sample now has a board. See *The last eight shapes (s59-t44)* below.
 
 How the 8 were picked. The most common shapes first, plus one board each for the three pieces no board had used: the switch, the threeway and the cross. Two choices went against the first guess:
 
@@ -311,6 +313,43 @@ For the openings (the threeway, the cross, the curve 5 up):
 If a control does not finish, its test says nothing. Blame the night, not the rule.
 
 The switches matter most. A switch below a pad is 15 of the 80. Before the rule, the checker read those 15 as "two marbles at one switch".
+
+### The last eight shapes (s59-t44)
+
+The s59-t42 boards all played on 2026-12-18, and each agreed with the rule. So did the six step boards before them: 14 of 14. These 8 boards cover the shapes no board had played. Each one is buildable from your set.
+
+| Piece below the pad, its side | Pad | Courses | Test | Control |
+|---|---|---|---|---|
+| Basin, wall | 7 up | 3 | `K28BJ44OCN` | `5PV3FNLXPS` |
+| Switch (left), wall | 2 up | 3 | `KIQDVEVEX3` | `M4DALZOPY8` |
+| Basin, wall | 4 up | 2 | `2QMB978F6H` | `HOTAD8ESTV` |
+| Switch (right), opening | 5 up | 2 | `PIKFZA3HCV` | `7O7ATLT3EZ` |
+| Cross, wall | 2 up | 1 | `GIV24FTLQL` | `YKCF66F7Z2` |
+| Goal rail, wall | 4 up | 1 | `RV2467HHTB` | `J2RLKWCSBC` |
+| Threeway, opening | 5 up | 1 | `PB58NQFKR8` | `6URVD2OP24` |
+| Cross, opening | 2 up | 1 | `IVT28AQ8HT` | `6IJBDX49OZ` |
+
+They are built the same way as the s59-t42 boards. **remaining-closed** holds the five walls. Each control raises the piece to the pad's height. **remaining-open** holds the three openings. Each control lowers the pad to the plate. Each pair differs in one height only.
+
+Which side of the piece faces the pad:
+
+- Where a board already played that piece, the test uses the same side. Then the two boards differ only in the pad's height. That covers the basin 4 and 7 up (side 3), the goal rail 4 up (side 3), the threeway (side 1) and the cross's opening (side 1).
+- The left switch's wall uses side 1, the side all 3 of its courses turn to the pad.
+- The cross's wall uses side 3, the side its one course uses.
+- The right switch's opening uses side 4. Its other course uses side 0, but a marble that enters there stops against the lever. Then the control could not reach a goal, so it could not show that the night worked.
+
+One change to the builder: a pad 7 up needs a longer rail. A 2-cell rail can fall at most 5, so the basin board 7 up runs its route down a 3-cell rail, which can fall 7. The other boards still build byte for byte as before.
+
+What the rule predicts is written down before any play, in `scripts/night_plans/s59-remaining-steps.json`. Checked under the rule's own code, each wall reads good and each opening reads refused:
+
+- A wall: the course plays, and one trail ends in the route's goal.
+- An opening: the play button stays pale.
+
+What a different result would mean:
+
+- A wall with a pale button. The app refuses even a wall at that height, or on that piece. The rule would pass courses that do not play. This is the costly miss.
+- An opening with a white button, and the trail in the basin. The marble steps down into that piece. The rule would refuse courses that play. That costs less: deliver skips good courses.
+- If a control does not finish, its test says nothing.
 
 ## Next in line
 
@@ -351,3 +390,11 @@ uv run python -m scripts.night --plan scripts/night_plans/s59-generalize.json --
 ```
 
 It prints two rounds: generalize-closed (10 plays, about 12 minutes) and generalize-open (6 plays, about 8). About 20 minutes in all, and no uploads. Read them after with `--judge generalize-closed` and `--judge generalize-open`.
+
+The last eight shapes (s59-t44), with the dry run first:
+
+```
+uv run python -m scripts.night --plan scripts/night_plans/s59-remaining-steps.json --until 23:59 --dry-run
+```
+
+It prints two rounds: remaining-closed (10 plays, about 12 minutes) and remaining-open (6 plays, about 8). About 20 minutes in all, and no uploads. Read them after with `--judge remaining-closed` and `--judge remaining-open`.

@@ -285,11 +285,13 @@ class Plan:
 
 PLANS: Mapping[str, Plan] = {
     SIDE_BY_SIDE: Plan(("step-down", "step-closed", "step-open", "generalize-closed",
-                        "generalize-open"),
+                        "generalize-open", "remaining-closed", "remaining-open"),
                        "a launch pad 2 or 5 up beside a lower piece: an open basin side, "
                        "closed basin, CURVE and GOAL_RAIL sides, an open CURVE side; then "
                        "closed SWITCH_RIGHT sides, open THREEWAY and CROSS sides, and the "
-                       "played pieces at the other height (s59-t42)"),
+                       "played pieces at the other height (s59-t42); then every sampled shape "
+                       "left: pads 4 and 7 up, a closed SWITCH_LEFT and CROSS side, an open "
+                       "SWITCH_RIGHT side (s59-t44)"),
     "a second marble at a switch": Plan(
         (), "no board makes it a rule: which marble reaches the switch first is the app's "
         "timing. s58-t48's state search checks every order instead (branch s58-t48)"),
@@ -453,15 +455,18 @@ def pad_beside_goal(name: str, pad_up: int) -> Course:
 
 def closed_beside(name: str, low: K, side: int, pad_up: int, low_up: int) -> Course:
     """A pad `pad_up` up with a `low` piece `low_up` up at its NW port, turned so its side
-    `side`, which takes no marble in, faces the pad. The pad's route leaves E down a 2-cell
-    STRAIGHT rail falling `pad_up` into a GOAL_BASIN, as `straight_rail`; where `low` is
-    the set's one GOAL_BASIN, into a CURVE turning SE to a GOAL_RAIL instead."""
-    goal = ((K.CURVE, off(E, E), rot_for(0, W), 0),
-            (K.GOAL_RAIL, off(E, E, SE), rot_for(track_graph.GOAL_RAIL_ENTRANCE, NW), 0)
-            ) if low is K.GOAL_BASIN else ((K.GOAL_BASIN, off(E, E), basin_rotation(E), 0),)
+    `side`, which takes no marble in, faces the pad. The pad's route leaves E down the
+    shortest STRAIGHT rail whose limit carries a fall of `pad_up` (2 cells up to 5, 3 cells
+    to 7) into a GOAL_BASIN, as `straight_rail`; where `low` is the set's one GOAL_BASIN,
+    into a CURVE turning SE to a GOAL_RAIL instead."""
+    length = min(n for n, drop in track_graph.RAIL_MAX_DROP.items() if drop >= pad_up)
+    end = off(*(E,) * length)
+    goal = ((K.CURVE, end, rot_for(0, W), 0),
+            (K.GOAL_RAIL, off(*(E,) * length, SE), rot_for(track_graph.GOAL_RAIL_ENTRANCE, NW),
+             0)) if low is K.GOAL_BASIN else ((K.GOAL_BASIN, end, basin_rotation(E), 0),)
     return build(Test(name, ((K.STARTER, (0, 0), starter_rot(E), pad_up),
                              (low, off(NW), rot_for(side, SE), low_up), *goal),
-                      rails=(((0, 0), False, off(E, E), False, E),)))[1]
+                      rails=(((0, 0), False, end, False, E),)))[1]
 
 
 # Each piece of fixed tracks, in its own frame: the side it leaves by, entered by a side.
@@ -806,6 +811,104 @@ BOARDS: tuple[Board, ...] = (
         "courses the rule calls invalid would play. A white button and a trail ending outside "
         "the basin says the marble loads and misses. A control that does not finish voids its "
         "test's reading",
+    ),
+    # s59-t44: the 8 shapes s59-t42 left with no board, 14 of the 80 sampled courses, one
+    # test each. Uploaded 2026-12-18; scripts/night_plans/s59-remaining-steps.json.
+    Board(
+        "remaining-closed", step_joins,
+        (
+            Case("basin_closed7",
+                 lambda: closed_beside("unknowns-basin-closed7", K.GOAL_BASIN, 3, 7, 0),
+                 "ec0d64fcd21984196fbec91e597e7580d2b598d5257d174094bc593f8cdea1c4", "K28BJ44OCN",
+                 FINISH_ROUTE, "pieces side by side at heights 7 and 0: unmeasured"),
+            Case("basin_closed7_control",
+                 lambda: closed_beside("unknowns-basin-closed7-control", K.GOAL_BASIN, 3, 7, 7),
+                 "4fdca6eaf18c55ab3246a4bfac8e9dc8e11dfba07b8f4d1aa180c4aca5cc6be6", "5PV3FNLXPS",
+                 FINISH_ROUTE),
+            Case("switch_left_closed2",
+                 lambda: closed_beside("unknowns-switch-left-closed2", K.SWITCH_LEFT, 1, 2, 0),
+                 "5c29bd5276cca4822d7977317ebeac8d331548461a7d17826f0acf1a026eaedf", "KIQDVEVEX3",
+                 FINISH_ROUTE, "pieces side by side at heights 2 and 0: unmeasured"),
+            Case("switch_left_closed2_control",
+                 lambda: closed_beside("unknowns-switch-left-closed2-control", K.SWITCH_LEFT,
+                                       1, 2, 2),
+                 "60e1d155205962853e8fe28771e2bc8af12dfac370a3b717d858b33328aea0a9", "M4DALZOPY8",
+                 FINISH_ROUTE),
+            Case("basin_closed4",
+                 lambda: closed_beside("unknowns-basin-closed4", K.GOAL_BASIN, 3, 4, 0),
+                 "46366e58e2d946fcc4bb5fd8782819d4f2e686d110635c4dea96a905d8b49b45", "2QMB978F6H",
+                 FINISH_ROUTE, "pieces side by side at heights 4 and 0: unmeasured"),
+            Case("basin_closed4_control",
+                 lambda: closed_beside("unknowns-basin-closed4-control", K.GOAL_BASIN, 3, 4, 4),
+                 "6e4f1a253dd49d2b9ee93984c75f7136323ca9233fd4af3272a26439272c12e4", "HOTAD8ESTV",
+                 FINISH_ROUTE),
+            Case("cross_closed2",
+                 lambda: closed_beside("unknowns-cross-closed2", K.CROSS, 3, 2, 0),
+                 "d9cbb43fb365a384c02e1f6caf83dd57ec8f2f85d8824ba09fa31e927e863bcf", "GIV24FTLQL",
+                 FINISH_ROUTE, "pieces side by side at heights 2 and 0: unmeasured"),
+            Case("cross_closed2_control",
+                 lambda: closed_beside("unknowns-cross-closed2-control", K.CROSS, 3, 2, 2),
+                 "3314f19816394085214eab9c08955e1981f6371cf49382bd3a92718bd1749df0", "YKCF66F7Z2",
+                 FINISH_ROUTE),
+            Case("goal_rail_closed4",
+                 lambda: closed_beside("unknowns-goal-rail-closed4", K.GOAL_RAIL, 3, 4, 0),
+                 "0aeff35f16edebbe58b41d2d97b5d7d1c5ac9a998a1ece2ede59b915f752f453", "RV2467HHTB",
+                 FINISH_ROUTE, "pieces side by side at heights 4 and 0: unmeasured"),
+            Case("goal_rail_closed4_control",
+                 lambda: closed_beside("unknowns-goal-rail-closed4-control", K.GOAL_RAIL,
+                                       3, 4, 4),
+                 "f94705b238604124d3edc3f0da8d1ffbb95265108ff6c370c42471358e6d936b", "J2RLKWCSBC",
+                 FINISH_ROUTE),
+        ),
+        "s59-t38's rule, which every played step board agreed with (closed sides of the "
+        "GOAL_BASIN, CURVE, GOAL_RAIL and SWITCH_RIGHT, 2 and 5 up), declares each test: "
+        "finished, one trail ending in the route's goal, because a lower piece whose side to a "
+        "raised pad takes no marble in is no connection, as at one height. Each control (the "
+        "lower piece raised to the pad's height) finishes the same way. Each test is read "
+        "alone, beside its own control. A pale play button on a test says the app refuses that "
+        "piece or that height even with a closed side: the rule's closed half does not reach "
+        "a pad 4 or 7 up, a SWITCH_LEFT or a CROSS, whichever the test changed, and deliver "
+        "would hand out courses that do not play. A second trail, from the pad's NW port, says "
+        "the pad loads a marble toward the closed side. A control that does not finish voids "
+        "its test's reading; basin_closed7's route is a 3-cell rail falling 7, its length's "
+        "limit",
+    ),
+    Board(
+        "remaining-open", step_joins,
+        (
+            Case("switch_right_open5",
+                 lambda: open_beside("unknowns-switch-right-open5", K.SWITCH_RIGHT, 4, 5),
+                 "ccb8294d1775d96b58a15e77d18eb1a4df0b32ab551bb861267998515d154a05", "PIKFZA3HCV",
+                 REFUSED, "pieces side by side at heights 5 and 0: unmeasured"),
+            Case("switch_right_open5_control",
+                 lambda: open_beside("unknowns-switch-right-open5-control", K.SWITCH_RIGHT, 4, 0),
+                 "9446d0e876bb333e555ea042dce56c6b2e922374b434cb8eed0ff59263e9603a", "7O7ATLT3EZ",
+                 FINISH),
+            Case("threeway_open5",
+                 lambda: open_beside("unknowns-threeway-open5", K.THREEWAY, 1, 5),
+                 "be4db1b24b30a9900a839e99821d91182444224a1d759242bb193975a1106b3e", "PB58NQFKR8",
+                 REFUSED, "pieces side by side at heights 5 and 0: unmeasured"),
+            Case("threeway_open5_control",
+                 lambda: open_beside("unknowns-threeway-open5-control", K.THREEWAY, 1, 0),
+                 "3d6799cc375a5d1df6ee7984786fe6a1a6a6f4ece4d9daebeac46527e3eba572", "6URVD2OP24",
+                 FINISH),
+            Case("cross_open2", lambda: open_beside("unknowns-cross-open2", K.CROSS, 1, 2),
+                 "2e523b002ee80a41be8d7e61abadd27ef7c317c486467a87d14d060ab5eeebd2", "IVT28AQ8HT",
+                 REFUSED, "pieces side by side at heights 2 and 0: unmeasured"),
+            Case("cross_open2_control",
+                 lambda: open_beside("unknowns-cross-open2-control", K.CROSS, 1, 0),
+                 "59c98ac2fe15b7974ed87ff9b753723812d0209685a4e4b330c3fe8ecb8bbc93", "6IJBDX49OZ",
+                 FINISH),
+        ),
+        "s59-t38's rule, which every played step board agreed with (open sides of the "
+        "GOAL_BASIN 2 and 5 up, the CURVE 2 and 5 up, the THREEWAY 2 up and the CROSS 5 up), "
+        "declares each test: refused, a pale play button. Each control (the pad lowered to the "
+        "piece's height) finishes, its trail ending in the GOAL_BASIN. Each test is read alone, "
+        "beside its own control. A white button and a trail ending in the basin says a marble "
+        "steps down into that piece: the rule's open half does not reach a switch's open side, "
+        "a THREEWAY 5 up or a CROSS 2 up, whichever the test changed, and courses the rule "
+        "calls invalid would play. A white button and a trail ending outside the basin says "
+        "the marble loads and misses. A control that does not finish voids its test's reading",
     ),
 )
 

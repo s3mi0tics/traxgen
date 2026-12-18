@@ -1,0 +1,34 @@
+[
+  {
+    "name": "remaining-closed",
+    "probe": [
+      "K28BJ44OCN",
+      "5PV3FNLXPS",
+      "KIQDVEVEX3",
+      "M4DALZOPY8",
+      "2QMB978F6H",
+      "HOTAD8ESTV",
+      "GIV24FTLQL",
+      "YKCF66F7Z2",
+      "RV2467HHTB",
+      "J2RLKWCSBC"
+    ],
+    "runs": 1,
+    "judge": "scripts.plan_unknowns --judge remaining-closed",
+    "declared": "s59-t38's rule, which every played step board agreed with (closed sides of the GOAL_BASIN, CURVE, GOAL_RAIL and SWITCH_RIGHT, 2 and 5 up), declares each test: finished, one trail ending in the route's goal, because a lower piece whose side to a raised pad takes no marble in is no connection, as at one height. Each control (the lower piece raised to the pad's height) finishes the same way. Each test is read alone, beside its own control. A pale play button on a test says the app refuses that piece or that height even with a closed side: the rule's closed half does not reach a pad 4 or 7 up, a SWITCH_LEFT or a CROSS, whichever the test changed, and deliver would hand out courses that do not play. A second trail, from the pad's NW port, says the pad loads a marble toward the closed side. A control that does not finish voids its test's reading; basin_closed7's route is a 3-cell rail falling 7, its length's limit"
+  },
+  {
+    "name": "remaining-open",
+    "probe": [
+      "PIKFZA3HCV",
+      "7O7ATLT3EZ",
+      "PB58NQFKR8",
+      "6URVD2OP24",
+      "IVT28AQ8HT",
+      "6IJBDX49OZ"
+    ],
+    "runs": 1,
+    "judge": "scripts.plan_unknowns --judge remaining-open",
+    "declared": "s59-t38's rule, which every played step board agreed with (open sides of the GOAL_BASIN 2 and 5 up, the CURVE 2 and 5 up, the THREEWAY 2 up and the CROSS 5 up), declares each test: refused, a pale play button. Each control (the pad lowered to the piece's height) finishes, its trail ending in the GOAL_BASIN. Each test is read alone, beside its own control. A white button and a trail ending in the basin says a marble steps down into that piece: the rule's open half does not reach a switch's open side, a THREEWAY 5 up or a CROSS 2 up, whichever the test changed, and courses the rule calls invalid would play. A white button and a trail ending outside the basin says the marble loads and misses. A control that does not finish voids its test's reading"
+  }
+]

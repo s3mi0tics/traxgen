@@ -23,7 +23,8 @@ from traxgen.trail import layout_and_hidden
 from traxgen.types import TileKind as K
 
 PLANS_DIR = Path(pu.__file__).resolve().parent / "night_plans"
-PLAN_FILES = ("s60-unknowns.json", "s59-followup.json", "s59-generalize.json")
+PLAN_FILES = ("s60-unknowns.json", "s59-followup.json", "s59-generalize.json",
+              "s59-remaining-steps.json")
 CASES = [(b, c) for b in pu.BOARDS for c in b.cases]
 BUILT = {c.name: c.make() for _, c in CASES}
 
@@ -76,7 +77,7 @@ def test_the_trail_reader_reads_each_course_with_its_goal_in_view() -> None:
 
 
 @pytest.mark.parametrize("name", ["step-closed", "step-open", "generalize-closed",
-                                  "generalize-open"])
+                                  "generalize-open", "remaining-closed", "remaining-open"])
 def test_each_step_control_is_its_test_with_one_height_changed(name: str) -> None:
     """The lower piece raised to the pad, or the pad lowered to it; nothing else moves."""
     from traxgen.heights import tile_heights
@@ -145,6 +146,19 @@ def test_each_shape_is_held_by_one_test_and_the_generalize_boards_add_only_new_o
     assert len(new) == 8
     assert {s.low for s, (test,) in shapes.items() if test.split()[0] in new} >= {
         K.SWITCH_RIGHT, K.THREEWAY, K.CROSS}
+
+
+def test_the_remaining_boards_hold_the_eight_shapes_s59_t42_left_with_no_board() -> None:
+    """s59-t42's pad-step table ended with 8 sampled shapes no board held (s59-t44)."""
+    shapes = pu.board_shapes()
+    remaining = {c.name for b in ("remaining-closed", "remaining-open")
+                 for c in pu.board(b).cases if c.refusal is not None}
+    held = {s for s, (test,) in shapes.items() if test.split()[0] in remaining}
+    assert len(remaining) == len(held) == 8
+    assert held == {pu.Shape(K.GOAL_BASIN, False, 7), pu.Shape(K.SWITCH_LEFT, False, 2),
+                    pu.Shape(K.GOAL_BASIN, False, 4), pu.Shape(K.SWITCH_RIGHT, True, 5),
+                    pu.Shape(K.CROSS, False, 2), pu.Shape(K.CROSS, True, 2),
+                    pu.Shape(K.THREEWAY, True, 5), pu.Shape(K.GOAL_RAIL, False, 4)}
 
 
 def test_pad_step_report_lists_each_shape_with_its_tests_commonest_first() -> None:

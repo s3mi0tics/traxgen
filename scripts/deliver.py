@@ -26,8 +26,9 @@ The user story (vision.md) end to end:
    and label it (`trail.label_run`, s57-t21): **verified** when its trail is seen to
    end in the goal; **unverified valid** when the track rules (`check_course`) call it
    VALID, its play button read active and the reader cannot tell; **rejected** when a
-   trail is seen to end elsewhere, the button is pale, or the run never played. The
-   burst is recorded beside the label and never decides it. Two marks, Colby's
+   trail is seen to end elsewhere, the button is pale, or the burst could not judge the
+   run; **not played** when the course never loaded or no frame came after play (s59-t26).
+   The burst is recorded beside the label and never decides it. Two marks, Colby's
    buckets (s59), sit in each row that played and in a deliver.json list of the
    handed-out codes that carry them, and never change a label: `goal_hidden`, an
    unverified-valid course whose goal the camera cannot see, which the rules verify
@@ -351,16 +352,16 @@ def judge(candidate: Candidate, folder: Path, record: dict[str, object]) -> dict
     """The verdict and label on one played course, read from its saved frames and its
     own bytes. `verdict` and `source` are the finish as before s57-t21 (the trail, else
     the burst's guess); `label` decides the hand-out (`trail.label_run`)."""
-    rejected = FinishLabel.REJECTED.value
+    not_played = FinishLabel.NOT_PLAYED.value
     if "error" in record:
         return {"verdict": "no run", "source": str(record["error"]), "delivered": False,
-                "label": rejected, "label_reason": "never played"}
+                "label": not_played, "label_reason": "never played"}
     n = int(record["frames"])  # type: ignore[arg-type]
     before = (folder / "before.png").read_bytes()
     shots = [(folder / f"after_{i:02d}.png").read_bytes() for i in range(n)]
     if not shots:
         return {"verdict": "no run", "source": "no frames after play", "delivered": False,
-                "label": rejected, "label_reason": "no frames after play"}
+                "label": not_played, "label_reason": "no frames after play"}
     trail = read_run(before, shots, candidate.course)
     burst = judge_finish(before, shots)
     status, source = decide_finish(trail, burst)

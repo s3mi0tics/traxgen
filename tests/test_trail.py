@@ -655,6 +655,12 @@ def test_everything_else_is_rejected(reading, burst, placement, rules, why) -> N
     assert why in got.reason
 
 
+def test_a_course_that_never_played_has_its_own_label_and_is_never_handed_out() -> None:
+    """s59-t26: `deliver.judge` gives it to a run with no load or no frame after play."""
+    assert FinishLabel.NOT_PLAYED.value == "not played"
+    assert FinishLabel.NOT_PLAYED not in trail_mod.HANDED_OUT
+
+
 def test_earlier_frames_verify_only_a_course_the_rules_call_valid() -> None:
     seen = TrailReading(True, "earlier frames: ...", frame=3)
     assert label_run(seen, MISS, placement="active", rules=VALID).label is FinishLabel.VERIFIED

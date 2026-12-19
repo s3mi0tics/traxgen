@@ -708,3 +708,4 @@ TASK-OPEN s59-t46 base=dd1951a scope=scripts/rail_board.py,tests/test_rail_board
 TASK-OPEN s59-t47 base=c289fe4 scope=allostatik/knowledge/docs/s59-seen-finish-vs-rules.md
 TASK-OPEN s59-t48 base=a97eb35 scope=scripts/emulator.py,tests/test_emulator.py,tests/test_emulator_session.py,scripts/probe_launch_settle.py,tests/test_probe_launch_settle.py,README.md
 TASK-CLOSED s59-t48 DONE
+TASK-CLOSED s59-t47 DONE

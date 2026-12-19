@@ -5,7 +5,13 @@ Path: traxgen/tests/test_rail_board.py
 
 from __future__ import annotations
 
+import hashlib
+import json
+import math
+from pathlib import Path
+
 import pytest
+from PIL import Image, ImageDraw
 
 import scripts.rail_board as rb
 from traxgen.graph import STARTER_INTRINSIC_PORTS
@@ -13,9 +19,29 @@ from traxgen.parser import parse_course
 from traxgen.ring_board import hex_distance
 from traxgen.serializer import serialize_course
 from traxgen.track_graph import GOAL_BASIN_ENTRANCES
-from traxgen.trail import tile_heights, trail_layout
+from traxgen.trail import IN_GOAL_PX, screen_point, tile_heights, trail_layout
 from traxgen.types import TileKind
 from traxgen.validator import Rule, Severity, validate
+
+Point = tuple[float, float]
+
+
+def write_run_past_basin(run: Path, pad: Point, ring: Point, drawn: Point) -> None:
+    """Save a one-frame run whose only trail leaves `pad` and stops 32 px past a basin drawn
+    at `drawn`, on the side away from its cell's ring-map point `ring`, as 53BGHGUWAD's
+    does (s59-t39): in the basin, and out of reach of the ring-map point."""
+    step = 32 / math.dist(drawn, ring)
+    stop = (drawn[0] + step * (drawn[0] - ring[0]), drawn[1] + step * (drawn[1] - ring[1]))
+    assert math.dist(stop, ring) > IN_GOAL_PX + 3  # guards the fixture
+    lead = 8 / math.dist(stop, pad)  # starts 8 px from the pad, so no other pad claims it
+    start = (pad[0] + lead * (stop[0] - pad[0]), pad[1] + lead * (stop[1] - pad[1]))
+    before = Image.new("RGB", (2400, 1080), (40, 140, 190))
+    last = before.copy()
+    ImageDraw.Draw(last).line([start, stop], fill=(230, 40, 140), width=5)
+    run.mkdir(parents=True)
+    before.save(run / "before.png")
+    last.save(run / "after_00.png")
+    (run / "frames.json").write_text(json.dumps({"frames": 1}))
 
 
 @pytest.fixture(scope="module")
@@ -80,6 +106,27 @@ def test_the_higher_end_carries_the_drop(boards) -> None:
 def test_every_board_is_readable_by_trail(boards) -> None:
     for _, tests, course in boards:
         assert len(trail_layout(course).pads) == len(tests)
+
+
+def test_the_judge_reads_a_basin_where_it_is_drawn(boards, tmp_path, monkeypatch) -> None:
+    """A trail stopped at its basin's far rim finishes there (s59-t46); from the basin
+    cell's ring-map point, where the judge read it before, it is out of reach."""
+    name, placed, course = boards[0]
+    test, pad = placed[0]
+    goal = rb.line(pad, test.direction, test.length)[-1]
+    p, g = (pad.y, pad.x), (goal.y, goal.x)
+    data = serialize_course(course)
+    layout = trail_layout(parse_course(data))
+    high = dict(layout.heights)
+    write_run_past_basin(tmp_path / "frames" / "CODE", screen_point(p, high.get(p, 0)),
+                         screen_point(g, high.get(g, 0)), layout.goal_point(g))
+    (tmp_path / "board.course").write_bytes(data)
+    monkeypatch.setattr(rb, "OUT_DIR", tmp_path)
+    row = {"name": name, "file": "board.course", "sha256": hashlib.sha256(data).hexdigest(),
+           "code": "CODE",
+           "tests": [{"name": test.name, "pad": list(p), "goal": list(g), "declared": "finished"}]}
+    [_, line] = rb.judge([row], tmp_path / "frames")
+    assert line.startswith(f"  {test.name}: finished (") and line.endswith("match yes"), line
 
 
 def test_the_negatives_are_declared_as_planned() -> None:

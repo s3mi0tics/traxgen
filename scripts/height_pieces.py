@@ -285,7 +285,8 @@ def judge_run(course, run: Path) -> tuple[bool | None, str]:
     goals = [c for k, c, _ in found if k is K.GOAL_BASIN]
     heights = [(c, h) for k, c, h in found if k in (K.STARTER, K.GOAL_BASIN) and h]
     ends = read(Image.open(run / "before.png"),
-                Image.open(run / f"after_{int(meta['frames']) - 1:02d}.png"), pads, goals, heights)
+                Image.open(run / f"after_{int(meta['frames']) - 1:02d}.png"), pads, goals, heights,
+                basins=goals)
     seen = [e for e in ends if e.end is not None]
     where = "; ".join(f"{e.distance_px}px from {e.goal}" for e in seen) or "no trail"
     if not seen:

@@ -1,12 +1,14 @@
-"""Offline tests for scripts/score_trail_maps.py's summary arithmetic (s56-t1)."""
+"""Offline tests for scripts/score_trail_maps.py's maps and summary arithmetic (s56-t1)."""
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
-from scripts.score_trail_maps import RING_CENTROID, Run, Score, flips, summary
+from scripts.score_trail_maps import PIECE_CENTRE, RING_CENTROID, Run, Score, flips, summary
 from traxgen.ring_board import STANDARD_SQUARE_SCREEN
-from traxgen.trail import IN_GOAL_PX, RAISE_PX
+from traxgen.trail import IN_GOAL_PX, RAISE_PX, piece_point
+from traxgen.types import TileKind
 
 
 def _run(name: str, label: bool) -> Run:
@@ -44,3 +46,13 @@ def test_flips_names_only_runs_whose_verdict_changed() -> None:
     a = [Score(_run("x", True), True, ()), Score(_run("y", False), False, ())]
     b = [Score(_run("x", True), True, ()), Score(_run("y", False), True, ())]
     assert flips(a, b) == [("y", False, True)]
+
+
+def test_the_piece_centre_map_puts_each_cell_where_a_basin_is_drawn() -> None:
+    """PIECE_CENTRE is where `trail.piece_point` draws a ground-level basin, at every
+    cell, so a refit of BASIN_SCREEN moves it too (s59-t46: it held a copy of the numbers)."""
+    (a, b, c), (d, e, f) = PIECE_CENTRE.affine
+    for y, x in ((0, 0), (7, -4), (-6, 4), (3, 2), (-2, -5)):
+        px, py = piece_point(TileKind.GOAL_BASIN, (y, x))
+        assert math.isclose(a * y + b * x + c, px, abs_tol=1e-9)
+        assert math.isclose(d * y + e * x + f, py, abs_tol=1e-9)

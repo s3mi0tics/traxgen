@@ -1,7 +1,8 @@
 """Score every labelled run on disk under two cell-to-screen maps (s56-t1).
 
 `ring_board.STANDARD_SQUARE_SCREEN` decides where the trail reader looks for each
-launch pad and goal. This reads every run whose frames and course file are on
+launch pad and goal rail; a GOAL_BASIN is read where it is drawn under either map
+(`trail.piece_point`, s59-t39). This reads every run whose frames and course file are on
 disk under each map in turn and prints, per run, the verdict and the distance of
 each trail end from its goal, then a summary: verdict flips, and the distance
 ranges of finished and missed ends. Offline: no device, no upload.
@@ -45,6 +46,8 @@ from pathlib import Path
 
 from traxgen import ring_board
 from traxgen.parser import parse_course
+from traxgen.trail import piece_point
+from traxgen.types import TileKind
 
 Affine = tuple[tuple[float, float, float], tuple[float, float, float]]
 
@@ -58,13 +61,21 @@ class ReaderMap:
     raise_px: tuple[float, float]
 
 
-# The ring-centroid map fitted in s46-t3 (D100), as the reader ran before s56-t1.
+def _basin_map() -> Affine:
+    """The affine map `trail.piece_point` places a ground-level GOAL_BASIN by."""
+    o, y, x = (piece_point(TileKind.GOAL_BASIN, c) for c in ((0, 0), (1, 0), (0, 1)))
+    return ((y[0] - o[0], x[0] - o[0], o[0]), (y[1] - o[1], x[1] - o[1], o[1]))
+
+
+# The ring-centroid map fitted in s46-t3 (D100), the one the reader ships. Since s59-t39
+# both maps place a basin where it is drawn (`trail.piece_point`); they differ on every
+# other piece.
 RING_CENTROID = ReaderMap(
     ((-82.95, 17.67, 1281.57), (-39.73, -59.91, 540.39)), 45.0, (-0.66, -7.15)
 )
-# The basin calibration square, s55-t54 (RMS 0.74 px); s55-t66's goal-rail
-# square has the same shape within 1.0 px at every calibration cell.
-PIECE_CENTRE = ReaderMap(((-81.38, 18.64, 1265.44), (-39.17, -60.14, 532.84)), 28.0, (0.07, -6.82))
+# Every piece where a basin is drawn: s55-t54's basin calibration square (RMS 0.74 px);
+# s55-t66's goal-rail square has the same shape within 1.0 px at every calibration cell.
+PIECE_CENTRE = ReaderMap(_basin_map(), 28.0, (0.07, -6.82))
 
 DATASET = Path("screenshots/trail_cases/s54t7_dataset.json")
 DELIVER = Path("screenshots/deliver")

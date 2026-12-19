@@ -14,10 +14,12 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 import scripts.height_pieces as hp
+from tests.test_rail_board import write_run_past_basin
 from traxgen.heights import LEVEL_RAISE, tile_heights
 from traxgen.hex import HexVector
 from traxgen.parser import parse_course
 from traxgen.serializer import serialize_course
+from traxgen.trail import piece_point, screen_point
 from traxgen.types import TileKind
 from traxgen.validator import Severity, validate
 
@@ -111,3 +113,16 @@ def test_the_rail_names_say_the_pad_raise_not_the_fall(suffix: str, real_fall: i
     [drop] = [h for k, _, h in found if k is TileKind.DROP]
     assert drop == hp.LEVEL_TILE_SMALL
     assert pad - drop == real_fall
+
+
+def test_the_judge_reads_a_basin_where_it_is_drawn(tmp_path) -> None:
+    """A trail stopped at its basin's far rim finishes there (s59-t46); from the basin
+    cell's ring-map point, where the judge read it before, it is out of reach."""
+    _, course = hp.build({t.name: t for t in hp.TESTS}["drop_side2_rail"])
+    found = list(tile_heights(course))
+    [(p, ph)] = [(c, h) for k, c, h in found if k is TileKind.STARTER]
+    [(g, gh)] = [(c, h) for k, c, h in found if k is TileKind.GOAL_BASIN]
+    write_run_past_basin(tmp_path / "run", screen_point(p, ph), screen_point(g, gh),
+                         piece_point(TileKind.GOAL_BASIN, g, gh))
+    finished, where = hp.judge_run(course, tmp_path / "run")
+    assert finished is True, where

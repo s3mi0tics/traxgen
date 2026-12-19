@@ -713,3 +713,4 @@ TASK-CLOSED s59-t46 DONE
 TASK-OPEN s59-t49 base=c89c7c2 scope=scripts/mutation_specs/s30_emulator_lifecycle.py
 TASK-OPEN s59-t50 base=94d240b scope=scripts/night.py,tests/test_night.py,scripts/night_report.py,tests/test_night_report.py
 TASK-CLOSED s59-t49 DONE
+TASK-CLOSED s59-t50 DONE (on branch s59-t50; merges on Colby's yes: a new D132 stop rule)

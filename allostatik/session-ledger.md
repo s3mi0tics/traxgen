@@ -710,3 +710,4 @@ TASK-OPEN s59-t48 base=a97eb35 scope=scripts/emulator.py,tests/test_emulator.py,
 TASK-CLOSED s59-t48 DONE
 TASK-CLOSED s59-t47 DONE
 TASK-CLOSED s59-t46 DONE
+TASK-OPEN s59-t49 base=c89c7c2 scope=scripts/mutation_specs/s30_emulator_lifecycle.py

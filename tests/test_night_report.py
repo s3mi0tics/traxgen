@@ -330,6 +330,29 @@ def test_a_night_before_s59_has_no_swap_wait_lines(tmp_path: Path) -> None:
     assert not any(ln.startswith("swap wait") for ln in run(night, tmp_path))
 
 
+def test_each_round_says_its_power_reading_and_an_older_round_says_nothing(
+    tmp_path: Path,
+) -> None:
+    """s59-t50: the rounds as night.py writes them, `power_source` and `battery_pct`
+    read before the boot."""
+    f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA"])
+    rounds = [
+        round_entry(1, "cover", f1, [("AAAAAAAAAA", "verified")], power_source="AC",
+                    battery_pct=100),
+        round_entry(2, "plain", f1, [], power_source="unreadable", battery_pct=None),
+        probe_entry(3, power_source="AC", battery_pct=None),  # a desktop Mac
+        round_entry(4, "plain", f1, []),  # before s59-t50
+    ]
+    stop = {"reason": Stop.ON_BATTERY.value, "detail": "round plain would boot on battery 41%",
+            "at": "2026-12-08T00:10:00"}
+    lines = run(night_folder(tmp_path, rounds, stop), tmp_path)
+    assert lines[2].endswith(": met; 4 uploads, 10 min; power AC 100%")
+    assert lines[3].endswith(", 10 min; power unreadable")
+    assert lines[4].endswith("0 uploads, 5 min; power AC")
+    assert lines[5].endswith(", 10 min")
+    assert "stopped: on battery power: round plain would boot on battery 41%" in lines
+
+
 def test_each_dead_boot_says_its_cause_and_a_check_not_loaded_its_code_and_screen(
     tmp_path: Path,
 ) -> None:

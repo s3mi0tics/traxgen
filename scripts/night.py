@@ -59,7 +59,10 @@ Stop rules (D132, with Colby's s59 swap rule), each with its reason in night.jso
 - before a round: the time window (`--until`, against the round's estimated time,
   which scales with its plays); the upload cap (750 a night, counted from each deliver
   round's uploads.json, deliver's own record; the next round's candidates must fit
-  under it, and a probe round has none);
+  under it, and a probe round has none); battery power (`pmset -g batt`, read before
+  every boot, a resume's included: on 2026-12-18 a night ran the battery to 1% and the
+  Mac hibernated for 82 minutes, which `caffeinate -di` does not prevent, s59-t50). An
+  unreadable reading is recorded and stops nothing;
 - after a round: a grader alarm (deliver exit 5 where a grader check ran and
   failed: the control, the planted miss or the planted level miss; or exit 5 with no
   readable deliver.json, since unsure is a stop, s59-t40); two checks not
@@ -67,10 +70,11 @@ Stop rules (D132, with Colby's s59 swap rule), each with its reason in night.jso
   declared outcome missed twice running;
 - three dead boots in a row, of either kind, with no round played between (a check
   not loaded neither counts nor ends the run, s59-t37): at the plan's end they stop
-  the night, since nothing is left to boot. Otherwise the window and the upload cap
-  are checked as before a round, then a swap wait starts (Colby, s59, call 1): swap
-  (`sysctl -n vm.swapusage`'s `used =`) and free memory are read at once and then
-  every 5 minutes for up to an hour, each check written to night.json's `swap_waits`.
+  the night, since nothing is left to boot. Otherwise the window, the upload cap and
+  battery power are checked as before a round, then a swap wait starts (Colby, s59,
+  call 1): swap (`sysctl -n vm.swapusage`'s `used =`) and free memory are read at once
+  and then every 5 minutes for up to an hour, each check written to night.json's
+  `swap_waits`.
   Swap at 10 GB or less resumes the night and restarts the dead-boot count; swap still
   over 10 GB, or unreadable, at the hour stops it. The window still ends the night
   during a wait.
@@ -80,7 +84,8 @@ Stop rules (D132, with Colby's s59 swap rule), each with its reason in night.jso
   D132's three-dead-boots stop, kept for the dead boots Colby's wait cannot help.
 
 Swap no longer stops a boot (D132's 5 GB stop is gone): it is read before every boot
-and recorded with free memory and the load averages, and decides nothing there.
+and recorded with free memory, the load averages and the power reading, and decides
+nothing there.
 
 A dead boot is a round whose boot could not do its job. For deliver: it died after
 its uploads and before played.json, exited 5 with only load failures, or its grader
@@ -124,8 +129,8 @@ absolute paths; `resolve_path` reads both, and a resume keeps each as it was wri
 Exit 0 when the window, the upload cap or the plan ends the night; 4 dead boots (at
 the plan's end, still there after an hour's swap wait, or back with no played round
 after a wait); 5 grader alarm; 6 missed twice; 7 a planted check that did not load
-twice running (s59-t33); 130 interrupted; 2 usage. (3 was D132's swap stop before a
-boot, retired in s59.)
+twice running (s59-t33); 8 on battery power before a boot (s59-t50); 130
+interrupted; 2 usage. (3 was D132's swap stop before a boot, retired in s59.)
 """
 
 from __future__ import annotations
@@ -241,13 +246,14 @@ class Stop(StrEnum):
     GRADER = "grader alarm"
     MISSED_TWICE = "declared outcome missed twice running"
     CHECK_NOT_LOADED = "a planted check did not load twice running"
+    ON_BATTERY = "on battery power"  # s59-t50
     INTERRUPTED = "interrupted"
 
 
 EXIT_CODES: dict[Stop, int] = {
     Stop.TIME: 0, Stop.UPLOADS: 0, Stop.PLAN_DONE: 0,
     Stop.DEAD_BOOTS: 4, Stop.GRADER: 5, Stop.MISSED_TWICE: 6, Stop.CHECK_NOT_LOADED: 7,
-    Stop.INTERRUPTED: 130,
+    Stop.ON_BATTERY: 8, Stop.INTERRUPTED: 130,
 }
 
 
@@ -510,6 +516,48 @@ def read_load_avg() -> list[float] | None:
         return [round(x, 2) for x in os.getloadavg()]
     except (OSError, AttributeError):
         return None
+
+
+class PowerSource(StrEnum):
+    """What the Mac draws from, as `pmset -g batt` names it (s59-t50)."""
+
+    AC = "AC"
+    BATTERY = "battery"
+
+
+@dataclass(frozen=True)
+class Power:
+    source: PowerSource
+    percent: int | None  # None: no battery line, as on a desktop Mac
+
+
+# night.json's `power_source` when `pmset` would not say; null is a round from before
+# s59-t50, so a resumed old night's rounds do not read as unreadable.
+UNREADABLE = "unreadable"
+POWER_SOURCE = re.compile(r"Now drawing from '(AC|Battery) Power'")
+BATTERY_PCT = re.compile(r"(\d{1,3})%;")
+
+
+def parse_power(text: str) -> Power:
+    """The source and battery percent from `pmset -g batt`. Any other source, such as
+    'UPS Power', or other text, is a ValueError."""
+    found = POWER_SOURCE.search(text)
+    if found is None:
+        raise ValueError(f"no AC or battery source in {text.strip()[:80]!r}")
+    source = PowerSource.AC if found.group(1) == "AC" else PowerSource.BATTERY
+    pct = BATTERY_PCT.search(text)
+    return Power(source, None if pct is None else int(pct.group(1)))
+
+
+def read_power() -> Power:
+    run = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True,
+                         check=True, timeout=30)
+    return parse_power(run.stdout)
+
+
+def power_words(source: str, percent: int | None) -> str:
+    """`AC 100%`, `battery 41%`, or the source alone when there is no percent."""
+    return source if percent is None else f"{source} {percent}%"
 
 
 READ_ERRORS = (OSError, ValueError, subprocess.SubprocessError)
@@ -792,6 +840,10 @@ class RoundResult:
     memory_free_pct: float | None = None
     read_at: str | None = None
     load_avg: list[float] | None = None  # [1, 5, 15] min, read before the boot (s58-t64)
+    # Read before the boot (s59-t50): "AC", or UNREADABLE (a boot on battery is never
+    # started), and the battery's percent; None on rounds from before s59-t50.
+    power_source: str | None = None
+    battery_pct: int | None = None
     # A dead boot's or a check that did not load's cause (`boot_cause.Cause`'s value)
     # and its first failed attempt's evidence file, relative to the night folder; None
     # on other rounds and on rounds from before s59-t33.
@@ -856,8 +908,9 @@ def estimate_seconds(rnd: Round, done: Sequence[RoundResult]) -> float:
 
 
 def stop_before(rnd: Round, done: Sequence[RoundResult], now: datetime,
-                until: datetime) -> tuple[Stop, str] | None:
-    """A rule that keeps this round from starting: window, upload cap."""
+                until: datetime, power: Power | None) -> tuple[Stop, str] | None:
+    """A rule that keeps this round from starting: window, upload cap, battery power.
+    An unreadable power reading (None) keeps nothing from starting."""
     need = estimate_seconds(rnd, done)
     if now + timedelta(seconds=need) > until:
         return Stop.TIME, (f"round {rnd.name} needs about {need / 60:.0f} min "
@@ -866,6 +919,9 @@ def stop_before(rnd: Round, done: Sequence[RoundResult], now: datetime,
     if used + rnd.uploads_at_most > UPLOAD_CAP:
         return Stop.UPLOADS, (f"{used} uploaded tonight; round {rnd.name} may upload "
                               f"{rnd.uploads_at_most}, past {UPLOAD_CAP}")
+    if power is not None and power.source is PowerSource.BATTERY:
+        return Stop.ON_BATTERY, (f"round {rnd.name} would boot on "
+                                 f"{power_words(power.source, power.percent)}")
     return None
 
 
@@ -1049,7 +1105,8 @@ def finish_round(night: Night, i: int, rnd: Round, started: datetime, now: datet
         "seconds": round((now - started).total_seconds(), 1), "exit_code": exit_code,
         "plays": rnd.plays, "swap_mb": before.get("swap_mb"),
         "memory_free_pct": before.get("memory_free_pct"), "read_at": before.get("read_at"),
-        "load_avg": before.get("load_avg"),
+        "load_avg": before.get("load_avg"), "power_source": before.get("power_source"),
+        "battery_pct": before.get("battery_pct"),
     }
 
     def why(reading: DeliverReading | ProbeReading) -> dict[str, Any]:
@@ -1157,11 +1214,12 @@ def run_night(night: Night, *, since: int, deliver: DeliverRunner, probe: ProbeR
               judge: JudgeRunner, swap_mb: Callable[[], float], now: Callable[[], datetime],
               sleep: Callable[[float], None], deliver_root: Path, out: Callable[[str], None],
               memory_free: Callable[[], float | None] = lambda: None,
-              load_avg: Callable[[], list[float] | None] = lambda: None) -> Stop:
+              load_avg: Callable[[], list[float] | None] = lambda: None,
+              power: Callable[[], Power | None] = lambda: None) -> Stop:
     """Rounds until a stop rule; `since` is the first round the after-round rules
     count (a resume restarts them). A swap wait that resumes restarts the dead-boot
     count alone, and the next three dead boots stop the night unless a round played
-    between."""
+    between. Power is read on every pass, so after a swap wait it is read again."""
     i = len(night.rounds)
     dead_since = since
     waited = False  # a swap wait has resumed the night since `since`
@@ -1178,7 +1236,8 @@ def run_night(night: Night, *, since: int, deliver: DeliverRunner, probe: ProbeR
         if rnd is None:
             stop = Stop.PLAN_DONE, f"{i} rounds"
             break
-        stop = stop_before(rnd, night.rounds, now(), night.until)
+        power_now = read_or_none(power)
+        stop = stop_before(rnd, night.rounds, now(), night.until, power_now)
         if stop is not None:
             break
         if dead is not None:
@@ -1188,10 +1247,14 @@ def run_night(night: Night, *, since: int, deliver: DeliverRunner, probe: ProbeR
                 break
             dead_since, waited = len(night.rounds), True
             continue  # the wait took time: the window is checked again
-        # Recorded only (s58-t31, t64): none of these stops a boot since s59.
+        # Recorded only (s58-t31, t64): none of these stops a boot since s59. The power
+        # reading is recorded here too; battery power stopped the boot in stop_before.
         before: dict[str, object] = {
             "swap_mb": read_or_none(swap_mb), "memory_free_pct": read_or_none(memory_free),
-            "load_avg": read_or_none(load_avg), "read_at": now().isoformat(timespec="seconds"),
+            "load_avg": read_or_none(load_avg),
+            "power_source": UNREADABLE if power_now is None else power_now.source.value,
+            "battery_pct": None if power_now is None else power_now.percent,
+            "read_at": now().isoformat(timespec="seconds"),
         }
         started = now()
         night.running = {"index": i + 1, "started": started.isoformat(timespec="seconds"),
@@ -1273,6 +1336,7 @@ def main(
     swap_mb: Callable[[], float] = read_swap_mb,
     memory_free: Callable[[], float | None] = read_memory_free_pct,
     load_avg: Callable[[], list[float] | None] = read_load_avg,
+    power: Callable[[], Power | None] = read_power,
     now: Callable[[], datetime] = datetime.now,
     sleep: Callable[[float], None] = time.sleep,
     night_root: Path = NIGHT_ROOT,
@@ -1332,7 +1396,7 @@ def main(
     stop = run_night(night, since=len(night.rounds) if args.resume else 0, deliver=deliver,
                      probe=probe, judge=judge, swap_mb=swap_mb, now=now, sleep=sleep,
                      deliver_root=deliver_root, out=out, memory_free=memory_free,
-                     load_avg=load_avg)
+                     load_avg=load_avg, power=power)
     return EXIT_CODES[stop]
 
 

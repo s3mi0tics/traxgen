@@ -67,6 +67,9 @@ def readings(*values: float, then: float) -> Callable[[], float]:
 HIGH = 12 * 1024.0  # swap over the 10 GB line
 LOW = 1024.0
 
+AC = night.Power(night.PowerSource.AC, 100)  # this Mac, plugged in (s59-t50)
+BATTERY = night.Power(night.PowerSource.BATTERY, 41)
+
 
 Behaviour = Callable[[Path], int]
 
@@ -334,6 +337,7 @@ def _night(tmp_path: Path, rounds: list[dict] | None, fake: FakeDeliver, *,
            memory_free: Callable[[], float | None] = lambda: 59.0,
            probe: FakeProbe | None = None, judge: FakeJudge | None = None,
            load_avg: Callable[[], list[float] | None] = lambda: [27.0, 40.5, 12.0],
+           power: Callable[[], night.Power | None] = lambda: AC,
            ) -> tuple[int, dict, list[str]]:
     """main() over a plan with the fakes; returns (exit, night.json, printed lines)."""
     lines: list[str] = []
@@ -343,22 +347,24 @@ def _night(tmp_path: Path, rounds: list[dict] | None, fake: FakeDeliver, *,
         argv = ["--plan", str(_plan(tmp_path, rounds)), *argv]
     rc = night.main(argv, deliver=fake, probe=probe or FakeProbe([]),
                     judge=judge or FakeJudge([]), swap_mb=swap, memory_free=memory_free,
-                    load_avg=load_avg, now=clock, sleep=clock.sleep,
+                    load_avg=load_avg, power=power, now=clock, sleep=clock.sleep,
                     night_root=tmp_path / "night", deliver_root=tmp_path / "deliver",
                     out=lines.append)
     return rc, _night_json(tmp_path), lines
 
 
 def _resume(tmp_path: Path, fake: FakeDeliver, *extra: str,
-            swap: Callable[[], float] = lambda: LOW, memory_free=lambda: 40.0) -> int:
+            swap: Callable[[], float] = lambda: LOW, memory_free=lambda: 40.0,
+            power: Callable[[], night.Power | None] = lambda: AC) -> int:
     """main() resuming the one night under tmp_path an hour after START. The probe and
     judge are empty fakes: a resumed round that reached them would fail, not boot."""
     folder = next((tmp_path / "night").iterdir())
     clock = Clock(START + timedelta(hours=1))
     return night.main(["--resume", str(folder), *extra], deliver=fake, probe=FakeProbe([]),
                       judge=FakeJudge([]), swap_mb=swap, memory_free=memory_free,
-                      now=clock, sleep=clock.sleep, night_root=tmp_path / "night",
-                      deliver_root=tmp_path / "deliver", out=lambda line: None)
+                      power=power, now=clock, sleep=clock.sleep,
+                      night_root=tmp_path / "night", deliver_root=tmp_path / "deliver",
+                      out=lambda line: None)
 
 
 def _night_json(tmp_path: Path) -> dict:
@@ -551,18 +557,22 @@ def test_an_old_night_json_without_the_readings_resumes(tmp_path: Path) -> None:
     path = _one_round_then_the_window(tmp_path)
     data = json.loads(path.read_text())
     for r in data["rounds"]:
-        for key in ("swap_mb", "memory_free_pct", "read_at", "load_avg", "cause", "evidence"):
+        for key in ("swap_mb", "memory_free_pct", "read_at", "load_avg", "cause", "evidence",
+                    "power_source", "battery_pct"):
             del r[key]
     path.write_text(json.dumps(data))
     loaded = night.Night.load(path.parent)
     assert loaded.rounds[0].swap_mb is None
     assert loaded.rounds[0].load_avg is None
     assert (loaded.rounds[0].cause, loaded.rounds[0].evidence) == (None, None)  # s59-t33
+    assert (loaded.rounds[0].power_source, loaded.rounds[0].battery_pct) == (None, None)
     rc = _resume(tmp_path, FakeDeliver([played()]), "--until", FAR, swap=lambda: 7.0)
     assert rc == 0
     rounds = _night_json(tmp_path)["rounds"]
     assert rounds[0]["swap_mb"] is None
     assert rounds[-1]["swap_mb"] == 7.0 and rounds[-1]["memory_free_pct"] == 40.0
+    # An old round stays null, never "unreadable": the report tells the two apart.
+    assert [r["power_source"] for r in rounds] == [None, "AC"]
 
 
 def test_an_s58_night_json_with_a_swap_limit_resumes_under_the_s59_rule(
@@ -609,6 +619,103 @@ def test_parse_swap_used_reads_sysctls_used_figure(text: str, mb: float) -> None
 def test_parse_swap_refuses_text_without_a_used_figure() -> None:
     with pytest.raises(ValueError):
         night.parse_swap_used_mb("vm.swapusage: unknown oid")
+
+
+# --- power (s59-t50) -------------------------------------------------------------------
+# 2026-12-18: a night ran on battery to 1% and the Mac hibernated from 15:52 to 17:13.
+# The runner saw an 82-minute stall and nothing said why.
+
+PMSET_AC = ("Now drawing from 'AC Power'\n"  # this Mac, 2026-12-19
+            " -InternalBattery-0 (id=39059555)\t100%; charged; 0:00 remaining present: true\n")
+PMSET_BATTERY = ("Now drawing from 'Battery Power'\n"
+                 " -InternalBattery-0 (id=39059555)\t41%; discharging; 3:12 remaining "
+                 "present: true\n")
+PMSET_DESKTOP = "Now drawing from 'AC Power'\n"  # no battery line
+
+
+@pytest.mark.parametrize(("text", "power"), [
+    (PMSET_AC, AC),
+    (PMSET_BATTERY, BATTERY),
+    (PMSET_DESKTOP, night.Power(night.PowerSource.AC, None)),
+])
+def test_parse_power_reads_pmsets_source_and_percent(text: str, power: night.Power) -> None:
+    assert night.parse_power(text) == power
+
+
+@pytest.mark.parametrize("text", [
+    "", "pmset: command not found", "Now drawing from 'UPS Power'\n",
+    " -InternalBattery-0 (id=39059555)\t41%; discharging; 3:12 remaining present: true\n",
+])
+def test_parse_power_refuses_any_other_text(text: str) -> None:
+    with pytest.raises(ValueError):
+        night.parse_power(text)
+
+
+def test_a_night_on_ac_power_runs_as_before_and_records_the_reading(tmp_path: Path) -> None:
+    fake = FakeDeliver([played(), played()])
+    rc, data, _ = _night(tmp_path, [ROUND8, ROUND8], fake)
+    assert rc == 0
+    assert len(fake.calls) == 2
+    assert data["stopped"]["reason"] == "plan finished"
+    assert [(r["power_source"], r["battery_pct"]) for r in data["rounds"]] == [("AC", 100)] * 2
+
+
+def test_battery_power_before_round_2_stops_the_night_before_it_boots(tmp_path: Path) -> None:
+    seen = iter([AC, BATTERY])
+    fake = FakeDeliver([played(), played()])
+    rc, data, lines = _night(tmp_path, [ROUND8, {**ROUND8, "name": "second"}], fake,
+                             power=lambda: next(seen))
+    assert rc == 8
+    assert len(fake.calls) == 1
+    assert data["stopped"]["reason"] == night.Stop.ON_BATTERY.value == "on battery power"
+    assert data["stopped"]["detail"] == "round second would boot on battery 41%"
+    assert data["running"] is None
+    assert len(data["rounds"]) == 1
+    assert lines[-2] == "stopped: on battery power: round second would boot on battery 41%"
+
+
+@pytest.mark.parametrize("error", [ValueError("no AC or battery source"),
+                                   OSError("pmset: not found")])
+def test_a_power_reading_that_cannot_be_read_is_recorded_and_stops_nothing(
+    tmp_path: Path, error: Exception,
+) -> None:
+    def broken() -> night.Power:
+        raise error
+
+    fake = FakeDeliver([played(), played()])
+    rc, data, _ = _night(tmp_path, [ROUND8, ROUND8], fake, power=broken)
+    assert rc == 0
+    assert len(fake.calls) == 2
+    assert [(r["power_source"], r["battery_pct"]) for r in data["rounds"]] == [
+        ("unreadable", None)] * 2
+
+
+def test_a_resume_reads_the_power_before_its_first_boot(tmp_path: Path) -> None:
+    _one_round_then_the_window(tmp_path)
+    rc = _resume(tmp_path, FakeDeliver([]), "--until", FAR, power=lambda: BATTERY)
+    assert rc == 8
+    data = _night_json(tmp_path)
+    assert len(data["rounds"]) == 1
+    assert data["stopped"]["reason"] == "on battery power"
+
+
+def test_battery_power_after_three_dead_boots_stops_before_a_swap_wait(tmp_path: Path) -> None:
+    """The power check runs with the window and the cap, so a Mac on battery does not
+    sit out an hour's swap wait with its display held on."""
+    seen = iter([AC, AC, AC, BATTERY])
+    rc, data, _ = _night(tmp_path, [ROUND8] * 4, FakeDeliver([dead_boot()] * 3),
+                         swap=lambda: HIGH, power=lambda: next(seen))
+    assert rc == 8
+    assert data["swap_waits"] == []
+
+
+def test_power_is_read_again_after_a_swap_wait_resumes(tmp_path: Path) -> None:
+    seen = iter([AC, AC, AC, AC, BATTERY])
+    rc, data, _ = _night(tmp_path, [ROUND8] * 4, FakeDeliver([dead_boot()] * 3),
+                         power=lambda: next(seen))
+    assert rc == 8
+    assert [w["result"] for w in data["swap_waits"]] == ["resumed"]
+    assert len(data["rounds"]) == 3
 
 
 # --- dead boots and the swap wait (s59, Colby's call 1) --------------------------------
@@ -1683,6 +1790,7 @@ def test_each_deliver_round_draws_with_its_own_seed_and_a_resume_draws_it_again(
     folder = next((tmp_path / "crashed" / "night").iterdir())
     resumed = FakeDeliver([played()])
     night.main(["--resume", str(folder)], deliver=resumed, swap_mb=lambda: 0.0,
+               power=lambda: AC,
                now=Clock(START + timedelta(hours=1)), night_root=tmp_path / "crashed" / "night",
                deliver_root=tmp_path / "crashed" / "deliver", out=lambda line: None)
     assert [_seed(c) for c in first.calls + resumed.calls] == seeds

@@ -12,14 +12,14 @@ absolute path into a removed worktree is, the deliver folder of the same name be
 the night folder).
 `--also` adds deliver folders run outside the runner. Prints rounds and how each
 ended (a dead boot with its cause, a planted check that did not load with its code and
-screen, s59-t33), the codes (verified first, one per line, each once however many rounds list
-it; a code in one of Colby's buckets followed by `goal hidden` or `switch one marble`,
-s59, read from night.json when its round's folder is gone), under the codes count a
-`REPEAT:` line for each code two or more of the night's rounds handed out (s59-t28;
-`--also` folders are not rounds), coverage of the
-placements the search can make, uploads, boots, each swap wait after three dead boots
-(s59), the stop reason, and the night's tokens (`night_tokens`, from the window's
-transcripts).
+screen, s59-t33) and the power reading before its boot (s59-t50), the codes
+(verified first, one per line, each once however many rounds list it; a code in one
+of Colby's buckets followed by `goal hidden` or `switch one marble`, s59, read from
+night.json when its round's folder is gone), under the codes count a `REPEAT:` line
+for each code two or more of the night's rounds handed out (s59-t28; `--also` folders
+are not rounds), coverage of the placements the search can make, uploads, boots, each
+swap wait after three dead boots (s59), the stop reason, and the night's tokens
+(`night_tokens`, from the window's transcripts).
 
 Read-only: it never boots, uploads or writes.
 """
@@ -36,7 +36,7 @@ from datetime import datetime
 from pathlib import Path
 
 from scripts import night_coverage, night_tokens
-from scripts.night import BOOTED, Outcome, count_uploads, gb, resolve_path
+from scripts.night import BOOTED, Outcome, count_uploads, gb, power_words, resolve_path
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 
 VERIFIED = night_coverage.VERIFIED
@@ -120,6 +120,12 @@ def why(r: dict) -> str:
     return f" ({r['cause']})" if r.get("cause") else ""
 
 
+def power(r: dict) -> str:
+    """The power reading before the round's boot (s59-t50); empty for an older round."""
+    source = r.get("power_source")
+    return "" if source is None else f"; power {power_words(source, r.get('battery_pct'))}"
+
+
 def probe_line(r: dict) -> str:
     """A probe round hands out nothing: say what it played, its judge, and whether it died."""
     plays = r.get("plays", len(r["probe"]) * r.get("runs", 1))
@@ -131,7 +137,7 @@ def probe_line(r: dict) -> str:
     life = "DEAD" if r["outcome"] == Outcome.DEAD_BOOT.value else r["outcome"]
     return (f"  round {r['index']} {r['name']}: probe, {life}{why(r)}, {len(r['probe'])} codes, "
             f"{r.get('loaded', 0)} of {plays} plays loaded; {judge}; "
-            f"{r.get('uploads', 0)} uploads, {r['seconds'] / 60:.0f} min")
+            f"{r.get('uploads', 0)} uploads, {r['seconds'] / 60:.0f} min{power(r)}")
 
 
 def round_line(r: dict) -> str:
@@ -142,7 +148,7 @@ def round_line(r: dict) -> str:
     met = {True: "met", False: "MISSED", None: "not judged"}[r.get("met")]
     return (f"  round {r['index']} {r['name']}: {r['outcome']}{why(r)}, {len(handed)} handed "
             f"out ({verified} verified), declared {r['min_handed_out']}: {met}; "
-            f"{r['uploads']} uploads, {r['seconds'] / 60:.0f} min")
+            f"{r['uploads']} uploads, {r['seconds'] / 60:.0f} min{power(r)}")
 
 
 def swap_wait_line(wait: dict) -> str:

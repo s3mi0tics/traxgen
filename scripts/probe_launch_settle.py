@@ -15,11 +15,13 @@ settle condition and the declared outcomes are in
 `allostatik/knowledge/docs/s59-launch-settle.md`.
 
 Each boot runs in `scripts.emulator.session()`: kill, cold boot, device checks,
-and a kill at the end. The "today" arm then launches as the harness does
-(`reset_to_main_menu`). The "settled" arm first polls the phone's log until the
-asset-path change has followed the emulator's overlay requests. Every boot
-saves the phone's log and counts, from its lines, GraviTrax's relaunch and its
-self-close. `--census` runs the same counting over saved evidence files.
+and a kill at the end. Since s59-t48 the session itself waits for the settle
+(`scripts.emulator.wait_for_launch_settle`), so the "settled" arm is the
+harness as it now is, and the "today" arm turns the wait off
+(`settle_fn=None`) to launch as the harness did before. Both then launch with
+`reset_to_main_menu`. Every boot saves the phone's log and counts, from its
+lines, GraviTrax's relaunch and its self-close. `--census` runs the same
+counting over saved evidence files.
 
 The probe kills any running emulator, so it refuses while `scripts.night` runs.
 It never rotates the display; its only adb calls of its own are `logcat -d`.
@@ -34,7 +36,6 @@ import json
 import re
 import statistics
 import subprocess
-import time
 from collections.abc import Callable, Iterable
 from contextlib import AbstractContextManager
 from dataclasses import asdict, dataclass
@@ -42,7 +43,20 @@ from datetime import datetime
 from functools import partial
 from pathlib import Path
 
-from scripts.emulator import EmulatorLifecycleError, session
+from scripts.emulator import (
+    ASSETS_PATHS,
+    OVERLAY_REQUEST,
+    SETTLE_INTERVAL,
+    SETTLE_LOG_ARGS,
+    SETTLE_TIMEOUT,
+    EmulatorLifecycleError,
+    LogLine,
+    SettleWait,
+    parse_log,
+    session,
+    settle_line,
+    wait_for_launch_settle,
+)
 from traxgen.android import (
     DEFAULT_PACKAGE,
     DEFAULT_SCREENSHOT_DIR,
@@ -57,35 +71,17 @@ SETTLED = "settled"
 ARMS = (TODAY, SETTLED)
 
 DEFAULT_OUT = DEFAULT_SCREENSHOT_DIR / "launch_settle"
-# The settle poll reads only the two tags it needs, so a poll stays small at
-# the moment the phone is busiest. The full dump is the one evidence files hold.
-SETTLE_LOG_ARGS = ("logcat", "-d", "-s", "adbd:I", "ActivityTaskManager:I")
 FULL_LOG_ARGS = ("logcat", "-d", "-b", "all")
 LOG_TIMEOUT = 30.0
-SETTLE_INTERVAL = 1.0
-# The slowest change on record came 68 s after the boot checks (20261124-064416).
-SETTLE_TIMEOUT = 120.0
 MINUTES_PER_BOOT = 1.5
 NIGHT_PATTERN = r"scripts\.night( |$)"
 
-OVERLAY_REQUEST = "cmd overlay enable-exclusive"
-ASSETS_PATHS = 0x80000000  # ActivityInfo.CONFIG_ASSETS_PATHS
 RELAUNCH_LINE = "com.unity3d.player.UnityPlayerActivity,handleRelaunchActivity"
 LAUNCH_REQUEST = f"monkey -p {DEFAULT_PACKAGE} "
 
-_LINE = re.compile(r"^(\d\d-\d\d \d\d:\d\d:\d\d\.\d{3})\s+(\d+)\s+\d+\s+[VDIWEF]\s+(.*)$")
-_CONFIG = re.compile(r"ActivityTaskManager: Config changes=([0-9a-f]+) ")
 _PROC_START = re.compile(r"am_proc_start: \[\d+,(\d+),\d+," + re.escape(DEFAULT_PACKAGE) + ",")
 _ACTIVITY_START = re.compile(r"wm_restart_activity: \[[^\]]*" + re.escape(DEFAULT_PACKAGE) + "/")
 _SIGNAL = re.compile(r"Process\s*: Sending signal\. PID: (\d+) SIG: 9")
-
-
-@dataclass(frozen=True, slots=True)
-class LogLine:
-    index: int  # line number in the dump; the dump's order, not the phone's clock
-    stamp: str  # "MM-DD HH:MM:SS.mmm"
-    pid: int
-    text: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,14 +98,6 @@ class LaunchCount:
 
 
 @dataclass(frozen=True, slots=True)
-class SettleWait:
-    seconds: float
-    timed_out: bool
-    polls: int
-    read_failures: int
-
-
-@dataclass(frozen=True, slots=True)
 class BootResult:
     boot: int
     arm: str
@@ -118,28 +106,6 @@ class BootResult:
     error: str | None
     log: str | None  # the saved phone log
     count: LaunchCount | None  # None when the log could not be read
-
-
-def parse_log(text: str) -> list[LogLine]:
-    """The logcat lines of `text`, in dump order; an evidence file's other lines are skipped."""
-    lines = []
-    for index, raw in enumerate(text.splitlines(), 1):
-        if match := _LINE.match(raw):
-            lines.append(LogLine(index, match.group(1), int(match.group(2)), match.group(3)))
-    return lines
-
-
-def _is_assets_change(line: LogLine) -> bool:
-    match = _CONFIG.search(line.text)
-    return match is not None and bool(int(match.group(1), 16) & ASSETS_PATHS)
-
-
-def settle_line(lines: list[LogLine]) -> LogLine | None:
-    """The asset-path change after the emulator's first overlay request, or None."""
-    request = next((line for line in lines if OVERLAY_REQUEST in line.text), None)
-    if request is None:
-        return None
-    return next((ln for ln in lines if ln.index > request.index and _is_assets_change(ln)), None)
 
 
 def _seconds(start: str, end: str) -> float:
@@ -173,35 +139,6 @@ def count_launch(lines: list[LogLine]) -> LaunchCount:
     )
 
 
-# --- The settle wait ----------------------------------------------------------
-
-
-def wait_for_settle(
-    read: Callable[[], str],
-    *,
-    timeout: float = SETTLE_TIMEOUT,
-    interval: float = SETTLE_INTERVAL,
-    clock: Callable[[], float] = time.monotonic,
-    sleep: Callable[[float], None] = time.sleep,
-) -> SettleWait:
-    """Poll the phone's log until the asset-path change follows the overlay requests."""
-    start = clock()
-    polls = failures = 0
-    while True:
-        polls += 1
-        try:
-            text = read()
-        except AndroidAutomationError:
-            # A phone too busy to answer is not settled; the bound still holds.
-            failures += 1
-            text = ""
-        if settle_line(parse_log(text)) is not None:
-            return SettleWait(clock() - start, False, polls, failures)
-        if clock() - start >= timeout:
-            return SettleWait(clock() - start, True, polls, failures)
-        sleep(interval)
-
-
 # --- The live probe -----------------------------------------------------------
 
 
@@ -227,25 +164,21 @@ def run_boot(
     index: int,
     arm: str,
     *,
-    session_fn: Callable[[], AbstractContextManager[AdbContext]],
+    session_fn: Callable[..., AbstractContextManager[AdbContext]],
+    settle_fn: Callable[[AdbContext], SettleWait],
     launch_fn: Callable[[AdbContext], object],
     read: Callable[[AdbContext, tuple[str, ...]], bytes],
     out_dir: Path,
-    settle_timeout: float = SETTLE_TIMEOUT,
-    clock: Callable[[], float] = time.monotonic,
-    sleep: Callable[[float], None] = time.sleep,
 ) -> BootResult:
-    """One cold boot: settle (settled arm only), launch, then save and count the phone's log."""
-    settle = None
+    """One cold boot: the session settles (settled arm) or skips it (today arm), then launch,
+    and save and count the phone's log."""
+    waits: list[SettleWait] = []
     try:
-        with session_fn() as ctx:
-            if arm == SETTLED:
-                settle = wait_for_settle(
-                    lambda: read(ctx, SETTLE_LOG_ARGS).decode("utf-8", "replace"),
-                    timeout=settle_timeout,
-                    clock=clock,
-                    sleep=sleep,
-                )
+        # The today arm turns the session's wait off by name: it is the control.
+        with session_fn(
+            settle_fn=settle_fn if arm == SETTLED else None, on_settle=waits.append
+        ) as ctx:
+            settle = next(iter(waits), None)
             error = None
             try:
                 launch_fn(ctx)
@@ -261,7 +194,8 @@ def run_boot(
             count = count_launch(parse_log(raw.decode("utf-8", "replace")))
             return BootResult(index, arm, settle, error is None, error, str(path), count)
     except EmulatorLifecycleError as exc:
-        return BootResult(index, arm, settle, False, f"boot: {_describe(exc)}", None, None)
+        error = f"boot: {_describe(exc)}"
+        return BootResult(index, arm, next(iter(waits), None), False, error, None, None)
 
 
 def result_line(result: BootResult) -> str:
@@ -476,10 +410,10 @@ def main(argv: list[str] | None = None) -> int:
     boot_fn = partial(
         run_boot,
         session_fn=session,
+        settle_fn=partial(wait_for_launch_settle, timeout=args.settle_timeout),
         launch_fn=partial(reset_to_main_menu, timeout_frame_dir=out_dir),
         read=read_log,
         out_dir=out_dir,
-        settle_timeout=args.settle_timeout,
     )
     results = run_probe(order, boot_fn, out_dir=out_dir)
     for line in summarize(results):

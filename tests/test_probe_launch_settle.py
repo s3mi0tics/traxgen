@@ -12,34 +12,40 @@ from __future__ import annotations
 
 import json
 import re
-from contextlib import contextmanager
+import subprocess
+from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 
 import pytest
 
 import scripts.probe_launch_settle as probe
-from scripts.emulator import EmulatorLifecycleError
+from scripts.emulator import (
+    SETTLE_LOG_ARGS,
+    KillOutcome,
+    SettleWait,
+    parse_log,
+    session,
+    wait_for_launch_settle,
+)
+from scripts.preflight import Check
 from scripts.probe_launch_settle import (
     FULL_LOG_ARGS,
     NIGHT_PATTERN,
-    SETTLE_LOG_ARGS,
     SETTLED,
     TODAY,
     BootResult,
     LaunchCount,
-    SettleWait,
     census,
     count_launch,
     night_running,
-    parse_log,
     plan,
     run_boot,
     run_probe,
     verdict,
-    wait_for_settle,
 )
-from traxgen.android import AdbCommandFailedError, AdbContext, WrongForegroundAppError
+from tests.test_android_foreground import adb_args
+from traxgen.android import AdbContext, WrongForegroundAppError
 
 REQ = "I adbd    : adbd service requested 'shell,v2,TERM=xterm-256color,raw:"
 OVERLAY = "cmd overlay enable-exclusive --user current --category com.android."
@@ -96,7 +102,6 @@ CLEAN_BOOT = "\n".join([
 ])
 
 EVIDENCE = Path(__file__).resolve().parent.parent / "screenshots" / "device_evidence"
-CTX = AdbContext(adb_path=Path("/fake/adb"))
 
 
 def count(text: str) -> LaunchCount:
@@ -148,9 +153,6 @@ def test_whole_evidence_files(name: str, expected: tuple[int, int, bool]):
     assert (got.relaunches, got.self_closes, got.activity_before_change) == expected
 
 
-# --- The settle wait -------------------------------------------------------------
-
-
 class FakeClock:
     def __init__(self) -> None:
         self.now = 0.0
@@ -162,35 +164,16 @@ class FakeClock:
         self.now += seconds
 
 
-def test_settle_waits_for_the_change_after_the_overlay_requests():
-    lines = CLEAN_BOOT.splitlines()
-    reads = iter([
-        lines[0],  # only the boot-time change: not settled
-        "\n".join(lines[:3]),  # overlay requests, no change after them yet
-        "\n".join(lines[:5]),  # the change follows them
-    ])
-    clock = FakeClock()
-    got = wait_for_settle(lambda: next(reads), clock=clock, sleep=clock.sleep)
-    assert got == SettleWait(seconds=2.0, timed_out=False, polls=3, read_failures=0)
-
-
-def test_settle_gives_up_at_its_bound_when_the_phone_never_answers():
-    clock = FakeClock()
-
-    def read() -> str:
-        raise AdbCommandFailedError(cmd=["adb"], returncode=-1, stderr="timeout")
-
-    got = wait_for_settle(read, timeout=5.0, interval=1.0, clock=clock, sleep=clock.sleep)
-    assert got.timed_out
-    assert got.read_failures == got.polls == 6
-    assert got.seconds == 5.0
-
-
 # --- The arms ------------------------------------------------------------------
 
 
 class FakePhone:
-    """Each boot's log depends on whether anything waited for the change before the launch."""
+    """Each boot goes through the real `scripts.emulator.session()`, with a fake boot,
+    kill and adb, so the wait under test is the harness's own.
+
+    The session's settle reads reach adb through the context's runner. Each boot's
+    full log depends on whether that wait ran before the launch.
+    """
 
     def __init__(self, boots_fail: set[int] = frozenset(), launch_error: Exception | None = None):
         self.calls: list[str] = []
@@ -198,18 +181,35 @@ class FakePhone:
         self.boots_fail = boots_fail
         self.launch_error = launch_error
         self.settle_reads = 0
+        self.ctx = AdbContext(adb_path=Path("/fake/adb"), runner=self.adb)
 
-    @contextmanager
-    def session(self):
+    def session(self, **kwargs: object):
+        return session(
+            ctx=self.ctx,
+            out=lambda _line: None,
+            boot_fn=self.boot,
+            kill_fn=self.kill,
+            evidence_fn=lambda *_args, **_kwargs: Path("/nonexistent/evidence.txt"),
+            **kwargs,  # type: ignore[arg-type]
+        )
+
+    def boot(self, **_: object) -> list[Check]:
         self.boots += 1
-        if self.boots in self.boots_fail:
-            raise EmulatorLifecycleError("device checks failed after cold boot: ['renderer']")
         self.settle_reads = 0
         self.calls.append("boot")
-        try:
-            yield CTX
-        finally:
-            self.calls.append("kill")
+        return [Check("renderer", self.boots not in self.boots_fail, "Apple M1 Pro")]
+
+    def kill(self, ctx: AdbContext, **_: object) -> KillOutcome:
+        self.calls.append("kill")
+        return KillOutcome(False, True, 0.0, (), "no qemu-system process was running")
+
+    def adb(self, cmd: Sequence[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+        assert adb_args(list(cmd)) == list(SETTLE_LOG_ARGS)  # the session's wait, nothing else
+        self.calls.append("settle read")
+        self.settle_reads += 1
+        lines = CLEAN_BOOT.splitlines()
+        dump = "\n".join(lines[: 3 if self.settle_reads == 1 else 5])
+        return subprocess.CompletedProcess(list(cmd), 0, dump.encode(), b"")
 
     def launch(self, ctx: AdbContext) -> None:
         self.calls.append("launch")
@@ -217,11 +217,6 @@ class FakePhone:
             raise self.launch_error
 
     def read(self, ctx: AdbContext, args: tuple[str, ...]) -> bytes:
-        if args == SETTLE_LOG_ARGS:
-            self.calls.append("settle read")
-            self.settle_reads += 1
-            lines = CLEAN_BOOT.splitlines()
-            return "\n".join(lines[: 3 if self.settle_reads == 1 else 5]).encode()
         assert args == FULL_LOG_ARGS
         self.calls.append("log")
         return (CLEAN_BOOT if self.settle_reads else A1_BOOT).encode()
@@ -232,11 +227,10 @@ def boot_fn(phone: FakePhone, out_dir: Path):
     return partial(
         run_boot,
         session_fn=phone.session,
+        settle_fn=partial(wait_for_launch_settle, clock=clock, sleep=clock.sleep),
         launch_fn=phone.launch,
         read=phone.read,
         out_dir=out_dir,
-        clock=clock,
-        sleep=clock.sleep,
     )
 
 
@@ -250,9 +244,12 @@ def test_only_the_settled_arm_waits_and_it_waits_before_the_launch(tmp_path: Pat
     results = run_probe(plan(2), boot_fn(phone, tmp_path), out_dir=tmp_path, out=lambda _: None)
 
     assert [r.arm for r in results] == [TODAY, SETTLED, SETTLED, TODAY]
-    assert phone.calls[:4] == ["boot", "launch", "log", "kill"]
-    assert phone.calls[4:10] == ["boot", "settle read", "settle read", "launch", "log", "kill"]
+    assert phone.calls[:5] == ["kill", "boot", "launch", "log", "kill"]
+    assert phone.calls[5:12] == [
+        "kill", "boot", "settle read", "settle read", "launch", "log", "kill"
+    ]
     assert [r.settle is not None for r in results] == [False, True, True, False]
+    assert results[1].settle == SettleWait(seconds=1.0, timed_out=False, polls=2, read_failures=0)
     assert [r.count.relaunches for r in results] == [1, 0, 0, 1]
     assert [r.count.self_closes for r in results] == [1, 0, 0, 1]
     assert all(r.menu and r.error is None for r in results)

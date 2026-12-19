@@ -10,7 +10,7 @@ recorded there rather than implied -- it does nothing about drift *within* a
 session, which is what running `scripts/preflight.py` before every campaign is
 for.
 
-Three things here were each paid for by a failure:
+Four things here were each paid for by a failure:
 
 1. **The boot wait is bounded and never suppresses stderr.** Observations #25
    is an unbounded `until` loop with `2>/dev/null` wrapped around a bare `adb`:
@@ -32,6 +32,13 @@ Three things here were each paid for by a failure:
    stranded a mutation on disk), so the guard is the three layers that battery
    ended up with: the normal path, signal handlers, and an `atexit` backstop.
 
+4. **A session does not hand over the phone until the emulator's own setup
+   has landed** (s59-t48). A few seconds after boot the emulator turns on its
+   Pixel 6 overlays over adb, and Android relaunches every activity alive at
+   that moment; GraviTrax, relaunched, closes itself (cause A1). `session()`
+   waits for that change in the phone's log before its body launches anything
+   (`wait_for_launch_settle`, `allostatik/knowledge/docs/s59-launch-settle.md`).
+
 **Scope, stated rather than implied.** `boot` confirms the *device* -- attached,
 booted, zero graphics errors -- by running preflight's first three checks. It
 deliberately does not run the last two. Right after a cold boot the phone
@@ -46,6 +53,7 @@ from __future__ import annotations
 import argparse
 import atexit
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -534,6 +542,118 @@ def save_device_evidence(
     return path
 
 
+# --- The launch settle (s59-t35, s59-t48) -------------------------------------
+#
+# After `sys.boot_completed` the emulator itself enables its Pixel 6 overlays
+# over adb (`cmd overlay enable-exclusive ... emulation.pixel_6`). Android then
+# changes the global configuration's asset paths (`Config changes=80000000`)
+# and relaunches every activity alive at that moment. GraviTrax's manifest does
+# not cover that change, and relaunched, the app closes itself (cause A1). A
+# launch after the change is safe: 29 of 29 saved boots, and live on 2026-12-18
+# no settled boot relaunched (0 of 5) against 1 of 5 launched as before
+# (`allostatik/knowledge/docs/s59-launch-settle.md`).
+
+# Only the two tags the condition needs, so a poll stays small at the moment the
+# phone is busiest. The full dump is the one evidence files hold.
+SETTLE_LOG_ARGS = ("logcat", "-d", "-s", "adbd:I", "ActivityTaskManager:I")
+SETTLE_READ_TIMEOUT = 30.0
+SETTLE_INTERVAL = 1.0
+# The slowest change on record came 68 s after the boot checks (20261124-064416).
+SETTLE_TIMEOUT = 120.0
+OVERLAY_REQUEST = "cmd overlay enable-exclusive"
+ASSETS_PATHS = 0x80000000  # ActivityInfo.CONFIG_ASSETS_PATHS
+
+_LOG_LINE = re.compile(r"^(\d\d-\d\d \d\d:\d\d:\d\d\.\d{3})\s+(\d+)\s+\d+\s+[VDIWEF]\s+(.*)$")
+_CONFIG = re.compile(r"ActivityTaskManager: Config changes=([0-9a-f]+) ")
+
+
+@dataclass(frozen=True, slots=True)
+class LogLine:
+    index: int  # line number in the dump; the dump's order, not the phone's clock
+    stamp: str  # "MM-DD HH:MM:SS.mmm"
+    pid: int
+    text: str
+
+
+def parse_log(text: str) -> list[LogLine]:
+    """The logcat lines of `text`, in dump order; an evidence file's other lines are skipped."""
+    lines = []
+    for index, raw in enumerate(text.splitlines(), 1):
+        if match := _LOG_LINE.match(raw):
+            lines.append(LogLine(index, match.group(1), int(match.group(2)), match.group(3)))
+    return lines
+
+
+def _is_assets_change(line: LogLine) -> bool:
+    match = _CONFIG.search(line.text)
+    return match is not None and bool(int(match.group(1), 16) & ASSETS_PATHS)
+
+
+def settle_line(lines: list[LogLine]) -> LogLine | None:
+    """The asset-path change after the emulator's first overlay request, or None.
+
+    The first request, not the last: in 3 of 52 saved boots the change landed
+    between requests.
+    """
+    request = next((line for line in lines if OVERLAY_REQUEST in line.text), None)
+    if request is None:
+        return None
+    return next((ln for ln in lines if ln.index > request.index and _is_assets_change(ln)), None)
+
+
+@dataclass(frozen=True, slots=True)
+class SettleWait:
+    """How long the launch settle waited, and whether it saw the change or reached its bound."""
+
+    seconds: float
+    timed_out: bool
+    polls: int
+    read_failures: int
+
+    def line(self) -> str:
+        counts = f"{self.polls} polls, {self.read_failures} reads failed"
+        if self.timed_out:
+            return (
+                f"WARN {'launch_settle':<20} measured: no asset-path change after the overlay "
+                f"requests in {self.seconds:.1f}s ({counts}); launching anyway"
+            )
+        return (
+            f"PASS {'launch_settle':<20} measured: asset-path change after the overlay "
+            f"requests, seen at {self.seconds:.1f}s ({counts})"
+        )
+
+
+def wait_for_launch_settle(
+    ctx: AdbContext,
+    *,
+    timeout: float = SETTLE_TIMEOUT,
+    interval: float = SETTLE_INTERVAL,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> SettleWait:
+    """Poll the phone's log until the asset-path change follows the emulator's overlay requests.
+
+    Bounded, and the bound is returned rather than raised: the launch goes
+    ahead either way, as it did before this wait existed, and the outcome says
+    which. A read that fails (a phone too busy to answer, or a Mac that cannot
+    start adb) counts as not settled yet.
+    """
+    start = clock()
+    polls = failures = 0
+    while True:
+        polls += 1
+        try:
+            raw = _run_adb_binary(ctx, *SETTLE_LOG_ARGS, timeout=SETTLE_READ_TIMEOUT)
+        except (AdbCommandFailedError, OSError):
+            failures += 1
+            raw = b""
+        if settle_line(parse_log(raw.decode("utf-8", "replace"))) is not None:
+            return SettleWait(clock() - start, False, polls, failures)
+        if clock() - start >= timeout:
+            return SettleWait(clock() - start, True, polls, failures)
+        sleep(interval)
+
+
 @contextmanager
 def session(
     *,
@@ -547,6 +667,8 @@ def session(
     kill_fn: Callable[..., KillOutcome] = kill_emulator,
     evidence_dir: Path = DEFAULT_EVIDENCE_DIR,
     evidence_fn: Callable[..., Path] = save_device_evidence,
+    settle_fn: Callable[[AdbContext], SettleWait] | None = wait_for_launch_settle,
+    on_settle: Callable[[SettleWait], None] | None = None,
 ) -> Iterator[AdbContext]:
     """A cold emulator for exactly the duration of the block.
 
@@ -573,6 +695,16 @@ def session(
     someone stopping the run rather than a failure to explain. A capture that
     fails is reported, and never stands between the run and its teardown or
     its own error.
+
+    And the body gets a settled phone (s59-t48). After the device checks,
+    `settle_fn` waits until the emulator's post-boot overlay change has landed,
+    so the body's first launch is not relaunched by it (cause A1). Its outcome
+    is printed on `out` as a `launch_settle` line and handed to `on_settle` for
+    the caller's record. A wait that reaches its bound prints `WARN` and the
+    body runs anyway, as every run did before the wait existed. The wait sits
+    inside the teardown's `try`, so a Ctrl-C during it still kills the
+    emulator. `settle_fn=None` skips it; the launch-settle probe's control arm
+    is the one caller that should.
 
     The unit is the *run* -- one CLI render, one campaign -- not the arm.
     Cold boot plus app launch is ~75s against a ~25s render, so per-arm cycling
@@ -610,6 +742,11 @@ def session(
         out(after.line())
         raise EmulatorLifecycleError(f"device checks failed after cold boot: {failed}")
     try:
+        if settle_fn is not None:
+            settle = settle_fn(ctx)
+            out(settle.line())
+            if on_settle is not None:
+                on_settle(settle)
         yield ctx
     except Exception as exc:
         # `Exception`, not `BaseException`: a Ctrl-C goes straight to the kill.

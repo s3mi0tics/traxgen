@@ -81,8 +81,8 @@ MUTATIONS = [
     {
         "label": "the boot is warm: -no-snapshot-load dropped",
         "file": EMULATOR,
-        "old": '[str(binary), "-avd", avd, "-no-snapshot-load", "-gpu", gpu_mode],',
-        "new": '[str(binary), "-avd", avd, "-gpu", gpu_mode],',
+        "old": 'str(binary), "-avd", avd, "-no-snapshot-load", "-gpu", gpu_mode,',
+        "new": 'str(binary), "-avd", avd, "-gpu", gpu_mode,',
     },
     {
         "label": "a survivor past the bound is reported as dead",
@@ -101,10 +101,14 @@ MUTATIONS = [
     {
         "label": "pgrep's no-match exit becomes an error (production-only; fake ignores it)",
         "file": EMULATOR,
-        "old": 'result = run(["pgrep", "-f", QEMU_PATTERN], capture_output=True, '
-        "text=True, check=False)",
-        "new": 'result = run(["pgrep", "-f", QEMU_PATTERN], capture_output=True, '
-        "text=True, check=True)",
+        "old": 'result = run(["pgrep", QEMU_PATTERN], capture_output=True, text=True, check=False)',
+        "new": 'result = run(["pgrep", QEMU_PATTERN], capture_output=True, text=True, check=True)',
         "expect": "survive",
+    },
+    {
+        "label": "pgrep matches the command line again (-f), so a shell that names qemu reads as an emulator (s59-t36)",
+        "file": EMULATOR,
+        "old": 'result = run(["pgrep", QEMU_PATTERN], capture_output=True, text=True, check=False)',
+        "new": 'result = run(["pgrep", "-f", QEMU_PATTERN], capture_output=True, text=True, check=False)',
     },
 ]

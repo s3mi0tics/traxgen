@@ -711,3 +711,4 @@ TASK-CLOSED s59-t48 DONE
 TASK-CLOSED s59-t47 DONE
 TASK-CLOSED s59-t46 DONE
 TASK-OPEN s59-t49 base=c89c7c2 scope=scripts/mutation_specs/s30_emulator_lifecycle.py
+TASK-OPEN s59-t50 base=94d240b scope=scripts/night.py,tests/test_night.py,scripts/night_report.py,tests/test_night_report.py

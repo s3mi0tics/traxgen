@@ -1,0 +1,15 @@
+# s59-t64 — the step-down rule against its played sample: why 12 of 12 'refused' courses played, and 2 of 24 'valid' ones missed (analysis and a corrected rule on a branch, for Colby)
+
+**Status:** open
+
+## Open (written before the work)
+
+- **Goal:** The step-down rule (s59-t45, on main) says a lower piece whose open side faces a raised launch pad makes the app refuse the layout. 8 hand-built boards were refused, as the rule says. On 2026-12-20 a stride sample of the search played (night 20261220-023305): all 12 courses the rule newly calls INVALID were played by the app (11 finished, 1 missed), and of the 24 it newly calls VALID, 22 were seen to finish and 2 were seen to miss, both with the pad 7 up. Find what separates a refused board from a played sample course, and what the two misses share. Then build, on branch `s59-t64` only, the smallest change to the rule that reads all 22 boards and all 36 sample courses as the app played them, and count what it changes over the search. It merges only on Colby's yes.
+- **Scope:** `traxgen/track_graph.py`, `tests/test_track_graph.py`, `scripts/plan_unknowns.py`, `tests/test_plan_unknowns.py`, `tests/test_probe_step_sample.py`, `allostatik/knowledge/docs/s60-unknowns.md`
+- **Budget:** 3 hours; saved frames and course bytes only; no emulator, no adb, no uploads; single-process niced CPU (a night is running).
+- **Done check:**
+  1. *Step:* a side-by-side of one refused board and one played sample course of the same lower piece and height: every tile, rail, height and the pad's ports, and the one difference that the app's answer follows; the same for the two misses at 7 up against the sample courses at 7 up that finished; the corrected rule on the branch with tests on the 22 boards' and 36 sample courses' own bytes; the search re-counted old rule against new.
+  2. *True after:* the note says in plain words what the first rule got wrong and what the corrected rule is; the branch's checker reads all 58 played courses as the app played them, or says which it cannot and why; the count of search courses whose verdict moves is given by verdict; nothing is merged.
+  3. *Miss cases:* a rule fitted to the 58 with a condition no measurement supports; calling the two misses a rail-limit problem without checking the rail's fall and length against `RAIL_MAX_DROP` and the frames; the sample courses' bytes rebuilt from the search instead of read from the uploaded files; a difference claimed without both courses' tiles printed.
+  4. *Reads:* `screenshots/night/20261220-023305/round_0*_judge.txt`; `screenshots/step_sample/manifest.json` and its course files; `scripts/plan_unknowns.py` (the 22 step boards, `Case.reads`); `screenshots/finish_frames/<code>/` for each played code; `traxgen/track_graph.py`'s step logic; s59-t38's and s59-t60's reports; `allostatik/knowledge/docs/s60-unknowns.md`, the step rule section.
+  5. *Check:* affected tests pass (`-n 2` niced); the 58-course table printed by a command the note names; the search count's command and totals quoted.

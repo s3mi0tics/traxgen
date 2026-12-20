@@ -62,7 +62,7 @@ Stop rules (D132, with Colby's s59 swap rule), each with its reason in night.jso
   under it, and a probe round has none); battery power (`pmset -g batt`, read before
   every boot, a resume's included: on 2026-12-18 a night ran the battery to 1% and the
   Mac hibernated for 82 minutes, which `caffeinate -di` does not prevent, s59-t50). An
-  unreadable reading is recorded and stops nothing;
+  unreadable reading is recorded, printed as one line (s59-t61) and stops nothing;
 - after a round: a grader alarm (deliver exit 5 where a grader check ran and
   failed: the control, the planted miss or the planted level miss; or exit 5 with no
   readable deliver.json, since unsure is a stop, s59-t40); two checks not
@@ -549,10 +549,13 @@ def parse_power(text: str) -> Power:
     return Power(source, None if pct is None else int(pct.group(1)))
 
 
-def read_power() -> Power:
-    run = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True,
-                         check=True, timeout=30)
-    return parse_power(run.stdout)
+def read_power(
+    *, run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+) -> Power:
+    """`pmset -g batt`, parsed; a `pmset` that fails or hangs raises one of `READ_ERRORS`."""
+    said = run(["pmset", "-g", "batt"], capture_output=True, text=True,
+               check=True, timeout=30)
+    return parse_power(said.stdout)
 
 
 def power_words(source: str, percent: int | None) -> str:
@@ -1240,6 +1243,9 @@ def run_night(night: Night, *, since: int, deliver: DeliverRunner, probe: ProbeR
         stop = stop_before(rnd, night.rounds, now(), night.until, power_now)
         if stop is not None:
             break
+        if power_now is None:  # the battery stop is off: say so on screen too (s59-t61)
+            out(f"round {i + 1} {rnd.name}: power unreadable, so battery power "
+                "cannot stop this boot")
         if dead is not None:
             stop = wait_out_swap(night, dead, swap_mb=swap_mb, memory_free=memory_free,
                                  now=now, sleep=sleep, out=out)

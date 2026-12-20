@@ -1,16 +1,20 @@
 # scripts/label_corrections.py
 """Stored hand-out labels that a later reading corrected (s59-t54, Colby's call 15).
 
-The night records (deliver.json, night.json) are never rewritten. A report reads a
-code's stored label through `reported_label`, which swaps in the correction's label
-only for an exact code match whose stored label is the one the correction replaces.
+The night records (deliver.json, night.json) are never rewritten. `night_report` and
+`night_coverage` read a code's stored label through `reported_label` (coverage since
+s59-t61), which swaps in the correction's label only for an exact code match whose
+stored label is the one the correction replaces.
+
+The labels are `trail.FinishLabel`'s values, as deliver.json stores them. This module
+imports no report, so any report can read through it.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from scripts.night_coverage import UNVERIFIED, VERIFIED
+from traxgen.trail import FinishLabel
 
 
 @dataclass(frozen=True)
@@ -32,7 +36,8 @@ _RAISED_GOAL = (
     "the route (s59-t3), and the rules call it VALID")
 
 CORRECTIONS: dict[str, Correction] = {
-    code: Correction(code, VERIFIED, UNVERIFIED, goal_hidden=True, why=_RAISED_GOAL,
+    code: Correction(code, FinishLabel.VERIFIED.value, FinishLabel.UNVERIFIED_VALID.value,
+                     goal_hidden=True, why=_RAISED_GOAL,
                      decided_by="Colby's call 15, 2026-12-19",
                      rejudged_by="s59-t47 (re-run in s59-t54)")
     for code in ("MZUAK96LU6", "VJ4CM76ARU", "GMLEHTJNTT", "TV7WBR7QUI", "XM353ZDJNJ")

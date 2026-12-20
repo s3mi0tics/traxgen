@@ -26,12 +26,13 @@ a goal. It uploads each course and plays it in the app on an Android emulator.
 Then it reads where the marble's trail ends on screen and gives the course one
 of three labels (D134):
 
-- **Verified.** The trail is seen to end in the goal.
+- **Verified.** The trail is seen to end in the goal, and the graph checker
+  passes the course. The camera and the rules must agree (s59-t53).
 - **Unverified valid.** The graph checker passes the course, and the app's
   play button is active. The camera cannot see the ending. Either the goal is
   drawn under another piece, or the trail reader cannot follow the trail.
-- **Rejected.** Anything else, including a marble seen to miss and a pale
-  play button.
+- **Rejected.** Anything else, including a marble seen to miss, a pale play
+  button, and a finish seen on a course the graph checker does not pass.
 
 The play button checks only that every piece is placed legally. It does not
 show that the marble finishes, so traxgen never counts it as a finish.
@@ -51,13 +52,14 @@ rendered byte-identical to its reference (s58-t28).
 ### `night` runs rounds with nobody watching
 
 `scripts.night` runs `deliver` rounds back to back until a set time. It stops
-early on any of the stop rules in D132:
+early on any of the stop rules in D132, and on battery power (s59-t50):
 
 - the 750-upload cap for a night
 - three dead boots in a row that a swap wait does not clear (below)
 - a failed grader check
 - a planted check that does not run in two boots, with no played round between (below)
 - a round that misses its declared outcome twice in a row
+- battery power before a boot (exit 8, below)
 
 A dead boot is an emulator boot that could not play its courses. After three
 in a row, the night waits on the Mac's swap (s59-t1). It reads swap at once
@@ -67,6 +69,14 @@ more dead boots come before any round plays, the night stops with no second
 wait, because the first wait did not cure them (s59-t11). A plan that ends on
 three dead boots stops too, with no wait. Swap is read and recorded before
 every boot, but it no longer stops one.
+
+The night reads the Mac's power source (`pmset -g batt`) before every boot, a
+resumed night's first boot included. On battery power it stops before the
+boot, with exit 8. On 2026-12-18 a night ran the battery down to 1% and the
+Mac hibernated for 82 minutes, which `caffeinate -di` does not prevent
+(s59-t50). A reading that cannot be made stops nothing. The night records it
+as `unreadable` and prints a line saying that battery power cannot stop that
+boot (s59-t61).
 
 Each dead boot records its cause, read from the boot's first failed attempt by
 `scripts.boot_cause` (s59-t33). The causes are the census in

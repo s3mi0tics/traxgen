@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import random
+import subprocess
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -688,6 +689,80 @@ def test_a_power_reading_that_cannot_be_read_is_recorded_and_stops_nothing(
     assert len(fake.calls) == 2
     assert [(r["power_source"], r["battery_pct"]) for r in data["rounds"]] == [
         ("unreadable", None)] * 2
+
+
+def pmset(stdout: str = PMSET_AC, *, exit_code: int = 0,
+          hangs: bool = False) -> Callable[..., subprocess.CompletedProcess[str]]:
+    """A stand-in for `subprocess.run` on `pmset -g batt` that fails as the real one
+    does: a hang raises only under a timeout, a non-zero exit only under `check`."""
+    def run(cmd: list[str], *, check: bool = False, timeout: float | None = None,
+            **_: object) -> subprocess.CompletedProcess[str]:
+        assert cmd == ["pmset", "-g", "batt"]
+        if hangs:
+            assert timeout is not None, "no timeout: a pmset that hangs would hang the night"
+            raise subprocess.TimeoutExpired(cmd, timeout)
+        if check and exit_code:
+            raise subprocess.CalledProcessError(exit_code, cmd, output=stdout)
+        return subprocess.CompletedProcess(cmd, exit_code, stdout=stdout, stderr="")
+    return run
+
+
+def test_read_power_asks_pmset_and_parses_what_it_says() -> None:
+    assert night.read_power(run=pmset(PMSET_BATTERY)) == BATTERY
+    assert night.read_power(run=pmset(PMSET_AC)) == AC
+
+
+@pytest.mark.parametrize("broken", [pmset(hangs=True), pmset(PMSET_AC, exit_code=1)],
+                         ids=["pmset times out", "pmset exits non-zero"])
+def test_a_pmset_that_times_out_or_fails_reads_unreadable_and_the_night_goes_on(
+    tmp_path: Path, broken: Callable[..., subprocess.CompletedProcess[str]],
+) -> None:
+    """`read_power`'s own two failures (s59-t61), through the runner: neither stops the
+    night. The pmset that exits non-zero still prints an AC reading, which is not
+    believed."""
+    fake = FakeDeliver([played(), played()])
+    rc, data, _ = _night(tmp_path, [ROUND8, ROUND8], fake,
+                         power=lambda: night.read_power(run=broken))
+    assert rc == 0
+    assert len(fake.calls) == 2
+    assert data["stopped"]["reason"] == "plan finished"
+    assert [(r["power_source"], r["battery_pct"]) for r in data["rounds"]] == [
+        ("unreadable", None)] * 2
+
+
+def test_an_unreadable_power_reading_is_said_on_screen_once_per_boot(tmp_path: Path) -> None:
+    """A night whose battery stop is off says so (s59-t61): one line for each reading
+    that could not be made, none for one that could. Before, only night.json said."""
+    def unreadable() -> night.Power:
+        raise OSError("pmset: not found")
+
+    seen = iter([lambda: AC, unreadable, lambda: AC])
+    rounds = [{**ROUND8, "name": name} for name in ("first", "second", "third")]
+    rc, data, lines = _night(tmp_path, rounds, FakeDeliver([played()] * 3),
+                             power=lambda: next(seen)())
+    assert rc == 0
+    assert [r["power_source"] for r in data["rounds"]] == ["AC", "unreadable", "AC"]
+    assert [line for line in lines if "power unreadable" in line] == [
+        "round 2 second: power unreadable, so battery power cannot stop this boot"]
+
+
+def test_an_unreadable_power_reading_is_said_before_a_swap_wait_and_again_after(
+    tmp_path: Path,
+) -> None:
+    """Power is read before a swap wait and again when it resumes. Each reading that
+    could not be made gets its line, so an hour's wait with the stop off is not silent."""
+    def unreadable() -> night.Power:
+        raise OSError("pmset: not found")
+
+    seen = iter([lambda: AC] * 3 + [unreadable] * 2)
+    rc, data, lines = _night(tmp_path, [ROUND8] * 4,
+                             FakeDeliver([dead_boot()] * 3 + [played()]),
+                             power=lambda: next(seen)())
+    assert rc == 0
+    assert [w["result"] for w in data["swap_waits"]] == ["resumed"]
+    said = "round 4 plain: power unreadable, so battery power cannot stop this boot"
+    assert [line for line in lines if "power unreadable" in line] == [said, said]
+    assert lines.index(said) < next(i for i, line in enumerate(lines) if "swap check" in line)
 
 
 def test_a_resume_reads_the_power_before_its_first_boot(tmp_path: Path) -> None:

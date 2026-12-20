@@ -53,9 +53,11 @@ the level and one on the ground land on the same pixels, and the course is refus
 Since s57-t21 the reading feeds a label rather than the hand-out itself (Colby, s57:
 the track rules outrank seeing the ending). `read_run` reads the last frame and, where
 it cannot tell, the earlier frames; `label_run` calls a run *verified* when its trail
-is seen to end in the goal, *unverified valid* when the reader cannot tell but the
+is seen to end in the goal and the graph checker calls the course VALID (s59-t53: the
+camera and the rules must agree), *unverified valid* when the reader cannot tell but the
 graph checker calls the course VALID and the play button is active, and *rejected*
-otherwise. A seen miss is always rejected; the burst is recorded beside the label and
+otherwise. A seen miss is always rejected, and so is a seen finish on a course the
+checker does not call VALID; the burst is recorded beside the label and
 never decides it. Where the camera cannot see the goal (under the raised part of the
 route, or a level's plate), the reading is no verdict marked *goal hidden*, and the
 course goes into the goal-hidden bucket: unverified valid at best, to be verified by
@@ -710,10 +712,11 @@ def read_run(before_png: bytes, frames: Sequence[bytes], course: Course) -> Trai
     - A goal a level's plate is drawn over (`goals_under_level`), whatever the last
       frame sees. A trail fades where it passes under the plate's frame, so a seen miss
       there is no verdict: `E6YBPSFZ9B` finished and read a miss (s58-t6; Colby's
-      option 3, s59). A seen finish there is no verdict too (s59-t30): `label_run`
-      verifies a last-frame finish without asking the rules, and on synthetic frames
-      E6YBPSFZ9B's route with its goal rail turned, a dead end by the rules, read a
-      finish. So the rules alone pass a goal under a level, as under the raised route.
+      option 3, s59). A seen finish there is no verdict too (s59-t30): on synthetic
+      frames E6YBPSFZ9B's route with its goal rail turned, a dead end by the rules, read
+      a finish, and `label_run` then verified a last-frame finish without asking the
+      rules. Since s59-t53 it asks them for every seen finish, and this stays as it was:
+      the rules alone pass a goal under a level, as under the raised route.
 
     Elsewhere, where the last frame is unread, `earlier_frames` may say finished. A
     trail the last frame sees ending outside every goal in clear view stays a miss:
@@ -783,7 +786,7 @@ class FinishLabel(StrEnum):
     The track rules outrank seeing the ending; the ending is for verification.
     """
 
-    VERIFIED = "verified"  # its trail is seen to end in the goal
+    VERIFIED = "verified"  # its trail is seen to end in the goal, and the rules say VALID
     UNVERIFIED_VALID = "unverified valid"  # rules pass, button active, the reader cannot tell
     # Its play button read pale, its trail is seen to end elsewhere, a check fails, or
     # the run had not ended by the last frame.

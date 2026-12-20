@@ -349,3 +349,65 @@ def test_seen_placements_can_keep_to_one_label(tmp_path):
     )
     assert nc.seen_placements(tmp_path) == WANTED
     assert nc.seen_placements(tmp_path, labels=frozenset({nc.VERIFIED})) == set()
+
+
+# --- a stored label that a later reading corrected (s59-t54, s59-t61) ----------------
+# deliver.json is never rewritten: it still says verified. Coverage reads each label
+# through `label_corrections.reported_label`, as `night_report` does.
+
+CORRECTED = "MZUAK96LU6"  # one of Colby's call 15 codes: stored verified, goal hidden
+TURNED = [FLAT[0], FLAT[1], ["GOAL_RAIL", [-5, 5], 1]]  # every placement of FLAT but r4
+
+
+def test_a_corrected_code_is_read_as_unverified_valid_goal_hidden(tmp_path):
+    write_run(
+        tmp_path,
+        "20261207-000000",
+        [row("AAAAAAAAAA", TURNED, label="verified"), row(CORRECTED, FLAT, label="verified")],
+        ["AAAAAAAAAA", CORRECTED],
+    )
+    plain, fixed = nc.handed_out(tmp_path)
+    assert (plain.label, plain.marks, plain.corrected) == (nc.VERIFIED, frozenset(), None)
+    assert (fixed.label, fixed.marks) == (nc.UNVERIFIED, {nc.GOAL_HIDDEN})
+    assert fixed.corrected is not None and fixed.corrected.stored == nc.VERIFIED
+
+
+def test_a_corrected_code_no_longer_counts_as_seen_to_finish(tmp_path, fixed_wanted, capsys):
+    """Only the corrected course holds GOAL_RAIL r4, so r4 is covered and not seen to
+    finish: `~`, and off the verified count."""
+    write_run(
+        tmp_path,
+        "20261207-000000",
+        [row("AAAAAAAAAA", TURNED, label="verified"), row(CORRECTED, FLAT, label="verified")],
+        ["AAAAAAAAAA", CORRECTED],
+    )
+    assert nc.main([], root=tmp_path) == 0
+    out = capsys.readouterr().out
+    assert "1 verified, 1 unverified valid (1 goal hidden)\n" in out
+    assert "~r4" in out and "+r0" in out
+    assert "covered by unverified-valid courses only" in out and "GOAL_RAIL r4" in out
+    assert (
+        f"  unverified: {CORRECTED} (20261207-000000), goal hidden "
+        "(corrected from verified: Colby's call 15, 2026-12-19)\n"
+    ) in out
+    verified_only = nc.seen_placements(tmp_path, labels=frozenset({nc.VERIFIED}))
+    assert (G, "rotation", 4) not in verified_only and (G, "rotation", 1) in verified_only
+
+
+def test_a_corrected_code_in_a_row_from_before_labels_is_corrected_too(tmp_path):
+    # A row with no label reads as verified, which is the label the correction replaces.
+    write_run(tmp_path, "20261201-000000", [row(CORRECTED, FLAT)], [CORRECTED])
+    [course] = nc.handed_out(tmp_path)
+    assert (course.label, course.marks) == (nc.UNVERIFIED, {nc.GOAL_HIDDEN})
+
+
+def test_a_corrected_code_stored_under_another_label_is_left_as_stored(tmp_path):
+    write_run(
+        tmp_path,
+        "20261207-000000",
+        [row(CORRECTED, FLAT, label="unverified valid")],
+        [CORRECTED],
+        unverified=[CORRECTED],
+    )
+    [course] = nc.handed_out(tmp_path)
+    assert (course.label, course.marks, course.corrected) == (nc.UNVERIFIED, frozenset(), None)

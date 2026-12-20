@@ -23,15 +23,19 @@ placement the search cannot make is never wanted, and the line can be met.
 Only courses a deliver run handed out count: the codes in its deliver.json's
 top-level ``delivered`` list (a row marked delivered beyond ``--count``, or in a
 boot whose grader failed, was played and not handed out). Since s57-t21 a handed-out
-course is *verified* (its trail seen to end in the goal) or *unverified valid* (the
-rules pass, the button is active, the reader cannot tell): coverage counts both, and
-the placements only unverified courses hold are listed on their own line. An
+course is *verified* (its trail seen to end in the goal, and since s59-t53 the rules
+call it VALID) or *unverified valid* (the rules pass, the button is active, the
+reader cannot tell): coverage counts both, and the placements only unverified
+courses hold are listed on their own line. An
 unverified course whose goal the camera cannot see (the row's ``goal_hidden``, s59)
 is listed with ``goal hidden``: the bucket the rules verify later. One the checker
 let in past its narrowed switch guard (``switch_one_marble``, s59-t5) is listed with
 ``switch one marble``, and the first line counts both buckets (`MARKS`). A row
 with no ``label`` was written before s57-t21, when only verified courses were
-handed out, and reads as verified. Three layouts are read:
+handed out, and reads as verified. A stored label that a later reading corrected is
+read through `label_corrections.reported_label` (s59-t61): the course counts under
+the corrected label and bucket, and its line says ``corrected from`` the stored one.
+deliver.json itself is never rewritten. Three layouts are read:
 rows with ``rails`` (from, direction, drop), rows with the older single
 launch-pad ``rail`` (direction, drop, length), and rows with neither.
 
@@ -53,18 +57,20 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from scripts.label_corrections import Correction, reported_label
 from traxgen.__main__ import SETS
 from traxgen.boards import STANDARD_SQUARE
 from traxgen.hex import HexVector
 from traxgen.inventory import Inventory
 from traxgen.route_search import LEVEL_DROPS, Route, _candidates, _is_valid, _plates
+from traxgen.trail import FinishLabel
 from traxgen.types import TileKind
 
 DELIVER_ROOT = Path("screenshots/deliver")
 # deliver.json's row labels (`trail.FinishLabel`'s values, s57-t21); a row without one
 # predates them and was handed out only because its trail was seen to finish.
-VERIFIED = "verified"
-UNVERIFIED = "unverified valid"
+VERIFIED = FinishLabel.VERIFIED.value
+UNVERIFIED = FinishLabel.UNVERIFIED_VALID.value
 
 # Colby's buckets (s59 calls 3, 5 and 8), each a key on deliver.json's rows and on
 # night.json's handed-out entries, and a top-level deliver.json list of the handed-out
@@ -106,8 +112,9 @@ class HandedOut:
     stamp: str
     palette: str | None
     route: Route
-    label: str = VERIFIED
+    label: str = VERIFIED  # as reported: the stored label, or its correction's
     marks: frozenset[str] = frozenset()  # keys of `MARKS`
+    corrected: Correction | None = None  # what replaced the stored label (s59-t61)
 
 
 def placements(route: Route) -> set[Placement]:
@@ -153,7 +160,8 @@ def route_of(row: dict) -> Route:
 
 
 def handed_out(root: Path, since: str | None = None) -> Iterator[HandedOut]:
-    """The handed-out courses under `root`, oldest run first; runs before `since` skipped."""
+    """The handed-out courses under `root`, oldest run first; runs before `since` skipped.
+    Each label is read through `label_corrections`, with the correction's bucket."""
     for path in sorted(root.glob("*/deliver.json")):
         stamp = path.parent.name
         if since is not None and stamp < since:
@@ -164,13 +172,18 @@ def handed_out(root: Path, since: str | None = None) -> Iterator[HandedOut]:
         codes = set(manifest.get("delivered", []))
         for row in manifest.get("rows", []):
             if row.get("code") in codes:
+                label, fix = reported_label(row["code"], row.get("label", VERIFIED))
+                marks = marks_of(row)
+                if fix is not None and fix.goal_hidden:
+                    marks |= {GOAL_HIDDEN}
                 yield HandedOut(
                     row["code"],
                     stamp,
                     manifest.get("palette"),
                     route_of(row),
-                    row.get("label", VERIFIED),
-                    marks_of(row),
+                    label,
+                    marks,
+                    fix,
                 )
 
 
@@ -425,7 +438,9 @@ def main(argv: list[str] | None = None, *, root: Path = DELIVER_ROOT) -> int:
             + ", ".join(label(p) for p in want_shaky)
         )
     for c in unverified:
-        print(f"  unverified: {c.code} ({c.stamp}){mark_words(c.marks)}")
+        fix = c.corrected
+        note = f" (corrected from {fix.stored}: {fix.decided_by})" if fix else ""
+        print(f"  unverified: {c.code} ({c.stamp}){mark_words(c.marks)}{note}")
 
     status = 0
     print(

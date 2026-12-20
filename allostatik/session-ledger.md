@@ -735,3 +735,4 @@ TASK-OPEN s59-t58 base=7ca6237 scope=allostatik/knowledge/docs/s59-lanes-readine
 TASK-CLOSED s59-t58 DONE
 TASK-OPEN s59-t59 base=3bad62e scope=scripts/probe_second_marble.py,tests/test_probe_second_marble.py,scripts/night_plans/s59-second-marble.json,allostatik/knowledge/docs/s59-second-marble.md
 TASK-CLOSED s59-t55 DONE
+TASK-OPEN s59-t60 base=f253dc9 scope=scripts/probe_step_sample.py,tests/test_probe_step_sample.py,scripts/night_plans/s59-step-sample.json

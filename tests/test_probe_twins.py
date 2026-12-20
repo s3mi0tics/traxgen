@@ -503,3 +503,47 @@ def test_the_night_plan_is_the_boards_controls_first_and_the_night_accepts_it() 
     assert rounds[1].probe[:3] == (
         "PVCBBSSJ47", PAIRS["level_drop_cross@120"][1].twin_code,
         PAIRS["level_drop_cross@180"][1].twin_code)
+
+
+# --- the plan as played, 2026-12-19: the three twins that read missed (s59-t62) -----------
+
+# Twin code: its pair, the end the reader calls a miss, and the end it reads in the goal
+# with its distance from the goal in px. From the saved frames of night 20261219-223734.
+READ_MISSED = {
+    "AMZOSGFDGO": ("level_funnel_switch@180", (1568, 520), (1749, 472), 16.3),
+    "YT4A9TV4UK": ("bucket_VJ4CM76ARU", (1607, 522), (1718, 603), 21.2),
+    "NXES54XAFM": ("bucket_TV7WBR7QUI", (1601, 515), (1725, 607), 13.9),
+}
+
+
+@pytest.mark.parametrize("code", sorted(READ_MISSED))
+def test_three_played_twins_read_missed_on_the_stretch_of_trail_above_the_level(
+    code: str,
+) -> None:
+    """A characterization test: it pins what the reader says today about a saved run,
+    right or wrong. Here it is wrong. In each run the marble is seen in its goal and the
+    trail out of the CATCH ends there; the end called a miss belongs to the stretch on
+    top of the level, which hands the marble to the CATCH and should not be judged
+    (`s59-hidden-goal-twins.md`, *What the plan showed*). A reader that reads these runs
+    finished fails here, and that is the cue to pin the new reading."""
+    name, missed, in_goal, from_goal = READ_MISSED[code]
+    pair = PAIRS[name][1]
+    assert pair.twin_code == code
+    run = pt.FRAMES_ROOT / code
+    if not (run / "frames.json").exists():
+        pytest.skip(f"no saved run of {code} on this machine")
+    frames = int(json.loads((run / "frames.json").read_text())["frames"])
+    after = [(run / f"after_{i:02d}.png").read_bytes() for i in range(frames)]
+    reading = read_run((run / "before.png").read_bytes(), after, pair.twin().course)
+    assert (reading.finished, reading.reason) == (False, "1 of 2 trails end outside a goal")
+    ends = sorted((e for e in reading.ends if e.end is not None), key=lambda e: e.in_goal)
+    assert [e.in_goal for e in ends] == [False, True]
+    assert ends[0].end == pytest.approx(missed, abs=3)
+    assert ends[1].end == pytest.approx(in_goal, abs=3)
+    assert ends[1].distance_px == pytest.approx(from_goal, abs=3)
+
+
+def test_the_two_bucket_twins_that_read_missed_are_one_build_under_two_titles() -> None:
+    a, b = PAIRS["bucket_VJ4CM76ARU"][1], PAIRS["bucket_TV7WBR7QUI"][1]
+    assert replace(a.original(), meta_data=b.original().meta_data) == b.original()
+    assert a.turn == b.turn == pt.Turn(2, HexVector(y=-3, x=5))

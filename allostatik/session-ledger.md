@@ -741,3 +741,4 @@ TASK-OPEN s59-t62 base=f9b9f2f scope=allostatik/knowledge/docs/s59-hidden-goal-t
 TASK-CLOSED s59-t60 DONE
 TASK-CLOSED s59-t61 DONE
 TASK-CLOSED s59-t62 DONE
+TASK-OPEN s59-t63 base=f495458 scope=traxgen/trail.py,tests/test_trail.py,tests/test_probe_twins.py,allostatik/knowledge/docs/s59-hidden-goal-twins.md

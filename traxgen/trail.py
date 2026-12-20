@@ -707,11 +707,13 @@ def read_run(before_png: bytes, frames: Sequence[bytes], course: Course) -> Trai
       end outside the goal on screen and all 3 misses end inside it (s57-t21). Earlier
       frames there read a marble dropping through the funnel beside the goal as
       arriving (s58-t30, t45).
-    - A goal a level's plate is drawn over (`goals_under_level`), where the last frame
-      does not see a trail end in the goal. A trail fades where it passes under the
-      plate's frame, so a seen miss there is no verdict: `E6YBPSFZ9B` finished and
-      read a miss (s58-t6; Colby's option 3, s59). A trail seen to end in such a goal
-      stays a finish: the 4 such runs on disk all finished (s58-t6).
+    - A goal a level's plate is drawn over (`goals_under_level`), whatever the last
+      frame sees. A trail fades where it passes under the plate's frame, so a seen miss
+      there is no verdict: `E6YBPSFZ9B` finished and read a miss (s58-t6; Colby's
+      option 3, s59). A seen finish there is no verdict too (s59-t30): `label_run`
+      verifies a last-frame finish without asking the rules, and on synthetic frames
+      E6YBPSFZ9B's route with its goal rail turned, a dead end by the rules, read a
+      finish. So the rules alone pass a goal under a level, as under the raised route.
 
     Elsewhere, where the last frame is unread, `earlier_frames` may say finished. A
     trail the last frame sees ending outside every goal in clear view stays a miss:
@@ -728,7 +730,7 @@ def read_run(before_png: bytes, frames: Sequence[bytes], course: Course) -> Trai
     reading = judge_trail(before_png, frames[-1], layout)
     if hidden:
         where = f"goal {hidden[0]} is drawn under the raised part of the route"
-    elif reading.finished is not True and (under := goals_under_level(course)):
+    elif under := goals_under_level(course):
         where = f"goal {under[0]} is drawn under a level"
     else:
         where = None

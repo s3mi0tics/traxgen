@@ -23,10 +23,12 @@ is one `occlusion_census.hidden_by` says a see-through level is drawn over (s57-
 **Since s59-t3, ``today`` is the answer.** Colby picked option 3 (#44): `trail.read_run`
 reads a seen miss whose goal a level's plate is drawn over (`trail.goals_under_level`,
 this script's former ``plate_hidden``) as "cannot tell", marked goal hidden, and asks
-no earlier frames, since a hidden goal is the track rules' alone (call 3). So the two
+no earlier frames, since a hidden goal is the track rules' alone (call 3). Since
+s59-t30 a seen finish there is "cannot tell" too (morning item 6b). So the two
 wrappers find no seen miss under a level left to change, and every column reads as
 ``today``. The script still scores the labelled runs; its table is the before/after
-check for a change to the reader.
+check for a change to the reader, and its ``last frame`` column says what the last
+frame alone saw.
 
 **The runs.** `score_trail_maps.labelled_runs()`, the 142 s57-t21 scored, with
 `E6YBPSFZ9B` labelled finished as s57-t2 found (its manifest says missed). The play
@@ -213,13 +215,16 @@ def rules_only(scored: Iterable[Scored], rule: Rule) -> list[str]:
     ]
 
 
-def last_frame(s: Scored) -> str:
-    """What the last frame alone said today: a reading earlier frames made was 'cannot
-    tell' there (`trail.read_run`)."""
-    r = s.readings[Rule.TODAY]
-    if r.frame is not None or r.finished is None:
-        return "cannot tell"
-    return "finished" if r.finished else "seen miss"
+def last_frame(case: Case) -> str:
+    """What the last frame alone says (`trail.judge_trail`), before `trail.read_run`
+    marks a hidden goal "cannot tell" or asks earlier frames."""
+    try:
+        layout, _ = trail.layout_and_hidden(case.course)
+    except trail.TrailUnreadableError:
+        return "unread"
+    before, shots, _ = _frames(case)
+    r = trail.judge_trail(before, shots[-1], layout)
+    return "cannot tell" if r.finished is None else "finished" if r.finished else "seen miss"
 
 
 def changed(scored: Iterable[Scored], rule: Rule) -> list[Scored]:
@@ -247,7 +252,7 @@ def print_runs(all_cases: Sequence[Case], scored: Sequence[Scored], everything: 
         s = by[c.run.last]
         early = s.readings[Rule.CANNOT_TELL].frame
         print(
-            f"{c.name:<40}{'finished' if c.label else 'missed':<10}{last_frame(s):<13}"
+            f"{c.name:<40}{'finished' if c.label else 'missed':<10}{last_frame(c):<13}"
             f"{'refuses' if oc.reader_refusal(c.course) else 'reads':<9}"
             f"{'-' if early is None else f'in at f{early}':<16}"
             + "".join(f"{s.labels[r].label.value:<18}" for r in RULES)

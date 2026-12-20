@@ -740,3 +740,4 @@ TASK-OPEN s59-t61 base=b0f81eb scope=scripts/night.py,tests/test_night.py,script
 TASK-OPEN s59-t62 base=f9b9f2f scope=allostatik/knowledge/docs/s59-hidden-goal-twins.md,tests/test_probe_twins.py
 TASK-CLOSED s59-t60 DONE
 TASK-CLOSED s59-t61 DONE
+TASK-CLOSED s59-t62 DONE

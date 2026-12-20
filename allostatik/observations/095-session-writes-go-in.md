@@ -1,0 +1,1 @@
+95. **Session writes go in before a `TASK-OPEN`.** (candidate, s56) D132 and D133 sat uncommitted in `decisions.md` when s56-t1 opened, and `task_check` counts every changed file since the open commit, so the open had to be redone on top of a session commit. *How to apply:* commit any session-level record write before appending a task's `TASK-OPEN`.

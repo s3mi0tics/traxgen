@@ -1,0 +1,1 @@
+94. **Agent worktrees outlive their session, locked to its process.** (candidate, s56) s55's 23 worktrees were locked by its subagents to the Claude process, and `/clear` keeps that process alive, so the s56 open inherited the locks and a DIRTY start. *How to apply:* the close removes every agent worktree whose branch is merged, before `CLOSED`.

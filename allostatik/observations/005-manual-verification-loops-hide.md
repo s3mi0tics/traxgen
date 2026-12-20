@@ -1,0 +1,1 @@
+5. **Manual verification loops hide silent failure modes — automate the loop.** The Mac→iPhone clipboard silently re-pasting a stale share code invalidated most of a session's observations. One firing, but severe enough that it's already locked as a decision (harness-only render verification — see `decisions.md`); tracked here for the general pattern beyond rendering.

@@ -1,0 +1,1 @@
+101. **Frame times exist only from s55-t59 on.** (candidate, s57) 15 of the 18 hidden-goal runs on disk carry no `frame_times` (s57-t20), and 171 runs no tap clock (s57-t13), so any question about frame spacing or run length can use only newer runs. Related to #75.

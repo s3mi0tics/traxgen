@@ -1,0 +1,1 @@
+| Upload error model | Rich exception hierarchy per failure mode | Callers can distinguish transport vs server vs malformed-response; note upload endpoint doesn't validate payloads, so 4xx/5xx paths are defensive |

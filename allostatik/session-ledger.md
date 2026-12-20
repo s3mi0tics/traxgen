@@ -738,3 +738,4 @@ TASK-CLOSED s59-t55 DONE
 TASK-OPEN s59-t60 base=f253dc9 scope=scripts/probe_step_sample.py,tests/test_probe_step_sample.py,scripts/night_plans/s59-step-sample.json
 TASK-OPEN s59-t61 base=b0f81eb scope=scripts/night.py,tests/test_night.py,scripts/night_coverage.py,tests/test_night_coverage.py,scripts/label_corrections.py,tests/test_label_corrections.py,traxgen/trail.py,tests/test_trail.py,scripts/deliver.py,README.md
 TASK-OPEN s59-t62 base=f9b9f2f scope=allostatik/knowledge/docs/s59-hidden-goal-twins.md,tests/test_probe_twins.py
+TASK-CLOSED s59-t60 DONE

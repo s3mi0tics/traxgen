@@ -1,0 +1,16 @@
+# s59-t56 — a live night on today's merges: the step-down rule in hand-outs, the bucket rules, the battery reading
+
+**Status:** open
+
+## Open (written before the work)
+
+- **Goal:** Run `scripts.night` overnight on mains power from a worktree pinned to main, on a repeating plan of deliver rounds (cover, levels, rails, plain, with-climb, palette), so every merge of 2026-12-19 meets the live app: the step-down rule (s59-t45), a seen finish under a level in the bucket (s59-t30), verified needs VALID (s59-t53), the switch-circle check (s59-t51), the power reading and battery stop (s59-t50), the launch settle (s59-t48). Then read the night: its report, and how many hand-outs hold a raised pad beside a lower piece and how each played.
+- **Scope:** `scripts/night_plans/s59-overnight.json`, `allostatik/knowledge/docs/s59-overnight-night.md`
+- **Budget:** the night's window, to 07:00 on 2026-12-20; up to 750 uploads (D132); no CPU-heavy work beside the emulator.
+- **Done check:**
+  1. *Step:* the plan file; the night started from a pinned worktree after `pmset -g batt` reads AC and the full suite passes on the pinned commit; after it ends, `night_report` and a count of the hand-outs the step-down rule made possible, each with its label.
+  2. *True after:* the night's record says how it ended and why; every hand-out is verified or carries the bucket mark; each round's power reading is in night.json; the note lists the step-rule hand-outs and whether each was seen to finish.
+  3. *Miss cases:* a night left running on battery; a stop read as a pass; step-rule hand-outs counted from the plan's intent instead of from each handed-out course's own bytes; a grader alarm restarted past.
+  4. *Reads:* night.json, each round's deliver.json and frames; `scripts.night_report`; `traxgen.track_graph` for the pad step in each handed-out course.
+  5. *Check:* `night_report` quoted; the count's command named in the note.
+- **Outcomes declared before any live run:** (a) Expected: the window ends the night (exit 0); every deliver round plays, meets its minimum and passes its grader checks; each round records `AC` power; hand-outs that hold a raised pad beside a lower piece's closed side are seen to finish (verified), or are in the bucket for a hidden goal. (b) A grader alarm (exit 5): the control rendered wrong or a planted miss would be handed out; the night stays stopped, the round's frames are read offline, and nothing is restarted until the cause is named. (c) A round's minimum missed twice (exit 6): one of today's stricter labels (s59-t30, t53) or the search under the new rules no longer fills that round; the round and the rejected labels are listed. (d) Three dead boots that an hour's swap wait does not clear (exit 4): each has its recorded cause; the causes are tallied against s59-t31's census. (e) Two planted checks that did not load (exit 7): the codes and screens are listed. (f) On battery before a boot (exit 8): the charger is off; the night stays stopped. (g) A step-rule hand-out seen to miss (rejected, 'seen to miss', never handed out): the rule's closed-side half is wrong for that piece or height; the code and shape go to Colby with the frames, and the rule is not changed tonight.

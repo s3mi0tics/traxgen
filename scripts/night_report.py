@@ -15,7 +15,8 @@ ended (a dead boot with its cause, a planted check that did not load with its co
 screen, s59-t33) and the power reading before its boot (s59-t50), the codes
 (verified first, one per line, each once however many rounds list it; a code in one
 of Colby's buckets followed by `goal hidden` or `switch one marble`, s59, read from
-night.json when its round's folder is gone), under the codes count a `REPEAT:` line
+night.json when its round's folder is gone; a stored label `label_corrections` corrects
+is reported corrected and says so, s59-t54), under the codes count a `REPEAT:` line
 for each code two or more of the night's rounds handed out (s59-t28; `--also` folders
 are not rounds), coverage of the placements the search can make, uploads, boots, each
 swap wait after three dead boots (s59), the stop reason, and the night's tokens
@@ -36,6 +37,7 @@ from datetime import datetime
 from pathlib import Path
 
 from scripts import night_coverage, night_tokens
+from scripts.label_corrections import Correction, reported_label
 from scripts.night import BOOTED, Outcome, count_uploads, gb, power_words, resolve_path
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 
@@ -65,6 +67,7 @@ class Folder:
 class Report:
     codes: dict[str, str] = field(default_factory=dict)  # code -> label, first seen wins
     marks: dict[str, frozenset[str]] = field(default_factory=dict)  # code -> its buckets
+    corrected: dict[str, Correction] = field(default_factory=dict)  # s59-t54
     courses: list[night_coverage.HandedOut] = field(default_factory=list)
     lines: list[str] = field(default_factory=list)
     uploads: int = 0
@@ -92,6 +95,22 @@ def read_folder(path: Path) -> Folder:
     return Folder(path, manifest, count_uploads(path), booted=manifest is not None)
 
 
+def add_code(report: Report, code: str, stored: str, marks: frozenset[str]) -> None:
+    """One code's label and marks, with its correction applied (s59-t54)."""
+    label, fix = reported_label(code, stored)
+    report.codes[code] = label
+    report.marks[code] = (marks | {GOAL_HIDDEN}) if fix and fix.goal_hidden else marks
+    if fix:
+        report.corrected[code] = fix
+
+
+def code_line(report: Report, code: str, label: str) -> str:
+    """`CODE  label, marks`, and what a corrected label was stored as and on whose word."""
+    fix = report.corrected.get(code)
+    note = f" (corrected from {fix.stored}: {fix.decided_by})" if fix else ""
+    return f"{code}  {label}{night_coverage.mark_words(report.marks[code])}{note}"
+
+
 def add_codes(report: Report, manifest: dict) -> None:
     """The folder's handed-out codes, each once; a code's label and marks are its first
     sighting's."""
@@ -101,8 +120,8 @@ def add_codes(report: Report, manifest: dict) -> None:
     for code in manifest.get("delivered", []):
         if code in report.codes:
             continue
-        report.codes[code] = UNVERIFIED if code in unverified else VERIFIED
-        report.marks[code] = frozenset(m for m, codes in marked.items() if code in codes)
+        add_code(report, code, UNVERIFIED if code in unverified else VERIFIED,
+                 frozenset(m for m, codes in marked.items() if code in codes))
         if code in rows:
             # A row whose route cannot be read still counts as a code.
             with contextlib.suppress(KeyError, ValueError, TypeError):
@@ -144,10 +163,13 @@ def round_line(r: dict) -> str:
     if "probe" in r:
         return probe_line(r)
     handed = r.get("handed_out", [])
-    verified = sum(1 for h in handed if h.get("label") == VERIFIED)
+    labels = [reported_label(h["code"], h.get("label", "")) for h in handed]
+    verified = sum(1 for label, _ in labels if label == VERIFIED)
+    fixed = sum(1 for _, fix in labels if fix)
+    corrected = f", {fixed} corrected" if fixed else ""
     met = {True: "met", False: "MISSED", None: "not judged"}[r.get("met")]
     return (f"  round {r['index']} {r['name']}: {r['outcome']}{why(r)}, {len(handed)} handed "
-            f"out ({verified} verified), declared {r['min_handed_out']}: {met}; "
+            f"out ({verified} verified{corrected}), declared {r['min_handed_out']}: {met}; "
             f"{r['uploads']} uploads, {r['seconds'] / 60:.0f} min{power(r)}")
 
 
@@ -234,8 +256,7 @@ def build(night_folder: Path, also: list[Path], *, wanted: Callable[[], set] | N
     # night.json.
     for h in night.get("handed_out", []):
         if h["code"] not in rep.codes:
-            rep.codes[h["code"]] = h["label"]
-            rep.marks[h["code"]] = night_coverage.marks_of(h)
+            add_code(rep, h["code"], h["label"], night_coverage.marks_of(h))
 
     ordered = sorted(rep.codes.items(), key=lambda kv: kv[1] != VERIFIED)
     n_ver = sum(1 for _, lab in ordered if lab == VERIFIED)
@@ -243,11 +264,11 @@ def build(night_folder: Path, also: list[Path], *, wanted: Callable[[], set] | N
     switch = sum(SWITCH_ONE_MARBLE in m for m in rep.marks.values())
     out.append(f"codes: {len(ordered)} ({n_ver} verified, {len(ordered) - n_ver} unverified valid"
                + (f", {hidden} of them {MARKS[GOAL_HIDDEN]}" if hidden else "")
-               + (f"; {switch} {MARKS[SWITCH_ONE_MARBLE]}" if switch else "") + ")")
+               + (f"; {switch} {MARKS[SWITCH_ONE_MARBLE]}" if switch else "")
+               + (f"; {len(rep.corrected)} corrected" if rep.corrected else "") + ")")
     out += [f"REPEAT: {code} handed out in rounds {', '.join(map(str, sorted(rounds)))}"
             for code, rounds in rounds_of.items() if len(rounds) > 1]
-    out += [f"{code}  {lab}{night_coverage.mark_words(rep.marks[code])}"
-            for code, lab in ordered]
+    out += [code_line(rep, code, lab) for code, lab in ordered]
     out.append(coverage_line(rep.courses, wanted))
     out.append(f"uploads: {rep.uploads} (cap {night.get('upload_cap', '?')})")
     unloaded = (f", {rep.checks_not_loaded} with a planted check not loaded"

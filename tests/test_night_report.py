@@ -148,6 +148,29 @@ def test_a_gone_round_folder_keeps_its_codes_marks_from_night_json(tmp_path: Pat
     assert "CCCCCCCCCC  unverified valid" in lines
 
 
+@pytest.mark.parametrize("folder_gone", [False, True])
+def test_a_corrected_code_is_reported_in_the_bucket_and_says_so(
+    tmp_path: Path, folder_gone: bool,
+) -> None:
+    """Colby's call 15 (s59-t54): TV7WBR7QUI is stored verified and reported unverified
+    valid, goal hidden, with the correction named; the plain code keeps its label. Read
+    from deliver.json, and from night.json alone once the round's folder is gone."""
+    f1 = deliver_folder(tmp_path, "r1", ["TV7WBR7QUI", "AAAAAAAAAA"])
+    rounds = [round_entry(1, "cover", f1, [("TV7WBR7QUI", "verified"),
+                                           ("AAAAAAAAAA", "verified")])]
+    night = night_folder(tmp_path, rounds, STOP)
+    if folder_gone:
+        shutil.rmtree(f1)
+    lines = run(night, tmp_path)
+    assert ("codes: 2 (1 verified, 1 unverified valid, 1 of them goal hidden; "
+            "1 corrected)") in lines
+    assert ("TV7WBR7QUI  unverified valid, goal hidden "
+            "(corrected from verified: Colby's call 15, 2026-12-19)") in lines
+    assert "AAAAAAAAAA  verified" in lines
+    assert any("2 handed out (1 verified, 1 corrected)" in ln for ln in lines)
+    assert json.loads((night / "night.json").read_text())["handed_out"][0]["label"] == "verified"
+
+
 def test_a_code_handed_out_by_two_rounds_is_flagged_under_the_codes_count(
     tmp_path: Path,
 ) -> None:

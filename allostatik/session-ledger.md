@@ -720,3 +720,4 @@ TASK-CLOSED s59-t52 DONE
 TASK-OPEN s59-t53 base=9561fdf scope=traxgen/trail.py,tests/test_trail.py,tests/test_deliver.py,tests/test_render_course_script.py,tests/test_eval_hidden_miss.py,tests/test_probe_hidden_miss.py
 TASK-OPEN s59-t54 base=1d77ddc scope=scripts/label_corrections.py,tests/test_label_corrections.py,scripts/night_report.py,tests/test_night_report.py
 TASK-OPEN s59-t55 base=feaf869 scope=scripts/probe_twins.py,tests/test_probe_twins.py,allostatik/knowledge/docs/s59-hidden-goal-twins.md,scripts/night_plans/s59-twins.json
+TASK-CLOSED s59-t53 DONE

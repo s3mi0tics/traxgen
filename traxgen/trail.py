@@ -827,12 +827,14 @@ def label_run(
     no frame), whatever the trail and rules say, since nothing was seen to fail.
     Rejected when the run had not ended by the last frame (the burst's other UNJUDGED).
     Rejected when a trail is seen to end outside every goal. Verified when the trail is
-    seen to end in a goal in the last frame, or in an earlier one (`read_run`) on a
-    course the rules call VALID: earlier frames only upgrade an unverified-valid course,
-    never one the rules refuse. Otherwise the reader cannot tell, and the course is
-    unverified valid only when the graph checker calls it VALID (`rules`); without a
-    VALID verdict, or with no button reading, it is rejected. An unverified-valid course
-    whose reading is `goal_hidden` carries the mark. The burst never decides.
+    seen to end in a goal, in the last frame or an earlier one (`read_run`), on a course
+    the rules call VALID: the camera and the rules must agree (Colby's s59 call 14; before
+    s59-t53 a last-frame finish verified with no rules asked). A seen finish the rules do
+    not call VALID falls through to the labels below. Otherwise the reader cannot tell,
+    and the course is unverified valid only when the graph checker calls it VALID
+    (`rules`); without a VALID verdict, or with no button reading, it is rejected. An
+    unverified-valid course whose reading is `goal_hidden` carries the mark. The burst
+    never decides.
     """
     said = f"burst says {burst.status.value}"
     if placement is not None and placement != "active":
@@ -844,7 +846,7 @@ def label_run(
     if trail is not None and trail.finished is False:
         return RunLabel(FinishLabel.REJECTED, f"seen to miss: {trail.reason}", said)
     valid = rules is not None and rules.status is TrackStatus.VALID
-    if trail is not None and trail.finished is True and (trail.frame is None or valid):
+    if trail is not None and trail.finished is True and valid:
         return RunLabel(FinishLabel.VERIFIED, trail.reason, said)
     why = trail.reason if trail is not None else "no course file given"
     if rules is None:

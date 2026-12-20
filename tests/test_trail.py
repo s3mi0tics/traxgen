@@ -697,6 +697,25 @@ def test_earlier_frames_verify_only_a_course_the_rules_call_valid() -> None:
     assert label_run(seen, MISS, placement="active", rules=INVALID).label is FinishLabel.REJECTED
 
 
+@pytest.mark.parametrize(
+    ("rules", "why"),
+    [
+        (INVALID, "rules say invalid"),
+        (TrackVerdict(TrackStatus.UNMEASURED, "no rule for this step"), "rules say unmeasured"),
+        (None, "no track rules"),
+    ],
+)
+def test_a_last_frame_finish_verifies_only_a_course_the_rules_call_valid(rules, why) -> None:
+    """Colby's s59 call 14 (s59-t53): the camera and the rules must agree, in plain view
+    as under a level (s59-t30). Before, a last-frame finish verified with no rules asked."""
+    seen = TrailReading(True, "1 of 1 trails end in a goal")
+    assert seen.frame is None
+    assert label_run(seen, HIT, placement="active", rules=VALID).label is FinishLabel.VERIFIED
+    got = label_run(seen, HIT, placement="active", rules=rules)
+    assert got.label is FinishLabel.REJECTED
+    assert why in got.reason and "1 of 1 trails end in a goal" in got.reason
+
+
 # One pad, one goal; the synthetic trail is drawn in explicit screen pixels near it.
 ONE = TrailLayout((("A", (-3, 2)),), ((-2, 3),))
 GOAL = screen_point((-2, 3))

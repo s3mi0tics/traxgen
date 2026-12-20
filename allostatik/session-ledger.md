@@ -724,3 +724,4 @@ TASK-CLOSED s59-t53 DONE
 TASK-CLOSED s59-t51 DONE
 TASK-CLOSED s59-t54 DONE
 TASK-OPEN s59-t56 base=6fa3732 scope=scripts/night_plans/s59-overnight.json,allostatik/knowledge/docs/s59-overnight-night.md
+TASK-OPEN s59-t57 base=b157622 scope=scripts/swap_evidence.py,tests/test_swap_evidence.py

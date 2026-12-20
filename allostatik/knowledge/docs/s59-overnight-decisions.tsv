@@ -54,3 +54,4 @@ time	what	why	evidence	result
 21:23	RULED by Colby and MERGED: the step-down rule (s59-t45)	Colby approved the AI's pick: "merge it"	merge bc415ee; 2225 affected tests passed	step rule on main; s60-unknowns.md on main now says 22 boards
 21:28	RULED by Colby: merge s58-t56 once refit on today's main	Colby approved the AI's pick: "merge"; s59-t51 opened; conflict was one docstring	track_graph tests 182 passed on the merge; verdict comparison running	merges to main only on 0 changed verdicts
 21:31	RULED by Colby and DONE: eight branches closed as archive tags	Colby approved the AI's pick: "close all eight"	each tag checked equal to its branch before git branch -D	archive/s54-* (7) and archive/s59-t9
+21:39	RULED by Colby and DONE: the state search closed (s59-t52)	Colby approved the AI's pick: "sure"	s59-t38 sample: the 15 second-marble courses all decided by the step rule	archive/s59-t17, archive/s58-t48, archive/s58-t60, archive/s58-t66

@@ -733,3 +733,4 @@ STEP convert 4/8 [on branch s59-conversion]
 STEP convert 5/8 [on branch s59-conversion]
 TASK-OPEN s59-t58 base=7ca6237 scope=allostatik/knowledge/docs/s59-lanes-readiness.md
 TASK-CLOSED s59-t58 DONE
+TASK-OPEN s59-t59 base=3bad62e scope=scripts/probe_second_marble.py,tests/test_probe_second_marble.py,scripts/night_plans/s59-second-marble.json,allostatik/knowledge/docs/s59-second-marble.md

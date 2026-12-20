@@ -1,0 +1,80 @@
+[
+  {
+    "name": "twins-controls-flat",
+    "probe": [
+      "JLD9WUDPN6",
+      "RXIZOC6HAT",
+      "PEM5A8ZWZU",
+      "ACDUHMUZKL",
+      "F5BOBXXB8A",
+      "4N7PWOMKL7",
+      "8PJZPHM8HP",
+      "X5KOC7DOAW",
+      "MUP3VGIHY4",
+      "7MDU2A6WI5"
+    ],
+    "runs": 1,
+    "judge": "scripts.probe_twins --judge controls-flat",
+    "declared": "Each pair is a course handed out verified, flat or with rails, and a twin: the same course turned on the board (60, 120, 180, 240 and 300 degrees, one angle per course), the original played just before its twin. Declared for every pair: both finish, one trail ending in the goal. A twin that reads missed, or whose play button is pale, beside an original that finished says a turn changes what the app plays or what the reader reads: twins verify nothing. An original that does not read as it is known to voids its pairs: it says nothing about a twin. A twin the reader cannot tell, or that never played, is no pass: only a twin read finished can stand in for its original."
+  },
+  {
+    "name": "twins-controls-level",
+    "probe": [
+      "PVCBBSSJ47",
+      "EATCBT7X7G",
+      "XLR2PX72ZA",
+      "JQAOFUC5K8",
+      "NYY6VPYUWM",
+      "Q2Z9GQ6QBW",
+      "3QVD26IUAY",
+      "WWJ8OBU9EK",
+      "AMZOSGFDGO",
+      "9SJW2ZA42P",
+      "3H7NIDBHPC"
+    ],
+    "runs": 1,
+    "judge": "scripts.probe_twins --judge controls-level",
+    "declared": "Three originals are level courses handed out verified (a DROP, a SPIRAL, the funnel, each over a CATCH), each played just before its two twins: one turned 120 degrees, one 180. Declared for each of those pairs: both finish, the trail out of the CATCH ending in the goal. The fourth original is deliver's planted level miss (9SJW2ZA42P, its goal in view), played before its twin at 240 degrees. Declared: both read missed, a trail ending outside the goal; a twin that reads finished there says a turn can make a finish, and twins verify nothing. At 120 and 240 degrees the level keeps its three corners (NE, W, SE). At 180 it stands on the other three (SW, E, NW), where no course built here has stood. A pale play button on the 180 twins alone says the app refuses a level on those corners: then only twins at 120 and 240 degrees can verify. A twin that reads missed beside an original that finished says the turn changes the play: no level twin verifies anything, and every course in the goal-hidden bucket is a level course. An original that does not read as it is known to voids its pairs: it says nothing about a twin. A twin the reader cannot tell, or that never played, is no pass: only a twin read finished can stand in for its original."
+  },
+  {
+    "name": "twins-bucket",
+    "probe": [
+      "SI7CVUGE7F",
+      "KEFKLJ7PWO",
+      "HVJME5FVCV",
+      "EBR8M8C8LL",
+      "AQNBHFD6BM",
+      "YISEUA96ZJ",
+      "BWZO2ENQ9T",
+      "YT4A9TV4UK",
+      "TN8JZOT7SO",
+      "NXES54XAFM",
+      "RIC8GKOU9D",
+      "48OQNACVA2"
+    ],
+    "runs": 1,
+    "judge": "scripts.probe_twins --judge bucket",
+    "declared": "Each code is a twin of a deliver course in the goal-hidden bucket: the rules call the original VALID and the camera could not see its goal. In the twin the reader sees the goal. Declared for every twin: finished, a trail ending in the goal. This round counts only if every pair of controls-level at the twin's angle passed. With the controls passed, a twin that reads finished is the first sight of its original's ending, and a twin that reads missed says the original misses too: the rules pass a course that does not finish. A pale button, no run or a twin the reader cannot tell verifies nothing."
+  },
+  {
+    "name": "twins-height",
+    "probe": [
+      "V5DZNDXLPC",
+      "OCAU7YPZEU",
+      "L8QWW8JVYF",
+      "YAKZK3KVA9",
+      "E3VPDI9NDI",
+      "MMHCZVEDN6",
+      "F5WFRCWE6I",
+      "T2N64WYQPI",
+      "285M2DOGQR",
+      "P2SRG34ZUM",
+      "LMI73AMW2Z",
+      "B5F4WDFCRL",
+      "NWE6JK2ZGV"
+    ],
+    "runs": 1,
+    "judge": "scripts.probe_twins --judge height",
+    "declared": "Each code is a twin of a height board whose goal is hidden and whose ending is known from the burst and the frames (s55-t26, t28). Declared: the twins of the 10 known finishes read finished. The twins of the 3 known misses (drop_side2_rail, spiral_side5_rail, three_entrance_funnel_side0_rail: a rail rising 1, the marble bounces back) read missed or cannot tell, never finished. A known miss whose twin reads finished says a twin can finish where its original does not: twins verify nothing. A known finish whose twin reads missed says a turn changes the play, or the old label was wrong. A pale button or no run says nothing."
+  }
+]

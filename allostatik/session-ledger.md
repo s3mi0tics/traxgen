@@ -716,3 +716,4 @@ TASK-CLOSED s59-t49 DONE
 TASK-CLOSED s59-t50 DONE (on branch s59-t50; merges on Colby's yes: a new D132 stop rule)
 TASK-OPEN s59-t51 base=3eb7a9e scope=traxgen/track_graph.py,tests/test_track_graph.py
 TASK-OPEN s59-t52 base=9abe556 scope=allostatik/knowledge/task_reports/
+TASK-CLOSED s59-t52 DONE

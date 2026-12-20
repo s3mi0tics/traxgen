@@ -281,12 +281,30 @@ def check_cites(boots: tuple[Boot, ...], unread: tuple[Unread, ...],
     absent: list[str] = []
     cites = [c for b in boots for c in b.cites] + [c for u in unread for c in u.cites]
     for path, quote in cites:
-        file = root / path
-        if not file.exists():
+        text = cited_text(root, path)
+        if text is None:
             absent.append(path)
-        elif quote not in file.read_text(errors="replace"):
+        elif quote not in text:
             missing.append(f"{path}: {quote!r}")
     return missing, sorted(set(absent))
+
+
+# The record's three shared files, each a folder of entry files once the record is
+# converted (`workflow.md` Part 1, *The record's two shapes*).
+RECORD_FILES = ("allostatik/log.md", "allostatik/decisions.md", "allostatik/observations.md")
+
+
+def cited_text(root: Path, path: str) -> str | None:
+    """The text a cite is looked for in; None when nothing is there to read. A record
+    file that is gone is read from its folder's entry files (s59-t57): a quote cited in
+    `allostatik/log.md` sits in one file of `allostatik/log/` after the conversion."""
+    file = root / path
+    if file.exists():
+        return file.read_text(errors="replace")
+    folder = root / path.removesuffix(".md")
+    if path in RECORD_FILES and folder.is_dir():
+        return "\n".join(f.read_text(errors="replace") for f in sorted(folder.glob("*.md")))
+    return None
 
 
 def fmt_counts(c: Counter[Outcome]) -> str:

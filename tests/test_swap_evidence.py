@@ -69,6 +69,38 @@ def test_check_cites_names_a_quote_its_file_does_not_hold(tmp_path: Path) -> Non
     assert absent == ["gone.md"]
 
 
+def test_a_record_file_that_became_a_folder_is_read_from_its_entries(tmp_path: Path) -> None:
+    """s59-t57: after the record conversion `allostatik/log.md` is the folder `log/`."""
+    log = tmp_path / "allostatik" / "log"
+    log.mkdir(parents=True)
+    (log / "s58-retired.md").write_text("11-30, 4 boots, 3 good\n")
+    (log / "s57-outcomes.md").write_text("another entry\n")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "x.md").write_text("not the record\n")
+    rows = (Boot("x", "t", C, 3.3, 0, None, None,
+                 (("allostatik/log.md", "4 boots, 3 good"),
+                  ("allostatik/log.md", "no such words"),
+                  ("allostatik/decisions.md", "q"),
+                  ("docs.md", "not the record"))),)
+    missing, absent = check_cites(rows, (), root=tmp_path)
+    assert missing == ["allostatik/log.md: 'no such words'"]
+    # decisions.md has neither file nor folder; docs.md is no record file, so its
+    # folder is never read for it.
+    assert absent == ["allostatik/decisions.md", "docs.md"]
+
+
+def test_a_record_file_that_is_present_is_read_as_before(tmp_path: Path) -> None:
+    (tmp_path / "allostatik" / "log").mkdir(parents=True)
+    (tmp_path / "allostatik" / "log" / "s1-outcomes.md").write_text("only in the folder\n")
+    (tmp_path / "allostatik" / "log.md").write_text("in the file\n")
+    rows = (Boot("x", "t", C, 3.3, 0, None, None,
+                 (("allostatik/log.md", "in the file"),
+                  ("allostatik/log.md", "only in the folder"))),)
+    missing, absent = check_cites(rows, (), root=tmp_path)
+    assert missing == ["allostatik/log.md: 'only in the folder'"]
+    assert absent == []
+
+
 def test_every_cited_quote_is_in_its_file() -> None:
     missing, absent = check_cites(BOOTS, UNREAD)
     assert missing == []

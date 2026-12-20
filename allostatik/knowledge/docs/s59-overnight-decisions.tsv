@@ -51,3 +51,4 @@ time	what	why	evidence	result
 21:14	RULED by Colby: the grader changes stay on main	Colby approved the AI's pick: "keep" (2026-12-19), answering the 17:36 FLAG	s59-colby-calls.md Morning answers row 6	t39/t41/t37/t40 stay; no revert
 21:15	RULED by Colby: 6a, earlier frames never verify a hidden goal	Colby approved the AI's pick: "for now just keep it in the bucket"; idea for later: multiple layered runs	s59-colby-calls.md Morning answers row 7	E6YBPSFZ9B stays in the bucket; no change
 21:19	RULED by Colby and MERGED: 6b, a seen finish under a level goes to the bucket	Colby approved the AI's pick: "buckket"	merge 51736e6; 2049 affected tests passed	s59-t30 on main; branch can be deleted
+21:23	RULED by Colby and MERGED: the step-down rule (s59-t45)	Colby approved the AI's pick: "merge it"	merge bc415ee; 2225 affected tests passed	step rule on main; s60-unknowns.md on main now says 22 boards

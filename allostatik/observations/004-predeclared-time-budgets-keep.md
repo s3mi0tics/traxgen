@@ -1,0 +1,1 @@
+4. **Pre-declared time budgets keep exploratory work honest.** The 2026-04-24 session's 4-hour app-integration budget forced a clean "stop when we've won" at ~2 hours and would have given a principled abort if cert-pinning had blocked. One firing; PLAN.md explicitly flags it as worth repeating for reverse-engineering work with capped upside.

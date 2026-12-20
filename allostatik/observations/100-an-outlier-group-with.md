@@ -1,0 +1,1 @@
+100. **An outlier group with a gap before it is its own population.** (candidate, s57) Corpus rails past their drop limit: 14 rails 16-29 past, none 1-15 past (s55-t71, s57-t9 over 700 courses). *How to apply:* look for the gap before fitting a rule to the outliers.

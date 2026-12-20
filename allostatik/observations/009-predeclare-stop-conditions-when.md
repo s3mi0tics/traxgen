@@ -1,0 +1,1 @@
+9. **Pre-declare stop conditions when the failure mode is predictable.** "If X happens, we stop — pushing through requires explicit argument." Applied proactively 2026-04-24 (the TLS-error rule for the iOS retry); sibling of #4's time budgets. One deliberate firing.

@@ -1,0 +1,1 @@
+| Migration classification (2026-07-22) | `docs/PLAN.md` = fold-in → archive; `.cursorrules` = live (code conventions, pointed at); root README = live; `docs/refs/` = live (Layer-3 corpus); CLAUDE.md = rewritten as adapter over `allostatik/` | One source of truth per domain; the required migrate-branch record |

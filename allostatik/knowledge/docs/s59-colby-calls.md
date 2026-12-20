@@ -15,7 +15,7 @@ The ten calls from `s58-decisions-for-colby.md`, asked one at a time on 2026-12-
 | 9 | Race mode on the table or app only | Neither yet. Finish the rules for ordinary courses first, then derive the race modes, table races from the set included. | Colby overruled the AI (AI's pick: app only, then race boards from the set tonight): "there are other types of goals including one that has three entries." / "lets figure out the non race mode everything first and then we can derive the race modes." | Nothing tonight. s58-t9's "a race needs three launch pads" missed D106 (one pad releases one marble per exit) and the set's other goals. |
 | 10 | Small level against `transparent_levels` (#46) | Keep D131. | Colby approved the AI's pick: "agree" | None. |
 
-## Morning answers (2026-12-17 to 18)
+## Morning answers (2026-12-17 to 19)
 
 The twelve items waiting in `Claude outputs/traxgen-s59-morning-report-2026-12-17.md`, asked one at a time.
 
@@ -26,3 +26,4 @@ The twelve items waiting in `Claude outputs/traxgen-s59-morning-report-2026-12-1
 | 3 | The second-wait guard on the swap rule (s59-t11) | Keep it. | Colby approved the AI's pick: "for question 3 keep it." | None; it is on main. |
 | 4 | A planted level miss that never plays: dead boot or grader alarm (s59-t1) | Neither as a blanket rule: find the cause. Each dead boot records its cause from the boot's first failure; whole-boot causes stay dead boots and feed the swap rule; a planted check that won't load while the control played is its own outcome, and two in a row stop the night; then test waiting for the screen to settle before launch. | Colby: "I dont know there are various reasons a boot can die it should be determined"; then Colby approved the AI's pick: "yes" | s59-t31's census (`s59-dead-boot-causes.md`); s59-t33 builds the cause record and the rule; a launch-settle test follows. |
 | 5 | A never-played course labelled `rejected` (s58-t67, s59-t2's proposal) | Yes: a new label `not played`, never handed out; merge after the fresh reviewer passes branch `s59-t26`. | Colby approved the AI's pick: "yeds" | Merge `s59-t26`. |
+| 6 | Grader changes merged on 2026-12-18 without Colby's gate (D132 (3)): basins read where drawn (s59-t39, t41); a planted check that never ran is not a pass (s59-t37, t40) | Keep them on main. | Colby approved the AI's pick: "keep" | None; they are on main. The close records the breach of the gate as well as the ruling. |

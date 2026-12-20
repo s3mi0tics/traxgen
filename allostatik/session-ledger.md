@@ -726,3 +726,8 @@ TASK-CLOSED s59-t54 DONE
 TASK-OPEN s59-t56 base=6fa3732 scope=scripts/night_plans/s59-overnight.json,allostatik/knowledge/docs/s59-overnight-night.md
 TASK-OPEN s59-t57 base=b157622 scope=scripts/swap_evidence.py,tests/test_swap_evidence.py
 TASK-CLOSED s59-t57 DONE
+STEP-BLOCKED convert 1/8 main is ahead of origin and the archived branches are still on GitHub: both wait for a push, which is not this session's; every local branch is archived but the two running tasks, which write no record file
+STEP convert 2/8 [on branch s59-conversion]
+STEP convert 3/8 [on branch s59-conversion]
+STEP convert 4/8 [on branch s59-conversion]
+STEP convert 5/8 [on branch s59-conversion]

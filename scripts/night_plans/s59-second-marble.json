@@ -1,0 +1,30 @@
+[
+  {
+    "name": "held",
+    "probe": [
+      "7A24BZEBQ7",
+      "B8I9T37PE5",
+      "PKXDWBR8O7",
+      "XDCRT4KEWP",
+      "P3V3PFB7OJ",
+      "4YJ6LLHE4Z"
+    ],
+    "runs": 2,
+    "judge": "scripts.probe_second_marble --judge held",
+    "declared": "The near marble steps from the pad into the switch by the branch its lever closes; the far marble comes round by a CURVE, a flat 2-cell rail and a CURVE to the open branch; the goal is behind the stem. The state search (archive/s59-t17) says the orders disagree. Near marble first: it is held in the switch, and what the far marble then does is unmeasured. Far marble first: both end in the goal. Inferred, not measured here: the near marble is first (1 cell against 4; s48-t4's 8WL7RXS9H4 had the same distances). So each board is declared: the near marble outside the goal, the far marble any. Both marbles in the goal on a board says either the far marble won the lever or a held marble is let go when another passes: the frames say which, and letting go is a rule the search does not have. The far marble outside the goal says a held marble blocks the switch. Two runs of one board that end differently say the order is not fixed, and no rule can decide that shape"
+  },
+  {
+    "name": "backward",
+    "probe": [
+      "P8RU6YGOZK",
+      "K6LRC5IOFO",
+      "6HNDD93L5X",
+      "VGB4GX2NIP",
+      "7NADZ88KK2",
+      "ZNXHXQ78JY"
+    ],
+    "runs": 2,
+    "judge": "scripts.probe_second_marble --judge backward",
+    "declared": "The near marble steps from the pad into the switch by its open branch and leaves by the stem, back up the route toward the far marble, which comes down it (a CURVE, a flat 2-cell rail, a CURVE) to the stem; the goal is behind the other branch. The state search (archive/s59-t17) says INVALID: every order loses a marble. Near marble first: both end outside the goal, back at the pad. Far marble first: the far marble ends in the goal and the near one is held in the switch. So each board is declared: not both marbles in the goal, and with the near marble first (inferred: 1 cell against 4) neither. Both marbles in the goal on a board says the search's INVALID is wrong for this shape: the two marbles meet head-on on one track, which the search does not model (it has no way to lose or turn a marble on a track, as on 8D9CU5AEY3). Two runs of one board that end differently say the order is not fixed"
+  }
+]

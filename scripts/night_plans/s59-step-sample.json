@@ -1,0 +1,54 @@
+[
+  {
+    "name": "step-sample-valid",
+    "probe": [
+      "NNYED8RR7Q",
+      "YQSFNJONIJ",
+      "JB56G4JXR6",
+      "3HZ5PGALGN",
+      "BVCNXFLSAQ",
+      "4C2H72EQLR",
+      "PJ3DLR5LS2",
+      "5YNXU4UOI9",
+      "F3HUL76UCF",
+      "5FV7CU9M4Y",
+      "KKHZHGEI2X",
+      "OF9MY2H3M3",
+      "5M7LVZZPOO",
+      "DPS8SBMYN5",
+      "5KG2XJ7WX9",
+      "E5WXEP666D",
+      "4L43ODVJB8",
+      "V8O5A4X7EV",
+      "C7EJZMZQVO",
+      "7JYKF7CBWR",
+      "V6BRLQQYYJ",
+      "HECG9JNTUL",
+      "T935CBKSNV",
+      "88OEVMBZ97"
+    ],
+    "runs": 1,
+    "judge": "scripts.probe_step_sample --judge valid",
+    "declared": "Each code is a course the search builds that the step-down rule (s59-t38, merged in s59-t45): a launch pad higher than the piece beside one of its ports, no rail joining them, turned from UNMEASURED to VALID: the lower piece's side to the pad takes no marble in, so the rule reads no connection there. 24 courses over the 20 shapes (lower piece, pad height) in every 97th search course; 7 of those shapes no hand-built board played (a CANNON 2 and 5 up, a THREEWAY's wall 2 and 5 up, a CROSS's wall 5 up, a left switch's wall 5 up, a GOAL_RAIL 7 up). Declared for each: the play button is white and each trail is seen to end in a goal (verified). A course whose goal the camera cannot see is no reading: it says nothing about the rule (none of the 24 has one by the reader's own test). A pale play button, or a trail seen to end outside every goal, says the rule's closed-side half is wrong for that piece and height: the code and its shape go to Colby, and deliver would be handing out courses that do not play. A run that never started, had not ended, or whose trail the reader cannot tell is no reading either way. The burst alone decides nothing"
+  },
+  {
+    "name": "step-sample-invalid",
+    "probe": [
+      "PNDV98O5I7",
+      "FEUOKUC8CP",
+      "EOBV5LC9L8",
+      "DFSLMAX4OK",
+      "CAWDCMAF2D",
+      "BQ3UQ3ZHB8",
+      "K9ELPIWNHR",
+      "RHU398QGP8",
+      "MOIAY6E52D",
+      "K4J6Q3VABF",
+      "PBNA56GS3H",
+      "E2EM8FJWG4"
+    ],
+    "runs": 1,
+    "judge": "scripts.probe_step_sample --judge invalid",
+    "declared": "Each code is a course the search builds that the step-down rule (s59-t38, merged in s59-t45): a launch pad higher than the piece beside one of its ports, no rail joining them, turned from UNMEASURED to INVALID: the lower piece's side to the pad takes a marble in, so the rule says the app refuses the layout. 12 courses, one for each of the 12 shapes in every 97th search course; 3 of those shapes no hand-built board played (a left switch's opening 2 and 5 up, a right switch's opening 2 up). Declared for each: the play button is pale and no marble moves. A white button and a run that plays and finishes says the rule's open-side half is wrong there: a marble steps down into that piece, and the rule refuses courses that play. A white button and a run that plays and misses says the app accepts the layout the rule calls refused. Either goes to Colby with its code and shape. A white button and a run that never started is no reading"
+  }
+]

@@ -52,3 +52,4 @@ time	what	why	evidence	result
 21:15	RULED by Colby: 6a, earlier frames never verify a hidden goal	Colby approved the AI's pick: "for now just keep it in the bucket"; idea for later: multiple layered runs	s59-colby-calls.md Morning answers row 7	E6YBPSFZ9B stays in the bucket; no change
 21:19	RULED by Colby and MERGED: 6b, a seen finish under a level goes to the bucket	Colby approved the AI's pick: "buckket"	merge 51736e6; 2049 affected tests passed	s59-t30 on main; branch can be deleted
 21:23	RULED by Colby and MERGED: the step-down rule (s59-t45)	Colby approved the AI's pick: "merge it"	merge bc415ee; 2225 affected tests passed	step rule on main; s60-unknowns.md on main now says 22 boards
+21:28	RULED by Colby: merge s58-t56 once refit on today's main	Colby approved the AI's pick: "merge"; s59-t51 opened; conflict was one docstring	track_graph tests 182 passed on the merge; verdict comparison running	merges to main only on 0 changed verdicts

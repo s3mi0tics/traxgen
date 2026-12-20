@@ -1,6 +1,6 @@
 # The next unknowns, for the s60 night
 
-Written by s59-t16, 2026-12-17. Every count in the ranking is printed by `uv run python -m scripts.plan_unknowns`. s59-t18 added the paragraph on rails falling into a catch. s59-t32 added the day night's results (2026-12-18) and the follow-up boards. s59-t42 added the boards that test how far the step rule reaches. s59-t44 added boards for the last 8 shapes.
+Written by s59-t16, 2026-12-17. Every count in the ranking is printed by `uv run python -m scripts.plan_unknowns`. s59-t18 added the paragraph on rails falling into a catch. s59-t32 added the day night's results (2026-12-18) and the follow-up boards. s59-t38 added the follow-up results and the step rule built from them. s59-t42 added the boards that test how far the step rule reaches. s59-t43 added their results, on the branch that merges the rule. s59-t44 added boards for the last 8 shapes. s59-t45 added their results.
 
 ## What the day night found
 
@@ -13,7 +13,66 @@ The four boards played on 2026-12-18, in `screenshots/night/20261218-120339`. Ea
 
 One thing the step-down board got wrong. This page said its shape was the search's commonest: a pad 2 up beside a basin, 13 of the 65. That count did not say which side of the basin faces the pad. Counted again with the side, those 13 turn the basin's closed side to the pad. The board turned the basin's open side to it. Only 3 of the 65 do that. So the refusal is real, but it covers 3 courses, not 13. The follow-up boards below test the closed sides.
 
-None of this is a rule yet. Each answer becomes a rule in its own task, after you say yes.
+Each answer becomes a rule in its own task, after you say yes. The step answers are the first: the rule is built on branch `s59-t38` (below). It waits for your yes.
+
+## The step rule (s59-t38)
+
+Built on branch `s59-t38`. Branch `s59-t45` is main with it merged (through `s59-t43`), and with every step board below played. It merges only when you say yes.
+
+The rule, in plain words. A launch pad stands higher than the piece beside one of its ports, and no rail joins them. Look at the lower piece's side that faces the pad.
+
+- That side takes no marble in. The pad sends no marble there. The checker reads it as if the two stood at one height: no connection.
+- That side takes a marble in. The app refuses the layout: the play button stays pale. The checker calls the course invalid.
+
+The rule is measured on 22 boards, all played on 2026-12-18, each once. The rule came from the first six (s59-t32). The other sixteen tested how far it reaches: eight from s59-t42, then eight from s59-t44 for the shapes those left. Each one played as the rule predicted.
+
+| Lower piece, side to the pad | Pad | Code | What the app did | Board |
+|---|---|---|---|---|
+| Basin, open | 2 up | `UZZS7P4JUP` | refused | step-down |
+| Basin, open | 5 up | `G8N55XYU7J` | refused | step-down |
+| Curve, open | 2 up | `UNFJB7TCKU` | refused | step-open |
+| Basin, closed | 2 up | `FAMAHTUWHZ` | finished | step-closed |
+| Curve, closed | 5 up | `JEQ3HSZ7WB` | finished | step-closed |
+| Goal rail, closed | 2 up | `MEQGF78C5P` | finished | step-closed |
+| Switch (right), closed | 2 up | `W7TBQ9GM7M` | finished | generalize-closed |
+| Switch (right), closed | 5 up | `XI2C68LFDJ` | finished | generalize-closed |
+| Curve, closed | 2 up | `6DYRBP6KTV` | finished | generalize-closed |
+| Basin, closed | 5 up | `UI3EYKFXGP` | finished | generalize-closed |
+| Goal rail, closed | 5 up | `PNY899VFEK` | finished | generalize-closed |
+| Threeway, open | 2 up | `A4Y7IGZ9TA` | refused | generalize-open |
+| Cross, open | 5 up | `Z63IVUZ72I` | refused | generalize-open |
+| Curve, open | 5 up | `CCAUOMFJ2F` | refused | generalize-open |
+| Basin, closed | 7 up | `K28BJ44OCN` | finished | remaining-closed |
+| Switch (left), closed | 2 up | `KIQDVEVEX3` | finished | remaining-closed |
+| Basin, closed | 4 up | `2QMB978F6H` | finished | remaining-closed |
+| Cross, closed | 2 up | `GIV24FTLQL` | finished | remaining-closed |
+| Goal rail, closed | 4 up | `RV2467HHTB` | finished | remaining-closed |
+| Switch (right), open | 5 up | `PIKFZA3HCV` | refused | remaining-open |
+| Threeway, open | 5 up | `PB58NQFKR8` | refused | remaining-open |
+| Cross, open | 2 up | `IVT28AQ8HT` | refused | remaining-open |
+
+Every control finished. The checker reads all 43 courses, the 22 tests and their 21 controls, as the app played them. Each test's expected reading in `scripts/plan_unknowns.py` (`Case.reads`) is copied from its play, not from the rule.
+
+The two right-switch tests (s59-t42) finished by their trails, each ending in the route's goal. Their bursts showed 4 sparkles, under the burst's own count of 6. The trail is the deciding check (D117).
+
+What stays as it was. A catch 6 below any piece beside it, entered by its side 5 or 3, is still a step into the catch. Any other piece higher than the one beside it is still unmeasured. So is a pad lower than its neighbour.
+
+What it changes:
+
+- **The search sample** (every 997th of 4,654,469 courses: 4,668). Before: 4,574 valid, 14 invalid, 80 unmeasured. After: 4,635 valid, 33 invalid, 0 unmeasured. All 80 moved: 61 to valid, 19 to invalid. No course that was valid or invalid changed. Re-run on the merged branch (s59-t43): the same 4,635 valid, 33 invalid, 0 unmeasured. Re-run on `s59-t45`, with s59-t44's boards in: the same.
+- **The 65 step courses.** 48 had a closed side to the pad. All 48 turn valid. 17 had an open side. All 17 turn invalid.
+- **The 15 switch courses.** Each had a switch below a raised pad, beside its port. The old checker counted that as a second marble reaching the switch. 13 turn the switch's closed side to the pad, and turn valid. 2 turn an open side to it, and turn invalid.
+- **The tracks saved in the app.** As the checker reads them, the rule touches none of the 674, and no verdict changes. Read through the tower census's what-if, with towers flattened, it touches 4. Each has a closed side below a raised pad, and these saved tracks work, which fits the rule. One turns valid (`4QYNXE8XPG`). Three stop on a later unknown instead. None turns invalid. Re-run on the merged branch: the audit's output is main's, line for line, plus the line that says the rule touches none.
+- **The labelled runs** (244 on disk, played in the app). The rule touches none. No verdict changes. Re-run on the merged branch, with 291 on disk: the rule still touches none.
+- **Every search course** (4,654,469). The rule touches 70,904 and changes every one of them, all unmeasured before: 56,036 turn valid, 14,868 turn invalid. No course that was valid or invalid changes. Re-run on the merged branch: the same counts.
+
+How far the boards reach. Each of the 80 sample courses the rule reads holds one launch pad above one lower piece. A shape is that piece, its side open or closed, and how high the pad stands. The first six boards held the shapes of 33 of the 80. The eight reach boards held the shapes of 33 more, and the last eight boards (s59-t44) the other 14. So all 80 match a played board exactly: every shape in the sample is played.
+
+The last eight closed a gap of 14 courses. Five of their shapes, 8 courses, were a played piece and side at a height no board had used: the basin's wall 7 and 4 up, the goal rail's wall 4 up, the threeway's opening 5 up and the cross's opening 2 up. The other three, 6 courses, were sides no board had played at any height: the left switch's wall, the right switch's opening and the cross's wall. Each played as the rule predicted (*What the app did with the last eight*, below).
+
+`uv run python -m scripts.plan_unknowns` prints the shapes as its last table, "pad steps in the sample". Each shape names the test that played it, and none says "no board".
+
+`uv run python -m scripts.audit_checker_corpus --generated` prints the rule's changes over every search course. The plain audit prints them for the saved tracks.
 
 ## What this page is
 
@@ -52,6 +111,8 @@ The ranking sorts by the search pile first. Those are the courses deliver would 
 
 "About, of all" is the sample count times 997. It is an estimate.
 
+With the step rule (s59-t38), ranks 1 and 2 drop to 0 in the search sample. Their track counts stay. Those tracks hold other steps: a piece other than a launch pad above its neighbour.
+
 Ranks 1 and 2 show the same number in both track columns. Only tracks whose pieces all have rules get that far, and every piece with a rule is in your set.
 
 ## The four boards
@@ -89,6 +150,8 @@ What each outcome teaches:
 - The trail ends in the basin. A marble steps down that far into the piece beside it.
 - No trail. The pad loads no marble on that side. A lower piece beside it is not a connection.
 - The trail ends outside the basin. The marble loads and falls, then misses.
+
+With the follow-up boards below, this answer is a rule now: *The step rule (s59-t38)*, above.
 
 ### rail-over
 
@@ -205,6 +268,17 @@ What each outcome teaches, for each test on its own:
 - A pale play button. The app refuses a raised pad beside a lower piece, even a closed side.
 - A second trail, out of the pad's north-west side. The pad sends a marble toward the closed side too.
 
+Measured 2026-12-18, in `screenshots/night/20261218-131709`: the first outcome, for all three. Each test and each control finished, with one trail ending in the route's goal.
+
+```
+basin_closed FAMAHTUWHZ [FAMAHTUWHZ]: placement active; trail 1 of 1 trails end in a goal; burst finished (36 sparkles); reads as: finished; declared any
+basin_closed_control NDE5HB6N9V [NDE5HB6N9V]: placement active; trail 1 of 1 trails end in a goal; burst finished (13 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+curve_closed JEQ3HSZ7WB [JEQ3HSZ7WB]: placement active; trail 1 of 1 trails end in a goal; burst finished (27 sparkles); reads as: finished; declared any
+curve_closed_control DYF6XKBKGB [DYF6XKBKGB]: placement active; trail 1 of 1 trails end in a goal; burst finished (26 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+goal_rail_closed MEQGF78C5P [MEQGF78C5P]: placement active; trail 1 of 1 trails end in a goal; burst finished (25 sparkles); reads as: finished; declared any
+goal_rail_closed_control U5VXOOQ72S [U5VXOOQ72S]: placement active; trail 1 of 1 trails end in a goal; burst finished (16 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+```
+
 ### step-open
 
 One test. The pad stands 2 up. A curve sits on the plate beside it, its open side 2 to the pad. The curve leads on to the basin. 2 of the 65 have this exact shape, and 8 have an open curve side of any kind.
@@ -219,6 +293,13 @@ What each outcome teaches:
 - A white button and a trail ending in the basin. The marble steps down 2 into a curve. Then the refusal is about some pieces, not all.
 - A white button and a trail ending outside the basin. The marble loads and misses.
 
+Measured 2026-12-18, in `screenshots/night/20261218-131709`: the first outcome. The play button stayed pale.
+
+```
+curve_open UNFJB7TCKU [UNFJB7TCKU]: placement inactive; trail no trail beside any launch pad; burst unjudged (0 sparkles); reads as: refused: a pale play button, the app refuses the layout; declared any
+curve_open_control 8SQ8YRC5V6 [8SQ8YRC5V6]: placement active; trail 1 of 1 trails end in a goal; burst finished (32 sparkles); reads as: finished; declared finished: the trail ends in the GOAL_BASIN
+```
+
 ### The left BERNOULLI again
 
 The follow-up plan plays `53BGHGUWAD` and its control `KSI4JZPSIC` twice more. The judge prints every run of each code, the 2026-12-18 run first.
@@ -229,7 +310,7 @@ The follow-up plan plays `53BGHGUWAD` and its control `KSI4JZPSIC` twice more. T
 
 ## What gets no board, and why
 
-Two marbles at one switch. Which marble gets there first is the game's timing. No board turns that into a rule. The s58-t48 branch checks every order instead. That branch was waiting for a generated course to need it. One now does: about 1 in 300 of the search's courses hit this, with rails and the level on. s59-t5 counted none with them off.
+Two marbles at one switch. Which marble gets there first is the game's timing. No board turns that into a rule. The s58-t48 branch checks every order instead. That branch was waiting for a generated course to need it. s59-t16's sample found one: about 1 in 300 of the search's courses hit this, with rails and the level on. s59-t5 counted none with them off. With the step rule, none of the sample does: in all 15, the second marble came from a pad port beside a lower switch, and the rule now reads that step.
 
 Towers. A piece on a tower, the tower's height and rails to it are three unknowns at once. No track is held back by towers alone.
 
@@ -314,6 +395,29 @@ If a control does not finish, its test says nothing. Blame the night, not the ru
 
 The switches matter most. A switch below a pad is 15 of the 80. Before the rule, the checker read those 15 as "two marbles at one switch".
 
+### What the app did
+
+Played 2026-12-18, in `screenshots/night/20261218-143110`. Every test played as the rule predicted, and every control finished. So the rule reaches these eight shapes: the right switch's closed side, the threeway and the cross for the first time, and the curve, basin and goal rail at their other height. The 8 shapes still unplayed then got boards in s59-t44, below.
+
+```
+switch_right_closed2 W7TBQ9GM7M [W7TBQ9GM7M]: placement active; trail 1 of 1 trails end in a goal; burst finished (4 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+switch_right_closed2_control 4G444Z94J7 [4G444Z94J7]: placement active; trail 1 of 1 trails end in a goal; burst finished (28 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+switch_right_closed5 XI2C68LFDJ [XI2C68LFDJ]: placement active; trail 1 of 1 trails end in a goal; burst finished (4 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+switch_right_closed5_control SHOT5RLOQL [SHOT5RLOQL]: placement active; trail 1 of 1 trails end in a goal; burst finished (27 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+curve_closed2 6DYRBP6KTV [6DYRBP6KTV]: placement active; trail 1 of 1 trails end in a goal; burst finished (24 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+curve_closed2_control DEM2Q4L267 [DEM2Q4L267]: placement active; trail 1 of 1 trails end in a goal; burst finished (33 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+basin_closed5 UI3EYKFXGP [UI3EYKFXGP]: placement active; trail 1 of 1 trails end in a goal; burst finished (32 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+basin_closed5_control GUUEOO84D2 [GUUEOO84D2]: placement active; trail 1 of 1 trails end in a goal; burst finished (34 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+goal_rail_closed5 PNY899VFEK [PNY899VFEK]: placement active; trail 1 of 1 trails end in a goal; burst finished (32 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+goal_rail_closed5_control XCVE4C5QA8 [XCVE4C5QA8]: placement active; trail 1 of 1 trails end in a goal; burst finished (23 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+threeway_open2 A4Y7IGZ9TA [A4Y7IGZ9TA]: placement inactive; trail no trail beside any launch pad; burst unjudged (0 sparkles); reads as: refused: a pale play button, the app refuses the layout; declared refused: a pale play button, the app refuses the layout
+threeway_open2_control JWQWV22CJQ [JWQWV22CJQ]: placement active; trail 1 of 1 trails end in a goal; burst finished (31 sparkles); reads as: finished; declared finished: the trail ends in the GOAL_BASIN
+cross_open5 Z63IVUZ72I [Z63IVUZ72I]: placement inactive; trail no trail beside any launch pad; burst unjudged (0 sparkles); reads as: refused: a pale play button, the app refuses the layout; declared refused: a pale play button, the app refuses the layout
+cross_open5_control JRQP4DCWIK [JRQP4DCWIK]: placement active; trail 1 of 1 trails end in a goal; burst finished (33 sparkles); reads as: finished; declared finished: the trail ends in the GOAL_BASIN
+curve_open5 CCAUOMFJ2F [CCAUOMFJ2F]: placement inactive; trail no trail beside any launch pad; burst unjudged (0 sparkles); reads as: refused: a pale play button, the app refuses the layout; declared refused: a pale play button, the app refuses the layout
+curve_open5_control L69UZODEOX [L69UZODEOX]: placement active; trail 1 of 1 trails end in a goal; burst finished (27 sparkles); reads as: finished; declared finished: the trail ends in the GOAL_BASIN
+```
+
 ### The last eight shapes (s59-t44)
 
 The s59-t42 boards all played on 2026-12-18, and each agreed with the rule. So did the six step boards before them: 14 of 14. These 8 boards cover the shapes no board had played. Each one is buildable from your set.
@@ -350,6 +454,29 @@ What a different result would mean:
 - A wall with a pale button. The app refuses even a wall at that height, or on that piece. The rule would pass courses that do not play. This is the costly miss.
 - An opening with a white button, and the trail in the basin. The marble steps down into that piece. The rule would refuse courses that play. That costs less: deliver skips good courses.
 - If a control does not finish, its test says nothing.
+
+### What the app did with the last eight
+
+Played 2026-12-18, in `screenshots/night/20261218-150632`. Every test played as the rule predicted, and every control finished. The five walls finished, each with one trail ending in the route's goal. The three openings were refused: the play button stayed pale. So the rule reaches a pad 4 and 7 up, the left switch's wall, the cross's wall, the right switch's opening, the threeway 5 up and the cross's opening 2 up. Every shape in the search sample is now played. Each test's `Case.reads` is set from this play (s59-t45).
+
+```
+basin_closed7 K28BJ44OCN [K28BJ44OCN]: placement active; trail 1 of 1 trails end in a goal; burst finished (8 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+basin_closed7_control 5PV3FNLXPS [5PV3FNLXPS]: placement active; trail 1 of 1 trails end in a goal; burst finished (2 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+switch_left_closed2 KIQDVEVEX3 [KIQDVEVEX3]: placement active; trail 1 of 1 trails end in a goal; burst finished (32 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+switch_left_closed2_control M4DALZOPY8 [M4DALZOPY8]: placement active; trail 1 of 1 trails end in a goal; burst finished (33 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+basin_closed4 2QMB978F6H [2QMB978F6H]: placement active; trail 1 of 1 trails end in a goal; burst finished (30 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+basin_closed4_control HOTAD8ESTV [HOTAD8ESTV]: placement active; trail 1 of 1 trails end in a goal; burst finished (8 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+cross_closed2 GIV24FTLQL [GIV24FTLQL]: placement active; trail 1 of 1 trails end in a goal; burst finished (22 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+cross_closed2_control YKCF66F7Z2 [YKCF66F7Z2]: placement active; trail 1 of 1 trails end in a goal; burst finished (29 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+goal_rail_closed4 RV2467HHTB [RV2467HHTB]: placement active; trail 1 of 1 trails end in a goal; burst finished (33 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+goal_rail_closed4_control J2RLKWCSBC [J2RLKWCSBC]: placement active; trail 1 of 1 trails end in a goal; burst finished (33 sparkles); reads as: finished; declared finished: one trail, ending in the route's goal
+switch_right_open5 PIKFZA3HCV [PIKFZA3HCV]: placement inactive; trail no trail beside any launch pad; burst unjudged (0 sparkles); reads as: refused: a pale play button, the app refuses the layout; declared refused: a pale play button, the app refuses the layout
+switch_right_open5_control 7O7ATLT3EZ [7O7ATLT3EZ]: placement active; trail 1 of 1 trails end in a goal; burst finished (26 sparkles); reads as: finished; declared finished: the trail ends in the GOAL_BASIN
+threeway_open5 PB58NQFKR8 [PB58NQFKR8]: placement inactive; trail no trail beside any launch pad; burst unjudged (0 sparkles); reads as: refused: a pale play button, the app refuses the layout; declared refused: a pale play button, the app refuses the layout
+threeway_open5_control 6URVD2OP24 [6URVD2OP24]: placement active; trail 1 of 1 trails end in a goal; burst finished (25 sparkles); reads as: finished; declared finished: the trail ends in the GOAL_BASIN
+cross_open2 IVT28AQ8HT [IVT28AQ8HT]: placement inactive; trail no trail beside any launch pad; burst unjudged (0 sparkles); reads as: refused: a pale play button, the app refuses the layout; declared refused: a pale play button, the app refuses the layout
+cross_open2_control 6IJBDX49OZ [6IJBDX49OZ]: placement active; trail 1 of 1 trails end in a goal; burst finished (28 sparkles); reads as: finished; declared finished: the trail ends in the GOAL_BASIN
+```
 
 ## Next in line
 

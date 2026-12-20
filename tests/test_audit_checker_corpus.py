@@ -172,6 +172,30 @@ def test_generated_report_lists_each_change_between_the_first_two_rungs() -> Non
             assert acc.LADDER[0].check(course) == acc.LADDER[1].check(course)
 
 
+def test_s59_t38_is_watched_on_every_course_and_lifted_exactly() -> None:
+    """Where the rule fires, the verdict before s59-t38 and since; where it does not, None.
+    A search course it changes is counted; any other is listed."""
+    import scripts.plan_unknowns as pu
+
+    step2, basin_closed, step0 = (c.make() for c in (
+        pu.board("step-down").cases[0], pu.board("step-closed").cases[0],
+        pu.board("step-down").cases[2]))
+    assert acc.pad_step_verdicts(step0) is None
+    assert acc.pad_step_verdicts(dead_end_course()) is None
+    [old, new] = acc.pad_step_verdicts(step2)
+    assert (old.status, new.status) == (U, BAD)
+    assert old.reason == "pieces side by side at heights 2 and 0: unmeasured"
+    assert [v.status for v in acc.pad_step_verdicts(basin_closed)] == [U, V]
+    courses = [("search", "step2", step2), ("search", "step0", step0),
+               ("labelled", "basin_closed", basin_closed)]
+    lines = acc.generated_report(courses).splitlines()
+    assert lines[-3:] == [
+        "search: s59-t38's rule fires on 1, changes 1: UNMEASURED -> INVALID 1",
+        "labelled: s59-t38's rule fires on 1, changes 1: UNMEASURED -> VALID 1",
+        "  labelled basin_closed: UNMEASURED -> VALID (every route ends in a goal)",
+    ]
+
+
 def test_generated_courses_start_with_the_search() -> None:
     from itertools import islice
 

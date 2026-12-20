@@ -1107,3 +1107,101 @@ def test_a_drop_piece_on_a_pillar_top_is_still_unmeasured(kind: TileKind) -> Non
     verdict = check_course(_level_route_with(kind))
     assert verdict.status is TrackStatus.UNMEASURED
     assert verdict.reason.startswith(f"a {kind.name} on the level cell above a pillar")
+
+
+# --- a launch pad above the piece beside it (s59-t38, the step boards of 2026-12-18) -----
+
+import scripts.plan_unknowns as plan_unknowns  # noqa: E402
+from traxgen.track_graph import PAD_ABOVE_OPEN_SIDE  # noqa: E402
+
+# Each step board course as the app played it (screenshots/night/20261218-120339/round_04,
+# 20261218-131709/round_01 and round_02): a white button and a trail into its goal, or a
+# pale button, the app refusing the layout.
+STEP_BOARDS_LIVE = {
+    # step-down: a GOAL_BASIN at 0 east of the pad, its open side to it.
+    "UZZS7P4JUP": "refused",  # pad 2 up
+    "G8N55XYU7J": "refused",  # pad 5 up
+    "PKASEE5GTD": "finished",  # control: pad at 0
+    # step-closed: a piece at 0 at the pad's NW port, its closed side to it.
+    "FAMAHTUWHZ": "finished",  # GOAL_BASIN, pad 2 up
+    "JEQ3HSZ7WB": "finished",  # CURVE, pad 5 up
+    "MEQGF78C5P": "finished",  # GOAL_RAIL, pad 2 up
+    "NDE5HB6N9V": "finished",  # the three controls: the piece raised to the pad
+    "DYF6XKBKGB": "finished",
+    "U5VXOOQ72S": "finished",
+    # step-open: a CURVE at 0 east of the pad, its open side 2 to it.
+    "UNFJB7TCKU": "refused",  # pad 2 up
+    "8SQ8YRC5V6": "finished",  # control: pad at 0
+}
+STEP_CASES = {
+    c.code: c for name in ("step-down", "step-closed", "step-open")
+    for c in plan_unknowns.board(name).cases
+}
+
+
+def test_every_step_board_course_has_a_live_reading() -> None:
+    assert set(STEP_CASES) == set(STEP_BOARDS_LIVE)
+
+
+@pytest.mark.parametrize("code", sorted(STEP_BOARDS_LIVE))
+def test_every_step_board_course_reads_as_the_app_played_it(code: str) -> None:
+    case = STEP_CASES[code]
+    course = case.make()
+    assert plan_unknowns.sha256_of(course) == case.sha256  # the bytes that were played
+    verdict = check_course(course)
+    if STEP_BOARDS_LIVE[code] == "finished":
+        assert verdict.status is TrackStatus.VALID, verdict
+    else:
+        assert verdict.status is TrackStatus.INVALID, verdict
+        assert verdict.reason.endswith(PAD_ABOVE_OPEN_SIDE), verdict
+
+
+def test_a_closed_side_below_the_pad_is_no_connection_as_at_one_height() -> None:
+    """With nothing else beside the pad, no marble loads, as at one height."""
+    from scripts.height_pieces import E, build, off, starter_rot
+    from scripts.height_pieces import Test as Layout
+
+    for up in (0, 2, 5):
+        away = build(Layout("away", ((TileKind.STARTER, (0, 0), starter_rot(E), up),
+                                     (TileKind.GOAL_BASIN, off(E), 0, 0))))[1]
+        verdict = check_course(away)
+        assert verdict.status is TrackStatus.INVALID, (up, verdict)
+        assert "no marble loads" in verdict.reason, (up, verdict)
+
+
+def test_the_refusal_is_decided_before_any_route_is_walked() -> None:
+    """The app plays none of a refused layout, so the port walked first does not decide."""
+    from scripts.height_pieces import NE, NW, E, W, build, off, rot_for, starter_rot
+    from scripts.height_pieces import Test as Layout
+    from traxgen.route_search import basin_rotation
+
+    # Port E, walked first: a CURVE at the pad's height, then a step down into a basin,
+    # which no board has measured. Port NW: a basin below the pad, its open side to it.
+    course = build(Layout("both", (
+        (TileKind.STARTER, (0, 0), starter_rot(E), 2),
+        (TileKind.CURVE, off(E), rot_for(2, W), 2),
+        (TileKind.GOAL_BASIN, off(E, NE), basin_rotation(NE), 0),
+        (TileKind.GOAL_BASIN, off(NW), basin_rotation(NW), 0),
+    )))[1]
+    verdict = check_course(course)
+    assert verdict.status is TrackStatus.INVALID, verdict
+    assert verdict.reason.endswith(PAD_ABOVE_OPEN_SIDE), verdict
+
+
+@pytest.mark.parametrize("side", [5, 3])
+def test_a_pad_6_above_a_catch_still_steps_into_it(side: int) -> None:
+    """The CATCH step (s55-t26, any piece CATCH_STEP_GAP above) is not the pad rule: a
+    CATCH's sides 5 and 3 take a marble in, and here they join, as before s59-t38."""
+    from scripts.height_pieces import E, W, build, off, rot_for, starter_rot
+    from scripts.height_pieces import Test as Layout
+    from traxgen.route_search import basin_rotation
+
+    crot = rot_for(side, W)
+    out = (2 + crot) % 6
+    goal = HexVector(*off(E)).neighbor(out)
+    course = build(Layout("pad-catch", (
+        (TileKind.STARTER, (0, 0), starter_rot(E), 6),
+        (TileKind.CATCH, off(E), crot, 0),
+        (TileKind.GOAL_BASIN, (goal.y, goal.x), basin_rotation(out), 0),
+    )))[1]
+    assert check_course(course).status is TrackStatus.VALID

@@ -4,6 +4,7 @@
     uv run python -m scripts.audit_checker_corpus               # totals, ladder, INVALIDs
     uv run python -m scripts.audit_checker_corpus --root DIR    # another corpus folder
     uv run python -m scripts.audit_checker_corpus --generated   # deliver's courses, rungs 1-2
+                                                                # and s59-t38, about 23 min
 
 People save courses that work, so a course the rules call INVALID is a place a rule
 may be wrong, or a saved course that does not finish. Zero renders.
@@ -26,6 +27,10 @@ never a duplicate); the totals count each course once. SkyTrax (v7) files parse 
 another type that the checker does not read; v2 files are refused by the parser.
 A course with a baseplate at layer_height 0.0 was written by traxgen, not the app.
 
+s59-t38's rule (a launch pad above the piece beside its port) is not a rung: the
+checker with it lifted is `before_s59_t38`, and both reports name every course it
+changes (`--generated` counts the search's).
+
 Prints the file totals, a table of verdicts per rung, the first reasons the last
 rung still refuses courses for, every INVALID at any rung with the pieces around
 its dead end, the courses no refusal stops with the pieces they hold that have no
@@ -45,8 +50,9 @@ import re
 import struct
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts.probe_corpus_rails import CORPUS, load_corpus
 from traxgen.domain import Course
@@ -62,6 +68,7 @@ from traxgen.track_graph import (
     Through,
     TrackStatus,
     TrackVerdict,
+    _Walk,
     check_course,
 )
 from traxgen.types import LayerKind, TileKind
@@ -393,6 +400,10 @@ def report(corpus: Corpus, ladder: Sequence[Rung] = LADDER) -> str:
         lines.append(f"'{ladder[0].name}' to '{ladder[1].name}', {len(moved)} changed: " + (
             ", ".join(f"{a.code} {a.verdicts[0].status.name} -> {a.verdicts[1].status.name}"
                       for a in moved) or "none"))
+    steps = PadSteps()
+    for a in app:
+        steps.add("app-saved", a.code, a.course)
+    lines += steps.lines() or ["app-saved: s59-t38's rule fires on none"]
     last = len(ladder) - 1
     lines += ["", f"first whole-course refusals on '{ladder[last].name}', most common forms:"]
     refused = [a.verdicts[last].reason for a in app if refused_before_walk(a.verdicts[last])]
@@ -455,21 +466,76 @@ def generated_courses(max_middle: int = 3) -> Iterator[tuple[str, str, Course]]:
         yield "labelled", f"{run.source}/{run.name}", parse_course(run.course.read_bytes())
 
 
+def before_s59_t38(course: Course) -> TrackVerdict:
+    """The checker before s59-t38: a launch pad above the piece beside its port read
+    UNMEASURED wherever a route crossed there, whatever that piece's side."""
+    with patch.object(_Walk, "_pad_step", lambda *_: None):
+        return check_course(course)
+
+
+def pad_step_verdicts(course: Course) -> tuple[TrackVerdict, TrackVerdict] | None:
+    """The verdict before s59-t38 and since, or None where its rule never fired: a walk in
+    which `_pad_step` answers None everywhere is the old walk, step for step."""
+    fired = False
+    pad_step = _Walk._pad_step
+
+    def watched(walk: _Walk, *args: object) -> bool | None:
+        nonlocal fired
+        answer = pad_step(walk, *args)
+        fired = fired or answer is not None
+        return answer
+
+    with patch.object(_Walk, "_pad_step", watched):
+        since = check_course(course)
+    return (before_s59_t38(course), since) if fired else None
+
+
+@dataclass
+class PadSteps:
+    """What s59-t38's rule changes, course by course: per source, its courses the rule fires
+    on, by their status before and since; and the changed courses listed."""
+
+    moved: dict[str, Counter] = field(default_factory=dict)
+    listed: list[str] = field(default_factory=list)
+
+    def add(self, source: str, name: str, course: Course, listed: bool = True) -> None:
+        pair = pad_step_verdicts(course)
+        if pair is None:
+            return
+        old, new = (v.status.name for v in pair)
+        self.moved.setdefault(source, Counter())[(old, new)] += 1
+        if old != new and listed:
+            self.listed.append(f"  {source} {name}: {old} -> {new} ({pair[1].reason})")
+
+    def lines(self) -> list[str]:
+        out = []
+        for source, tally in self.moved.items():
+            moves = {k: n for k, n in sorted(tally.items()) if k[0] != k[1]}
+            text = "; ".join(f"{old} -> {new} {n}" for (old, new), n in moves.items())
+            out.append(f"{source}: s59-t38's rule fires on {tally.total()}, changes "
+                       f"{sum(moves.values())}{': ' + text if text else ''}")
+        return [*out, *self.listed]
+
+
 def generated_report(
     courses: Iterable[tuple[str, str, Course]], before: Rung = LADDER[0], after: Rung = LADDER[1]
 ) -> str:
     """Per source, how many courses, how many `before`'s refusal fires on, and every course
-    whose verdict differs between the two rungs.
+    whose verdict differs between the two rungs; then what s59-t38's rule changes.
 
     The rungs read and rule alike and only `before` refuses, so a course it does not refuse
-    gets one verdict from both, and is not checked: there are millions of search candidates."""
+    gets one verdict from both, and is not checked: there are millions of search candidates.
+    s59-t38's rule is watched on every course (`pad_step_verdicts`); a search course it
+    changes is counted, any other is listed."""
     assert before.read is after.read and before.rules is after.rules and after.refuse is None
     assert before.refuse is not None
     counts: dict[str, Counter] = {}
     changed = []
+    steps = PadSteps()
     for source, name, course in courses:
         tally = counts.setdefault(source, Counter())
         tally["courses"] += 1
+        steps.add(source, name, course, listed=source != "search")
         if before.refuse(course) is None:
             continue
         tally["refused"] += 1
@@ -479,7 +545,7 @@ def generated_report(
     lines = [f"{source}: {t['courses']} courses, '{before.name}' refuses {t['refused']}"
              for source, t in counts.items()]
     return "\n".join([*lines, f"{len(changed)} changed from '{before.name}' to '{after.name}'",
-                      *changed])
+                      *changed, *steps.lines()])
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -748,3 +748,4 @@ TASK-CLOSED s59-t56 DONE
 TASK-OPEN s59-t65 base=012d0d1 scope=allostatik/knowledge/docs/s59-second-marble.md
 TASK-CLOSED s59-t64 DONE
 TASK-OPEN s59-t66 base=a8484c8 scope=scripts/probe_step_turned.py,tests/test_probe_step_turned.py,scripts/night_plans/s59-step-turned.json
+TASK-CLOSED s59-t65 DONE

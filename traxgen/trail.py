@@ -48,9 +48,11 @@ column (its screen point and one cell step up the screen above it: a SPIRAL's
 trail circles its bowl there, s55-t60) hands its marble on rather than being
 judged (s55-t40). A trail that starts in the CATCH's cell is the CATCH's, however
 near a pad stands; and where a trail leaves the CATCH and only one leaves the pads,
-that one handed its marble on wherever it ends: with the course turned on the board
-it can end at the bowl's far rim, outside the column's band (s59-t63). That holds
-only where the
+that one handed its marble on when it ends within one cell step of the column
+(ON_DROP_PX). It can end outside the column's band: at a SPIRAL's far rim, or below
+a DROP, where the trail runs down through the piece (s59-t63, t68). The reader does
+not count marbles: two marbles from one pad whose trails are drawn as one are read
+as one. All of this holds only where the
 goal is drawn clear of the raised part of the route; elsewhere a trail on top of
 the level and one on the ground land on the same pixels, and the course is refused.
 
@@ -147,6 +149,15 @@ HANDOFF_PX = STRETCH_PX / 2
 # it with the same yardstick the hidden-goal rule uses, not fitted to a run.
 _UP = math.hypot(*RAISE_PX)
 COLUMN_PX = (RAISE_PX[0] / _UP * STRETCH_PX, RAISE_PX[1] / _UP * STRETCH_PX)
+# How far from a drop piece's column a pad's one trail may end and still be handed on
+# when a trail leaves the CATCH (`judge_trail`; s59-t63, t68). One cell step, the
+# yardstick above, and not a measured boundary. It rests on the 163 saved level runs:
+# the 17 pad trails that rule meets end 2.1 to 41.6 px from the column (`NXES54XAFM`, a
+# SPIRAL's far rim), and a marble that stops on the level instead of dropping ends
+# 102.9 to 118.8 px from it (the planted miss `9SJW2ZA42P`, 41 runs). A marble that
+# bounces back off the drop piece ends as near as 32.6 px, so this distance does not
+# tell that miss from a finish: no trail leaves its CATCH, and that keeps it judged.
+ON_DROP_PX = STRETCH_PX
 
 # Pieces that drop a marble out of sight (s55-t26) into the CATCH in the same cell
 # below; the trail picks up again where the marble leaves the CATCH (s55-t40).
@@ -573,13 +584,18 @@ def judge_trail(before_png: bytes, last_png: bytes, layout: TrailLayout) -> Trai
     verdict.
 
     Where a CATCH's own trail is judged and exactly one trail leaves the pads, that
-    pad trail handed its marble on too, wherever it ends: a marble that left a CATCH
-    came down its drop piece, and with the course turned on the board the stretch on
-    top of the level can end at the bowl's far rim, outside the column's band
-    (s59-t63: `YT4A9TV4UK`, 36.2 px from the column). With two or more pad trails
-    nothing more is handed on, so a second marble's trail is always judged. A CATCH's
-    trail the pad still claims (it starts outside the CATCH's cell, within NEAR_PX of
-    the pad, s55-t60) is judged as the pad's, at the same end.
+    pad trail handed its marble on too when it ends within ON_DROP_PX of a drop
+    piece's column: a marble that left a CATCH came down its drop piece, and its
+    stretch on top of the level can end outside the column's band, at a SPIRAL's far
+    rim (`YT4A9TV4UK`, 36.2 px from the column) or below a DROP, where the trail runs
+    down through the piece (`K2VFHAFPEO`, 31.5 px; s59-t63). A pad trail that ends
+    farther off is judged where it ends (s59-t68), and so is every pad trail when two
+    or more are on screen. A CATCH's trail the pad still claims (it starts outside the
+    CATCH's cell, within NEAR_PX of the pad, s55-t60) is a pad trail in all of this.
+
+    None of this counts marbles. Two marbles from one pad whose trails are drawn as one
+    are read as one marble, as they were before s59-t63, so a finish read on a course
+    whose pad launches two says nothing of the second.
     """
     ends = read(
         Image.open(io.BytesIO(before_png)), Image.open(io.BytesIO(last_png)),
@@ -597,8 +613,13 @@ def judge_trail(before_png: bytes, last_png: bytes, layout: TrailLayout) -> Trai
         e.pad in relays and e.end is not None and e not in handed for e in ends
     ):
         # A trail leaves a CATCH and one trail leaves the pads: that one is the marble's
-        # stretch on top of the level, wherever on the drop piece it ends (s59-t63).
-        handed = [*handed, *(e for e in fed if e not in handed)]
+        # stretch on top of the level when it ends at the drop piece, within ON_DROP_PX
+        # of its column (s59-t63; the distance, s59-t68).
+        handed = [
+            *handed,
+            *(e for e in fed if e not in handed
+              and any(_segment_px(e.end, a, b) <= ON_DROP_PX for a, b in columns)),
+        ]
     seen = [e for e in ends if e.end is not None and e not in handed]
     if handed and not seen:
         return TrailReading(

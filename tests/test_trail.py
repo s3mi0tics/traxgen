@@ -515,12 +515,14 @@ def test_a_pad_trail_ending_up_the_drop_pieces_column_is_handed_on() -> None:
     assert reading.finished is True, reading.reason
 
 
-def _beside_the_column(*, catch_trail: bool, second_trail: bool = False) -> tuple[bytes, bytes]:
-    """The pad's trail running to the drop piece and stopping beside its column, 0.6 of a
-    cell step across it on the side away from the pad: outside the column's band, which
-    runs up the screen only. With `catch_trail`, the CATCH's trail to the goal. With
-    `second_trail`, a second trail from the pad that stops on the level, nowhere near the
-    drop piece or the goal."""
+def _beside_the_column(
+    *, catch_trail: bool, second_trail: bool = False, reach: float = 0.6
+) -> tuple[bytes, bytes]:
+    """The pad's trail running to the drop piece and stopping beside its column, `reach`
+    of a cell step across it on the side away from the pad: at 0.6, outside the column's
+    band, which runs up the screen only. With `catch_trail`, the CATCH's trail to the
+    goal. With `second_trail`, a second trail from the pad that stops on the level,
+    nowhere near the drop piece or the goal."""
     before, _ = _level_frames(False, None)
     last = Image.open(io.BytesIO(before)).copy()
     pad = screen_point((-6, 4), 7)
@@ -529,7 +531,8 @@ def _beside_the_column(*, catch_trail: bool, second_trail: bool = False) -> tupl
     ux, uy = (top[1] - base[1]) / math.dist(base, top), -(top[0] - base[0]) / math.dist(base, top)
     if (ux * (base[0] - pad[0]) + uy * (base[1] - pad[1])) < 0:
         ux, uy = -ux, -uy
-    side = (base[0] + 0.6 * math.dist(base, top) * ux, base[1] + 0.6 * math.dist(base, top) * uy)
+    out = reach * math.dist(base, top)
+    side = (base[0] + out * ux, base[1] + out * uy)
     catch, goal = screen_point((-4, 2)), screen_point((-5, 2))
     draw = ImageDraw.Draw(last)
     draw.line([(pad[0] - 30, pad[1] + 5), base, side], fill=(230, 40, 140), width=5)
@@ -638,21 +641,30 @@ BESIDE = TrailLayout(
 _TOP_FROM, _TOP_TO, _GROUND_FROM = (27, -28), (11, -11), (3, -15)
 
 
-def _beside_frames(ground_to: tuple[float, float] | None) -> tuple[bytes, bytes]:
+def _beside_frames(
+    ground_to: tuple[float, float] | None,
+    *,
+    ground_from: tuple[float, float] = _GROUND_FROM,
+    top_to: tuple[float, float] | None = None,
+) -> tuple[bytes, bytes]:
     """The stretch on top of the level, from beside the pad into the funnel's column, and
-    the stretch on the ground, from inside the CATCH's cell to `ground_to`."""
+    the stretch on the ground, from inside the CATCH's cell to `ground_to`. `ground_from`
+    moves the ground stretch's start, an offset from the CATCH's point; `top_to` ends the
+    stretch on top elsewhere, an offset from the CATCH's point too."""
     before = Image.new("RGB", FRAME, (40, 140, 190))
     last = before.copy()
     draw = ImageDraw.Draw(last)
     pad, catch = screen_point((-3, 1), 7), screen_point((-4, 2))
     base, _top = drop_column((-4, 2), 7)
+    end = (base[0] + _TOP_TO[0], base[1] + _TOP_TO[1])
+    if top_to is not None:
+        end = (catch[0] + top_to[0], catch[1] + top_to[1])
     draw.line(
-        [(pad[0] + _TOP_FROM[0], pad[1] + _TOP_FROM[1]),
-         (base[0] + _TOP_TO[0], base[1] + _TOP_TO[1])], fill=(230, 40, 140), width=5,
+        [(pad[0] + _TOP_FROM[0], pad[1] + _TOP_FROM[1]), end], fill=(230, 40, 140), width=5,
     )
     if ground_to is not None:
         draw.line(
-            [(catch[0] + _GROUND_FROM[0], catch[1] + _GROUND_FROM[1]), ground_to],
+            [(catch[0] + ground_from[0], catch[1] + ground_from[1]), ground_to],
             fill=(230, 40, 140), width=5,
         )
     return png(before), png(last)
@@ -707,6 +719,252 @@ def test_with_no_trail_in_the_catchs_cell_the_pads_trail_is_read_as_before() -> 
     start = (start[0] + _TOP_FROM[0], start[1] + _TOP_FROM[1])
     assert pad.pad == "pad -3,1" and math.dist(pad.end, start) < 5
     assert catch.end is None
+
+
+# --- what a reviewer found, and the guard on the second rule (s59-t68) ------------------
+# Drawn frames, not saved runs: each is a picture the reader could meet, made up to hold
+# one edge of the two rules. None needs frames on disk. c2, c3, c5 and c1a are the
+# reviewer's names for its cases (`s59-hidden-goal-twins.md`, *What a reviewer found*).
+PINK = (230, 40, 140)
+
+
+@pytest.mark.parametrize(("reach", "finished", "reason"), [
+    (0.9, True, "1 of 1 trails end in a goal"),
+    (1.1, False, "1 of 2 trails end outside a goal"),
+])
+def test_the_pads_one_trail_is_handed_on_only_within_a_cell_step_of_the_column(
+    reach: float, finished: bool, reason: str
+) -> None:
+    """The guard's limit from both sides. A trail leaves the CATCH and ends in the goal.
+    The pad's one trail ends beside the drop piece's column: 56 px from it, it is the
+    stretch on top and is handed on; 69 px from it, it is a trail that stopped on the
+    level and is judged. The limit is one cell step, 62.5 px (`ON_DROP_PX`)."""
+    reading = judge_trail(*_beside_the_column(catch_trail=True, reach=reach), LEVEL)
+    assert (reading.finished, reading.reason) == (finished, reason)
+    [pad] = [e for e in reading.ends if e.pad == "pad -6,4"]
+    off = trail_mod._segment_px(pad.end, *drop_column((-4, 2), 6))
+    assert (50 < off < 62) if finished else (63 < off < 75)
+
+
+TWO_PADS = TrailLayout(
+    (("pad -6,4", (-6, 4)), ("pad 2,-4", (2, -4))), ((-5, 2), (3, -5)), (),
+    (((-6, 4), 7),), (("catch -4,2", (-4, 2)),), (((-4, 2), 6),),
+)
+
+
+def test_a_second_pads_marble_stopped_in_the_open_is_a_miss_though_a_trail_leaves_the_catch(
+) -> None:
+    """Case c2. Pad A's marble goes down the drop piece and finishes, and its stretch on
+    top is not on screen (five saved runs have a CATCH trail and no pad trail,
+    `C4ATDCL6V2` among them). Pad B's marble stops in the open, far from its goal.
+    Without the guard B's trail was the one pad trail on screen and was handed on, and
+    the run read finished."""
+    before, last = _level_frames(False, screen_point((-5, 2)))
+    img = Image.open(io.BytesIO(last)).copy()
+    bx, by = screen_point((2, -4))
+    ImageDraw.Draw(img).line([(bx + 40, by + 10), (bx + 160, by + 60)], fill=PINK, width=5)
+    reading = judge_trail(before, png(img), TWO_PADS)
+    assert (reading.finished, reading.reason) == (False, "1 of 2 trails end outside a goal")
+    [missed] = [e for e in reading.ends if e.end is not None and not e.in_goal]
+    assert missed.pad == "pad 2,-4" and math.dist(missed.end, (bx + 160, by + 60)) < 5
+
+
+def test_a_marble_stopped_on_the_level_is_a_miss_though_a_patch_at_the_catch_reaches_a_goal(
+) -> None:
+    """Case c5. The marble never drops: its trail stops halfway to the drop piece. A
+    small changed patch (a lever, a marble that moved) runs from the CATCH's cell into
+    the circle of a goal one cell away, and the reader takes it for the CATCH's trail.
+    Without the guard the pad's trail was handed on and the run read finished."""
+    layout = TrailLayout(
+        (("pad -6,4", (-6, 4)),), ((-4, 1),), (), (((-6, 4), 7),),
+        (("catch -4,2", (-4, 2)),), (((-4, 2), 6),),
+    )
+    pad, drop, catch = screen_point((-6, 4), 7), screen_point((-4, 2), 6), screen_point((-4, 2))
+    goal = screen_point((-4, 1))
+    before = Image.new("RGB", FRAME, (40, 140, 190))
+    last = before.copy()
+    draw = ImageDraw.Draw(last)
+    half = ((pad[0] + drop[0]) / 2, (pad[1] + drop[1]) / 2)
+    draw.line([(pad[0] - 30, pad[1] + 5), half], fill=PINK, width=5)
+    span = math.dist(goal, catch)
+    ux, uy = (goal[0] - catch[0]) / span, (goal[1] - catch[1]) / span
+    draw.line(
+        [(catch[0] + 25 * ux, catch[1] + 25 * uy), (catch[0] + 60 * ux, catch[1] + 60 * uy)],
+        fill=PINK, width=5,
+    )
+    reading = judge_trail(png(before), png(last), layout)
+    assert (reading.finished, reading.reason) == (False, "1 of 2 trails end outside a goal")
+    [patch] = [e for e in reading.ends if e.pad == "catch -4,2"]
+    assert patch.in_goal, "guards the fixture: the patch is read as a CATCH trail in the goal"
+
+
+# C4ATDCL6V2's pad, CATCH and drop piece: the pad's raised top is drawn 24 px from the
+# CATCH's point, so a trail that leaves the pad starts inside the CATCH's cell on screen
+# (24 of the level courses with a saved run have this, the reviewer's count).
+_OVER_PAD, _OVER_CATCH, _OVER_HEIGHT = (-3, 3), (-3, 4), 7
+
+
+def _pad_over_its_catch(goal: tuple[int, int], *, basin: bool) -> TrailLayout:
+    return TrailLayout(
+        (("pad -3,3", _OVER_PAD),), (goal,), (), ((_OVER_PAD, _OVER_HEIGHT),),
+        (("catch -3,4", _OVER_CATCH),), ((_OVER_CATCH, _OVER_HEIGHT),), (goal,) if basin else (),
+    )
+
+
+def test_with_the_names_the_wrong_way_round_the_trail_on_the_ground_is_still_judged() -> None:
+    """Case c3. The pad is drawn over its CATCH, so the stretch on top starts in the
+    CATCH's cell and the reader calls it the CATCH's. It ends at the bowl's far rim, 40
+    px from the column, inside a basin's circle; the basin stands 84 px clear of the
+    raised route, so it is not hidden. The marble then leaves the CATCH the other way
+    and stops in the open. That trail starts 45 px from the CATCH, so it is the pad's
+    one trail. Without the guard it was handed on and the run read finished by the
+    stretch on top."""
+    goal = (-3, 6)
+    layout = _pad_over_its_catch(goal, basin=True)
+    pad, catch = screen_point(_OVER_PAD, _OVER_HEIGHT), screen_point(_OVER_CATCH)
+    base, top = drop_column(_OVER_CATCH, _OVER_HEIGHT)
+    g = layout.goal_point(goal)
+    vx, vy = top[0] - base[0], top[1] - base[1]
+    t = max(0.0, min(1.0, ((g[0] - base[0]) * vx + (g[1] - base[1]) * vy) / (vx * vx + vy * vy)))
+    foot = (base[0] + t * vx, base[1] + t * vy)
+    k = 40 / math.dist(foot, g)
+    rim = (foot[0] + k * (g[0] - foot[0]), foot[1] + k * (g[1] - foot[1]))
+    start = (pad[0] + 6, pad[1] - 14)
+    ux, uy = (catch[0] - g[0]) / math.dist(catch, g), (catch[1] - g[1]) / math.dist(catch, g)
+    stop = (catch[0] + 170 * ux, catch[1] + 170 * uy)
+    assert math.dist(start, catch) < HANDOFF_PX - 3 and math.dist(rim, g) < IN_GOAL_PX - 3
+    assert trail_mod._segment_px(rim, base, top) > HANDOFF_PX + 3
+    before = Image.new("RGB", FRAME, (40, 140, 190))
+    last = before.copy()
+    draw = ImageDraw.Draw(last)
+    draw.line([start, foot, rim], fill=PINK, width=5)
+    draw.line([(catch[0] + 45 * ux, catch[1] + 45 * uy), stop], fill=PINK, width=5)
+    reading = judge_trail(png(before), png(last), layout)
+    assert (reading.finished, reading.reason) == (False, "1 of 2 trails end outside a goal")
+    [missed] = [e for e in reading.ends if e.end is not None and not e.in_goal]
+    assert missed.pad == "pad -3,3" and math.dist(missed.end, stop) < 5
+
+
+def test_a_catch_trail_that_ends_in_the_column_does_not_hand_the_pads_trail_on() -> None:
+    """The second rule needs a CATCH trail that is judged. Here the pad is drawn over its
+    CATCH: the stretch on top starts in the CATCH's cell, is called the CATCH's, and ends
+    in the column, so it is handed on and no CATCH trail is judged. The marble then
+    stops 51 px from the column, just out of the CATCH. That trail is the pad's one
+    trail, inside the guard's limit, and it is still judged: a miss, not "no trail
+    leaves its CATCH"."""
+    layout = _pad_over_its_catch((-2, 5), basin=False)
+    pad, catch = screen_point(_OVER_PAD, _OVER_HEIGHT), screen_point(_OVER_CATCH)
+    base, top = drop_column(_OVER_CATCH, _OVER_HEIGHT)
+    start, stop = (catch[0] + 38, catch[1] + 12), (base[0] + 50, base[1] + 10)
+    assert math.dist(start, catch) > HANDOFF_PX + 3 and math.dist(start, pad) < NEAR_PX
+    assert HANDOFF_PX + 3 < trail_mod._segment_px(stop, base, top) < trail_mod.ON_DROP_PX - 3
+    before = Image.new("RGB", FRAME, (40, 140, 190))
+    last = before.copy()
+    draw = ImageDraw.Draw(last)
+    draw.line([(pad[0] + 6, pad[1] - 14), base], fill=PINK, width=5)
+    draw.line([start, stop], fill=PINK, width=5)
+    reading = judge_trail(png(before), png(last), layout)
+    assert (reading.finished, reading.reason) == (False, "1 of 1 trails end outside a goal")
+    assert [e.pad for e in reading.ends] == ["pad -3,3", "catch -3,4"]
+
+
+def test_two_trails_out_of_the_catch_are_both_judged() -> None:
+    """One trail out of the CATCH ends in the goal and another ends in the open: a miss.
+    Handing the pad's stretch on takes no CATCH trail out of the judging."""
+    before, last = _level_frames(True, screen_point((-5, 2)))
+    img = Image.open(io.BytesIO(last)).copy()
+    cx, cy = screen_point((-4, 2))
+    ImageDraw.Draw(img).line([(cx - 14, cy - 8), (cx - 90, cy - 20)], fill=PINK, width=5)
+    reading = judge_trail(before, png(img), LEVEL)
+    assert (reading.finished, reading.reason) == (False, "1 of 2 trails end outside a goal")
+    assert sorted(e.in_goal for e in reading.ends if e.pad == "catch -4,2") == [False, True]
+
+
+@pytest.mark.parametrize(("ground_from", "owners"), [
+    ((-14, 23), ["catch -4,2", "pad -3,1"]),
+    ((-20, 32), ["pad -3,1", "pad -3,1"]),
+])
+def test_the_catchs_cell_ends_half_a_cell_step_from_its_point(
+    ground_from: tuple[int, int], owners: list[str]
+) -> None:
+    """The first rule's edge, 31.2 px (`HANDOFF_PX`). A trail on the ground that starts
+    27 px from the CATCH is the CATCH's. One that starts 38 px from it, and within
+    NEAR_PX of the pad, is still the pad's. This pins where the cell ends, so that a
+    wider cell (45 px, or a whole cell step) fails here. It does not say the second
+    reading is the wanted one: with no trail of its own the CATCH leaves the stretch on
+    top to the s55-t70 rule, which reads it backwards."""
+    catch, pad = screen_point((-4, 2)), screen_point((-3, 1), 7)
+    out = math.hypot(*ground_from)
+    assert (out < HANDOFF_PX - 3) if "catch -4,2" in owners else (HANDOFF_PX + 3 < out < 42)
+    assert math.dist((catch[0] + ground_from[0], catch[1] + ground_from[1]), pad) < NEAR_PX
+    reading = judge_trail(
+        *_beside_frames(BESIDE.goal_point((-5, 4)), ground_from=ground_from), BESIDE
+    )
+    assert sorted(e.pad for e in reading.ends if e.end is not None) == owners
+    in_goal = [e for e in reading.ends if e.end is not None and e.in_goal]
+    assert len(in_goal) == 1 and math.dist(in_goal[0].end, BESIDE.goal_point((-5, 4))) < 8
+
+
+def test_a_stretch_on_top_that_ends_in_the_catchs_cell_below_a_drop_is_still_the_pads() -> None:
+    """`K2VFHAFPEO`'s picture, drawn. A DROP's trail runs down through the piece and ends
+    below it: 17 px from the CATCH, inside its cell, and 36 px from the column, outside
+    its band. It is the pad's all the same, because it starts at the pad: the first rule
+    looks at a trail's start, not at its far end or at any pixel in the cell. The trail
+    on the ground starts in the CATCH's cell and ends in the goal, so the pad's trail is
+    handed on."""
+    catch = screen_point((-4, 2))
+    base, top = drop_column((-4, 2), 7)
+    below = (catch[0] - 10, catch[1] - 14)
+    assert math.dist(below, catch) < HANDOFF_PX - 3
+    assert HANDOFF_PX + 3 < trail_mod._segment_px(below, base, top) < trail_mod.ON_DROP_PX - 3
+    reading = judge_trail(
+        *_beside_frames(BESIDE.goal_point((-5, 4)), ground_from=(14, 10), top_to=(-10, -14)),
+        BESIDE,
+    )
+    assert (reading.finished, reading.reason) == (True, "1 of 1 trails end in a goal")
+    [pad, ground] = reading.ends
+    assert pad.pad == "pad -3,1" and math.dist(pad.end, below) < 5
+    assert ground.pad == "catch -4,2" and ground.in_goal
+
+
+@pytest.mark.parametrize("in_column", [False, True])
+def test_open_hole_two_marbles_from_one_pad_drawn_as_one_trail_read_finished(
+    in_column: bool,
+) -> None:
+    """NOT a wanted behaviour: an open hole, pinned so that it stays in view (case c1a).
+    One pad launches two marbles, and their trails touch at the pad, so the reader walks
+    them as one trail. Marble 1 goes down the drop piece and finishes. Marble 2 stops on
+    the level, 250 px from the goal. The reader takes marble 2's end for the trail's
+    start and never judges it: the run reads finished. With marble 1's stretch ending in
+    the column (`in_column`) the reader before s59-t63 read this finished too. The
+    reader does not count marbles. A reader that reads this a miss fails here, and that
+    is the cue to pin the new reading."""
+    before, _ = _level_frames(False, None)
+    last = Image.open(io.BytesIO(before)).copy()
+    pad, goal = screen_point((-6, 4), 7), screen_point((-5, 2))
+    base, top = drop_column((-4, 2), 6)
+    catch = screen_point((-4, 2))
+    start = (pad[0] - 30, pad[1] + 5)
+    stopped = (start[0] + 100 * math.cos(math.radians(-50)),
+               start[1] + 100 * math.sin(math.radians(-50)))
+    assert math.dist(stopped, goal) > 200 and trail_mod._segment_px(stopped, base, top) > 200
+    draw = ImageDraw.Draw(last)
+    if in_column:
+        draw.line([start, base], fill=PINK, width=5)
+    else:
+        span = math.dist(base, top)
+        ux, uy = (top[1] - base[1]) / span, -(top[0] - base[0]) / span
+        if (ux * (base[0] - pad[0]) + uy * (base[1] - pad[1])) < 0:
+            ux, uy = -ux, -uy
+        draw.line(
+            [start, base, (base[0] + 0.6 * span * ux, base[1] + 0.6 * span * uy)],
+            fill=PINK, width=5,
+        )
+    draw.line([(catch[0] + 6, catch[1] + 6), goal], fill=PINK, width=5)
+    draw.line([start, stopped], fill=PINK, width=5)
+    reading = judge_trail(before, png(last), LEVEL)
+    assert (reading.finished, reading.reason) == (True, "1 of 1 trails end in a goal")
+    assert all(math.dist(e.end, stopped) > 100 for e in reading.ends if e.end is not None)
 
 
 DELIVER_3 = Path("screenshots/deliver/20261201-055747")

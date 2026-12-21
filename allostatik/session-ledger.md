@@ -755,3 +755,4 @@ TASK-OPEN s59-t68 base=2643f4c scope=traxgen/trail.py,tests/test_trail.py,tests/
 TASK-CLOSED s59-t66 DONE
 TASK-CLOSED s59-t67 DONE
 TASK-OPEN s59-t69 base=8ee15a1 scope=scripts/probe_step_sides.py,tests/test_probe_step_sides.py,scripts/night_plans/s59-step-sides.json
+TASK-CLOSED s59-t68 DONE

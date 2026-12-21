@@ -5,15 +5,18 @@
     uv run python -m scripts.probe_step_sides --upload   # upload the picks with no code yet
     uv run python -m scripts.probe_step_sides --judge    # read the picks' played runs
 
-Main's checker refuses a course whose launch pad stands above a piece beside one of its
-ports, no rail joining them, where that piece's side to the pad takes a marble in
-(`track_graph.PAD_ABOVE_OPEN_SIDE`). Branch s59-t67 reads that step as no connection for
-six kinds of lower piece, whichever of the piece's open sides faces the pad. A *shape* here
-is (lower piece, its own side turned to the pad, the pad's fall onto it). `SHAPES` counts
-the one-rail search's courses by shape (one pass of the whole search, s59-t69's report),
-`PLAYED` names the shapes the step sample played, and `PICKS` holds one search course for
-each of the rest. The judge reads every run with `probe_step_turned.read_one`: the burst is
-printed last and never decides, and a pale play button reads refused, never missed.
+A launch pad stands above a piece beside one of its ports, no rail joining them, and that
+piece's side to the pad takes a marble in. A *shape* is (lower piece, its own side turned to
+the pad, the pad's fall onto it). `SHAPES` counts the one-rail search's courses by shape
+(one pass of the whole search, s59-t69's report), `PLAYED` names the shapes the step sample
+played, and `PICKS` holds one search course for each of the rest.
+
+Written under main's first step rule, which refused such a course at launch, and found the
+step from that refusal (s59-t69). Since s59-t71 it reads the step from the course itself
+(`step_of`, `keys_of`), so it says the same under the narrowed rule (s59-t70), which reads
+a played shape as no connection. The judge reads every run with
+`probe_step_turned.read_one`: the burst is printed last and never decides, and a pale play
+button reads refused, never missed.
 """
 
 from __future__ import annotations
@@ -33,21 +36,16 @@ from PIL import Image
 
 from scripts import probe_step_sample as sample
 from scripts import probe_step_turned as turned
-from scripts.plan_unknowns import pad_steps
+from scripts.plan_unknowns import launched, step_shapes
 from traxgen.android import DEFAULT_SCREENSHOT_DIR
 from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
+from traxgen.graph import PlacedTile
 from traxgen.heights import tile_heights
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET
 from traxgen.route_search import course_of
 from traxgen.serializer import serialize_course
-from traxgen.track_graph import (
-    PAD_ABOVE_OPEN_SIDE,
-    TrackStatus,
-    TrackVerdict,
-    _Walk,
-    check_course,
-)
+from traxgen.track_graph import TrackStatus, TrackVerdict, _Walk, check_course
 from traxgen.trail import piece_point, screen_point, trail_mask
 from traxgen.validator import ValidationError, validate_strict
 
@@ -66,26 +64,40 @@ Key = tuple[str, int, int]  # the lower piece, its own side turned to the pad, t
 # --- Reading a course --------------------------------------------------------------------------
 
 def keys_of(course: Course) -> list[Key]:
-    """Each open side below the course's launch pad, as a shape. The side is the lower
-    piece's own: its rotation is taken off, so it is the same face however the piece turns."""
-    return sorted((s.low.name, s.side, s.high_up - s.low_up)
-                  for s in pad_steps(course) if s.opens)
+    """Each open side below the course's launch pad, as a shape, whatever the rule reads
+    there. The side is the lower piece's own: its rotation is taken off, so it is the same
+    face however the piece turns."""
+    return sorted((s.low.name, s.side, s.fall) for s in step_shapes(course) if s.opens)
+
+
+def step_of(course: Course) -> tuple[PlacedTile, PlacedTile] | None:
+    """The launch pad and the lower piece beside one of its ports, from the course itself
+    (`_Walk._pad_above`), whatever the rule reads there; None unless there is exactly one."""
+    found = [(pad, low) for walk, pad in launched(course)
+             for side in sorted(walk.rules[pad.kind](pad, None, walk.board).exits)
+             if walk._pad_above(pad, side, low := walk._across(pad, side)[2])]
+    return found[0] if len(found) == 1 else None
 
 
 def read_as(course: Course, *, steps_down: bool) -> TrackVerdict:
-    """Main's checker with every step below the launch pad read one way: as a join the pad's
-    marble goes down (`steps_down`), or as no connection, which is s59-t67's narrowed rule."""
-    pad_step, accepts = _Walk._pad_step, _Walk._accepts
-
-    def joined(walk: _Walk, tile: Any, side: int, behind: Any) -> bool | None:
-        return None if pad_step(walk, tile, side, behind) is None else False
+    """The checker with every step below the launch pad read one way, a played shape or not:
+    as a join the pad's marble goes down (`steps_down`), or as no connection."""
+    accepts, unmeasured = _Walk._accepts, _Walk._unmeasured_step
 
     def apart(walk: _Walk, tile: Any, side: int) -> bool:
-        step = pad_step(walk, tile, side, walk._across(tile, side)[2])
-        return step is None and accepts(walk, tile, side)
+        above = walk._pad_above(tile, side, walk._across(tile, side)[2])
+        return not above and accepts(walk, tile, side)
 
-    with patch.object(_Walk, "_pad_step" if steps_down else "_accepts",
-                      joined if steps_down else apart):
+    def level(walk: _Walk, tile: Any, side: int, behind: Any) -> str | None:
+        return None if walk._pad_above(tile, side, behind) else unmeasured(walk, tile, side, behind)
+
+    if not steps_down:
+        with patch.object(_Walk, "_accepts", apart):
+            return check_course(course)
+    # A join: the step is no unmeasured one, and with no pad step to turn the marble away
+    # `_accepts` asks the lower piece's own rule, as it does for two pieces at one height.
+    with patch.object(_Walk, "_unmeasured_step", level), \
+            patch.object(_Walk, "_pad_step", lambda *_: None):
         return check_course(course)
 
 
@@ -121,17 +133,14 @@ class Pick:
         return {"tiles": tiles, "rails": rails, "level": None, "level_tiles": [0, 1]}
 
     def build(self) -> tuple[Course, list[str]]:
-        """The pick's course, and why it is no board to play (nothing when it is one): main
-        refuses it for the open side and for nothing else, it holds its shape and no other,
-        it passes the set check, and the camera can follow it (`probe_step_sample.unseen`,
+        """The pick's course, and why it is no board to play (nothing when it is one): it
+        holds its shape and no other, it is valid with the step read as no connection, it
+        passes the set check, and the camera can follow it (`probe_step_sample.unseen`,
         `probe_step_turned.crowded`). The title travels in the upload and names no project."""
         course = course_of(sample.route_of(self.fields()), plate_offsets=STANDARD_SQUARE,
                            title=f"step-side-{self.name}")
-        verdict, apart = check_course(course), read_as(course, steps_down=False)
+        apart = read_as(course, steps_down=False)
         wrong = []
-        if (verdict.status is not TrackStatus.INVALID
-                or not verdict.reason.endswith(PAD_ABOVE_OPEN_SIDE)):
-            wrong.append(f"main reads it {verdict.status.name}: {verdict.reason}")
         if apart.status is not TrackStatus.VALID:
             wrong.append(f"with the step read as no connection it is {apart.status.name}: "
                          f"{apart.reason}")
@@ -267,12 +276,12 @@ def step_px(course: Course, run: Path) -> int:
     """Trail pixels on the step itself: within STEP_PX of the middle of the screen line from
     the pad's point to the point of the lower piece beside it. A marble that went down the
     step is drawn there. The reader cannot count it: two trails from one pad join into one."""
-    door = check_course(course).at
-    if door is None:
+    step = step_of(course)
+    if step is None:
         return 0
     heights = {cell: (kind, h) for kind, cell, h in tile_heights(course)}
-    low, pad = (door.cell.y, door.cell.x), door.cell.neighbor(door.side)
-    (ax, ay) = screen_point((pad.y, pad.x), heights[pad.y, pad.x][1])
+    pad, low = ((tile.world_pos.y, tile.world_pos.x) for tile in step)
+    (ax, ay) = screen_point(pad, heights[pad][1])
     (bx, by) = piece_point(heights[low][0], low, heights[low][1])
     mx, my = (ax + bx) / 2, (ay + by) / 2
     frames = int(json.loads((run / "frames.json").read_text()).get("frames") or 0)

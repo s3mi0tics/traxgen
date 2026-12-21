@@ -22,7 +22,8 @@ from scripts.night import ProbeRound, load_plan
 from scripts.probe_twins import moves, turn_course
 from tests.test_probe_step_turned import on_disk, play
 from traxgen.parser import parse_course
-from traxgen.track_graph import PAD_ABOVE_OPEN_SIDE, TrackStatus, check_course
+from traxgen.track_graph import PAD_STEP_OPEN_PLAYED, TrackStatus, check_course
+from traxgen.types import TileKind
 
 REPO = Path(sides.__file__).resolve().parents[1]
 PLAN = REPO / "scripts" / "night_plans" / "s59-step-sides.json"
@@ -33,20 +34,85 @@ F, M, R = turned.FINISHED, turned.MISSED, turned.REFUSED
 CT, NR = turned.CANNOT_TELL, turned.NO_RUN
 
 
+# What the track rules say of a marble that did go down each pick's step, as s59-t69's report
+# gave it under main's first step rule (its table; 12 miss, 2 finish anyway, 4 cannot tell).
+MISS = "would visibly miss (dead end: nothing behind this doorway)"
+RAIL = "would visibly miss (dead end: the rail rises {}: the marble does not get up it (s55-t11))"
+ANYWAY = "would finish anyway (every route ends in a goal)"
+SWITCH = ("cannot tell (a second marble reaches the {} at {}: which reaches it first decides "
+          "its lever (s48-t4))")
+STEPPING = {
+    **{f"{piece}-f{fall}": MISS for piece in ("cross-s1", "cross-s5", "curve-s0", "curve-s3",
+                                              "curve-s4") for fall in (2, 5)},
+    "threeway-s1-f5": RAIL.format(5), "threeway-s3-f2": RAIL.format(2),
+    "goal-basin-s0-f5": ANYWAY, "goal-basin-s4-f2": ANYWAY,
+    "switch-left-s0-f2": SWITCH.format("SWITCH_LEFT", "(1, 2)"),
+    "switch-left-s4-f5": SWITCH.format("SWITCH_LEFT", "(0, 3)"),
+    "switch-right-s0-f2": SWITCH.format("SWITCH_RIGHT", "(1, 0)"),
+    "switch-right-s4-f5": SWITCH.format("SWITCH_RIGHT", "(0, 4)"),
+}
+# Each pick's launch pad and the lower piece beside it, as main's refusal named them (s59-t69).
+STEPS = {
+    "cross-s1-f2": ((0, 4), (1, 3)),
+    "cross-s1-f5": ((0, 4), (1, 3)),
+    "cross-s5-f2": ((1, 3), (0, 3)),
+    "cross-s5-f5": ((1, 3), (0, 3)),
+    "curve-s0-f2": ((1, -2), (0, -2)),
+    "curve-s0-f5": ((1, -2), (0, -2)),
+    "curve-s3-f2": ((1, -3), (0, -3)),
+    "curve-s3-f5": ((1, -3), (0, -3)),
+    "curve-s4-f2": ((1, -2), (2, -3)),
+    "curve-s4-f5": ((1, -2), (2, -3)),
+    "goal-basin-s0-f5": ((0, 5), (1, 4)),
+    "goal-basin-s4-f2": ((1, 3), (0, 3)),
+    "switch-left-s0-f2": ((0, 3), (1, 2)),
+    "switch-left-s4-f5": ((1, 3), (0, 3)),
+    "switch-right-s0-f2": ((0, 1), (1, 0)),
+    "switch-right-s4-f5": ((1, 4), (0, 4)),
+    "threeway-s1-f5": ((0, 4), (1, 3)),
+    "threeway-s3-f2": ((1, 4), (0, 4)),
+}
+
+
 @EACH
-def test_each_pick_is_refused_on_main_for_the_open_side_and_for_nothing_else(
+def test_each_pick_holds_its_one_shape_and_the_checker_as_it_stands_reads_it_valid(
     pick: sides.Pick,
 ) -> None:
-    # Catches a pick main refuses for another reason, one that would still be invalid with
-    # the step read as no connection, and one that holds another shape than its own.
+    # Catches a pick that holds another shape than its own, one that is not valid once its
+    # step is read as no connection, and one the narrowed rule does not read: each pick's
+    # shape is a played one (s59-t70), so the checker reads the course valid by its route.
     course, wrong = pick.build()
     assert wrong == []
+    low, side, fall = pick.key
+    assert (TileKind[low], side, fall) in PAD_STEP_OPEN_PLAYED
     verdict = check_course(course)
-    assert verdict.status is TrackStatus.INVALID
-    assert verdict.reason.endswith(PAD_ABOVE_OPEN_SIDE)
+    assert verdict.status is TrackStatus.VALID and verdict.reason == "every route ends in a goal"
     assert sides.read_as(course, steps_down=False).status is TrackStatus.VALID
     assert sides.keys_of(course) == [pick.key]
     assert len(pick.fields()["tiles"]) >= 3 and len(pick.fields()["rails"]) == 1
+
+
+@EACH
+def test_a_marble_down_each_pick_s_step_is_read_as_a_true_join(pick: sides.Pick) -> None:
+    # Catches the join read as no connection, which the narrowed rule's own walk would do:
+    # then every pick would "finish anyway". Each line must be the one s59-t69 reported.
+    course, _ = pick.build()
+    assert sides.stepping(course) == STEPPING[pick.name]
+    down = sides.read_as(course, steps_down=True)
+    if STEPPING[pick.name].startswith("would visibly miss"):
+        assert down.status is TrackStatus.INVALID and down.reason.startswith("dead end: ")
+
+
+@EACH
+def test_each_pick_s_step_is_found_from_the_course_where_the_refusal_named_it(
+    pick: sides.Pick,
+) -> None:
+    # Catches the step found somewhere else than before, which would move the disc the judge
+    # counts trail in.
+    step = sides.step_of(pick.build()[0])
+    assert step is not None
+    pad, low = ((tile.world_pos.y, tile.world_pos.x) for tile in step)
+    assert (pad, low) == STEPS[pick.name] and step[0].kind is TileKind.STARTER
 
 
 def test_the_table_holds_every_shape_once_as_played_picked_or_named() -> None:
@@ -96,7 +162,9 @@ def test_the_step_reads_as_a_join_or_as_no_connection_and_the_checker_is_left_al
     down = sides.read_as(course, steps_down=True)
     assert down.status is TrackStatus.INVALID and down.reason.startswith("dead end")
     assert sides.stepping(course).startswith("would visibly miss (dead end")
-    assert check_course(course).reason.endswith(PAD_ABOVE_OPEN_SIDE)
+    after = check_course(course)  # PNDV98O5I7 is a played shape: valid, as before the readings
+    assert after.status is TrackStatus.VALID and after.reason == "every route ends in a goal"
+    assert sides.step_of(course) is not None and sides.keys_of(course) == [("CURVE", 2, 5)]
 
 
 def test_a_pick_the_camera_cannot_follow_is_refused_and_never_uploaded(
@@ -213,12 +281,9 @@ def test_trail_on_the_step_is_counted_from_the_frames(tmp_path: Path) -> None:
     play(tmp_path / "run_1", course, 1.0, placement="active")
     play(tmp_path / "run_2", course, 1.0, placement="active")
     clean = sides.step_px(course, tmp_path / "run_1")
-    door = check_course(course).at
-    assert door is not None
     heights = {cell: (kind, h) for kind, cell, h in sides.tile_heights(course)}
-    pad = door.cell.neighbor(door.side)
-    low = (door.cell.y, door.cell.x)
-    a = sides.screen_point((pad.y, pad.x), heights[pad.y, pad.x][1])
+    pad, low = STEPS[pick.name]
+    a = sides.screen_point(pad, heights[pad][1])
     b = sides.piece_point(heights[low][0], low, heights[low][1])
     last = Image.open(tmp_path / "run_2" / "after_00.png")
     ImageDraw.Draw(last).line([a, b], fill=(230, 40, 140), width=5)
@@ -241,6 +306,10 @@ def test_the_night_reads_the_plan_and_plays_every_pick_twice() -> None:
         pytest.skip("the manifest is under screenshots/, not on this machine")
     held = json.loads(sides.MANIFEST.read_text())["courses"]
     assert codes == [row["code"] for row in held]
+    sent: list[bytes] = []  # every pick has its code, so an upload run sends nothing
+    rows, _ = sides.publish({row["sha256"]: row["code"] for row in held}, sent.append)
+    assert sent == [] and [row["code"] for row in rows] == codes
+    assert sides.MANIFEST.parts[-3:] == ("screenshots", "step_sides", "manifest.json")
     assert [row["sha256"] for row in held] == [
         hashlib.sha256(data).hexdigest() for data in sides.publish({})[1].values()]
 

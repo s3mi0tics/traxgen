@@ -742,3 +742,13 @@ TASK-CLOSED s59-t60 DONE
 TASK-CLOSED s59-t61 DONE
 TASK-CLOSED s59-t62 DONE
 TASK-OPEN s59-t63 base=f495458 scope=traxgen/trail.py,tests/test_trail.py,tests/test_probe_twins.py,allostatik/knowledge/docs/s59-hidden-goal-twins.md
+TASK-CLOSED s59-t59 DONE
+TASK-OPEN s59-t64 base=7772e2f scope=traxgen/track_graph.py,tests/test_track_graph.py,scripts/plan_unknowns.py,tests/test_plan_unknowns.py,tests/test_probe_step_sample.py,allostatik/knowledge/docs/s60-unknowns.md
+TASK-CLOSED s59-t56 DONE
+TASK-OPEN s59-t65 base=012d0d1 scope=allostatik/knowledge/docs/s59-second-marble.md
+TASK-CLOSED s59-t64 DONE
+TASK-OPEN s59-t66 base=a8484c8 scope=scripts/probe_step_turned.py,tests/test_probe_step_turned.py,scripts/night_plans/s59-step-turned.json
+TASK-CLOSED s59-t65 DONE
+TASK-CLOSED s59-t63 STOPPED
+TASK-OPEN s59-t67 base=7180cb0 scope=traxgen/track_graph.py,tests/test_track_graph.py,scripts/plan_unknowns.py,tests/test_plan_unknowns.py,tests/test_probe_step_sample.py,allostatik/knowledge/docs/s60-unknowns.md
+TASK-OPEN s59-t68 base=2643f4c scope=traxgen/trail.py,tests/test_trail.py,tests/test_probe_twins.py,allostatik/knowledge/docs/s59-hidden-goal-twins.md

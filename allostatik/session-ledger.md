@@ -745,3 +745,4 @@ TASK-OPEN s59-t63 base=f495458 scope=traxgen/trail.py,tests/test_trail.py,tests/
 TASK-CLOSED s59-t59 DONE
 TASK-OPEN s59-t64 base=7772e2f scope=traxgen/track_graph.py,tests/test_track_graph.py,scripts/plan_unknowns.py,tests/test_plan_unknowns.py,tests/test_probe_step_sample.py,allostatik/knowledge/docs/s60-unknowns.md
 TASK-CLOSED s59-t56 DONE
+TASK-OPEN s59-t65 base=012d0d1 scope=allostatik/knowledge/docs/s59-second-marble.md

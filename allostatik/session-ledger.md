@@ -761,3 +761,4 @@ STEP convert 7/8
 TASK-CLOSED s59-t69 DONE
 TASK-OPEN s59-t70 base=89e42f4 scope=traxgen/track_graph.py,tests/test_track_graph.py,scripts/plan_unknowns.py,tests/test_plan_unknowns.py,tests/test_probe_step_sample.py,allostatik/knowledge/docs/s60-unknowns.md
 TASK-CLOSED s59-t70 DONE
+TASK-OPEN s59-t71 base=93249d1 scope=scripts/probe_step_sides.py,tests/test_probe_step_sides.py,traxgen/track_graph.py,tests/test_track_graph.py,scripts/plan_unknowns.py,tests/test_plan_unknowns.py,tests/test_probe_step_sample.py,allostatik/knowledge/docs/s60-unknowns.md

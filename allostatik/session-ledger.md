@@ -758,3 +758,4 @@ TASK-OPEN s59-t69 base=8ee15a1 scope=scripts/probe_step_sides.py,tests/test_prob
 TASK-CLOSED s59-t68 DONE
 STEP convert 6/8 [landed on main as 5a01137]
 STEP convert 7/8
+TASK-CLOSED s59-t69 DONE

@@ -1179,8 +1179,10 @@ def test_a_drop_piece_on_a_pillar_top_is_still_unmeasured(kind: TileKind) -> Non
 
 import json  # noqa: E402
 from pathlib import Path  # noqa: E402
+from typing import Any  # noqa: E402
 
 import scripts.plan_unknowns as plan_unknowns  # noqa: E402
+from traxgen.track_graph import PAD_STEP_OPEN_PLAYED, PAD_STEP_OPEN_REFUSED  # noqa: E402
 
 NO_CONNECTION = "no valid connection to the starter: no marble loads"
 
@@ -1272,20 +1274,84 @@ STEP_SAMPLE_OPEN = [
 ]
 
 
-@pytest.mark.skipif(not (STEP_SAMPLE / "manifest.json").exists(),
-                    reason="the step sample's uploaded courses are not on this machine")
-def test_every_played_sample_course_reads_valid_from_its_uploaded_bytes() -> None:
-    rows = json.loads((STEP_SAMPLE / "manifest.json").read_text())["courses"]
-    assert [r["code"] for r in rows if r["declared"] == "valid"] == STEP_SAMPLE_CLOSED
-    assert [r["code"] for r in rows if r["declared"] == "invalid"] == STEP_SAMPLE_OPEN
-    for row in rows:
-        data = (STEP_SAMPLE / row["file"]).read_bytes()
+STEP_SIDES = STEP_SAMPLE.parent / "step_sides"
+# s59-t69's 18 side boards: one search course for each open side below a raised pad that
+# the sample did not hold. Each was played twice on 2026-12-21
+# (screenshots/night/20261221-030840): 36 runs, each a white button and one trail read into
+# the goal.
+STEP_SIDE_BOARDS = [
+    "GPLROZ27UV", "I29OYX5RKE", "S86A6Y4UXN", "OH8GFZERAZ", "9ELMUNEAA5", "EUEKX5L7ON",
+    "JCD62ILTZD", "9SZ588HU3I", "S7GG3ZPQ8Q", "AB64TRNL8O", "N3GRHPSJPJ", "7RXSDHZZP3",
+    "UCHWHSATEH", "SOQX76OBC6", "DA4FAK3GCU", "W2Y7VERQP2", "C6ZTR4SMOP", "A824MX7G6P",
+]
+SAMPLE_HERE = pytest.mark.skipif(
+    not (STEP_SAMPLE / "manifest.json").exists(),
+    reason="the step sample's uploaded courses are not on this machine")
+SIDES_HERE = pytest.mark.skipif(
+    not (STEP_SIDES / "manifest.json").exists(),
+    reason="the side boards' uploaded courses are not on this machine")
+
+
+def uploaded(folder: Path) -> list[tuple[dict[str, Any], Course]]:
+    """Each row of a probe's manifest with its course, parsed from the bytes uploaded."""
+    held = []
+    for row in json.loads((folder / "manifest.json").read_text())["courses"]:
+        data = (folder / row["file"]).read_bytes()
         assert hashlib.sha256(data).hexdigest() == row["sha256"], row["code"]
-        course = parse_course(data)
+        held.append((row, parse_course(data)))
+    return held
+
+
+def step_key(shape: plan_unknowns.PlayedShape) -> tuple[TileKind, int, int]:
+    """A pad step as the rule keys an open one: the lower piece, its own side, the fall."""
+    return shape.low, shape.side, shape.fall
+
+
+@SAMPLE_HERE
+def test_every_played_sample_course_reads_valid_from_its_uploaded_bytes() -> None:
+    held = uploaded(STEP_SAMPLE)
+    assert [r["code"] for r, _ in held if r["declared"] == "valid"] == STEP_SAMPLE_CLOSED
+    assert [r["code"] for r, _ in held if r["declared"] == "invalid"] == STEP_SAMPLE_OPEN
+    for row, course in held:
         opens = {step.opens for step in plan_unknowns.pad_steps(course)}
         assert opens == {row["declared"] == "invalid"}, row["code"]
         verdict = check_course(course)
         assert verdict.status is TrackStatus.VALID, (row["code"], verdict)
+
+
+@SIDES_HERE
+def test_every_played_side_board_reads_valid_from_its_uploaded_bytes() -> None:
+    """Each holds one pad step, the open side its row names, and reads as it played."""
+    held = uploaded(STEP_SIDES)
+    assert [row["code"] for row, _ in held] == STEP_SIDE_BOARDS
+    for row, course in held:
+        (step,) = plan_unknowns.step_shapes(course)
+        kind, side, fall = row["shape"]
+        assert step.opens and step_key(step) == (TileKind[kind], side, fall), row["code"]
+        verdict = check_course(course)
+        assert verdict.status is TrackStatus.VALID, (row["code"], verdict)
+
+
+@SAMPLE_HERE
+@SIDES_HERE
+def test_a_played_open_side_course_turned_on_the_board_still_reads_valid() -> None:
+    """The 12 sample courses and the 18 side boards, at every angle each can stand at: the
+    step's shape is the same, since the side is the lower piece's own, and so is the verdict."""
+    from scripts.probe_twins import moves, turn_course
+
+    turned = 0
+    for row, course in [*uploaded(STEP_SAMPLE), *uploaded(STEP_SIDES)]:
+        steps = [s for s in plan_unknowns.step_shapes(course) if s.opens]
+        if not steps:
+            continue
+        angles = {turn.steps: turn for turn in moves(course)}
+        assert len(angles) >= 3, row["code"]
+        for turn in angles.values():
+            twin = turn_course(course, turn)
+            assert [s for s in plan_unknowns.step_shapes(twin) if s.opens] == steps, row["code"]
+            assert check_course(twin).status is TrackStatus.VALID, (row["code"], turn)
+            turned += 1
+    assert turned >= 30 * 3
 
 
 def pad_above(low: TileKind, side: int, up: int, *, way_out: str, low_up: int = 0) -> Course:
@@ -1293,7 +1359,9 @@ def pad_above(low: TileKind, side: int, up: int, *, way_out: str, low_up: int = 
     turned so its side `side` faces the pad. `way_out` is how the pad's marble leaves.
     "piece": into a CURVE at the pad's height to its E, then down a rail into a GOAL_BASIN,
     as in the 12 played open-side courses. "rail": by a rail from the pad itself, E into a
-    GOAL_BASIN, as on the closed step boards. "none": nothing else stands beside the pad."""
+    GOAL_BASIN, as on the closed step boards. "none": nothing else stands beside the pad, as
+    on the 9 refused boards. "closed": a CURVE at the pad's height to its E, its closed side
+    to the pad, so the pad has a piece at another port and still no way out."""
     from scripts.height_pieces import NW, SE, E, W, build, off, rot_for, starter_rot
     from scripts.height_pieces import Test as Layout
     from traxgen.route_search import basin_rotation
@@ -1312,6 +1380,8 @@ def pad_above(low: TileKind, side: int, up: int, *, way_out: str, low_up: int = 
         goal = off(*(E,) * length)
         tiles.append((TileKind.GOAL_BASIN, goal, basin_rotation(E), 0))
         rails = (((0, 0), False, goal, False, E),)
+    elif way_out == "closed":
+        tiles.append((TileKind.CURVE, off(E), rot_for(1, W), up))
     else:
         assert way_out == "none"
     return build(Layout("pad-above", tuple(tiles), rails=rails))[1]
@@ -1328,8 +1398,21 @@ OPEN_SIDES = {
     TileKind.GOAL_RAIL: [2],
     TileKind.CANNON: [2],
 }
-# The six the app has played with an open side below a pad (PAD_STEP_OPEN_KINDS).
+# The six the app has played with an open side below a pad.
 PLAYED_OPEN = [k for k in OPEN_SIDES if k not in (TileKind.GOAL_RAIL, TileKind.CANNON)]
+# The 30 shapes played with the pad's marble leaving another way: the lower piece, its own
+# side to the pad, the fall. Two tests below hold the table to the uploaded files.
+PLAYED_SHAPES = sorted(PAD_STEP_OPEN_PLAYED, key=lambda s: (s[0].name, s[1], s[2]))
+# The open sides no play has turned to a pad that has another way out. The one-rail search
+# builds only the last, in 280 courses (s59-t70's pass).
+UNPLAYED_SIDES = [
+    (TileKind.CROSS, 2), (TileKind.THREEWAY, 2), (TileKind.THREEWAY, 5),
+    (TileKind.SWITCH_LEFT, 2), (TileKind.SWITCH_RIGHT, 2), (TileKind.GOAL_BASIN, 2),
+]
+
+
+def shape_id(value: object) -> str:
+    return value.name if isinstance(value, TileKind) else str(value)
 
 
 def step_unmeasured(high: int, low: int) -> tuple[TrackStatus, str]:
@@ -1345,22 +1428,91 @@ def test_at_one_height_a_piece_beside_the_pad_joins_by_its_open_sides(low: TileK
     assert joined == OPEN_SIDES[low]
 
 
-@pytest.mark.parametrize("up", [2, 5])
-@pytest.mark.parametrize("low", PLAYED_OPEN, ids=lambda k: k.name)
+def test_the_played_and_unplayed_open_sides_are_every_open_side_of_the_six_kinds() -> None:
+    """Every played side was played at both falls, and the six unplayed are the rest."""
+    played = {(low, side) for low, side, _ in PLAYED_SHAPES}
+    assert set(PLAYED_SHAPES) == {(low, side, up) for low, side in played for up in (2, 5)}
+    assert len(played) == 15 and not played & set(UNPLAYED_SIDES)
+    assert played | set(UNPLAYED_SIDES) == {
+        (low, side) for low in PLAYED_OPEN for side in OPEN_SIDES[low]}
+
+
+@pytest.mark.parametrize(("low", "side", "up"), PLAYED_SHAPES, ids=shape_id)
 def test_inside_the_played_shapes_an_open_side_below_the_pad_is_no_connection(
-    low: TileKind, up: int
+    low: TileKind, side: int, up: int
 ) -> None:
-    """The 12 played open-side courses' shape (s59-t64): the lower piece on the plate, the
-    pad 2 or 5 above it, the pad's marble leaving into a piece at its height. No marble steps
-    down, whichever open side faces the pad: a CURVE entered there would send it off its
-    track and a switch would hold it. With no other way out, the 9 refused boards' shape,
-    no marble loads at all."""
-    for side in OPEN_SIDES[low]:
-        played = check_course(pad_above(low, side, up, way_out="piece"))
-        assert played.status is TrackStatus.VALID, (side, played)
-        alone = check_course(pad_above(low, side, up, way_out="none"))
-        assert (alone.status, alone.reason) == (TrackStatus.INVALID, NO_CONNECTION), (
-            side, alone)
+    """A made-up course in each of the 30 played shapes (s59-t64, s59-t69): the lower piece
+    on the plate, one of its played sides to the pad, the pad 2 or 5 above it, the pad's
+    marble leaving into a piece at its height. No marble steps down. With nothing else beside
+    the pad no marble loads at all, as on the 9 refused boards."""
+    course = pad_above(low, side, up, way_out="piece")
+    (step,) = plan_unknowns.step_shapes(course)
+    assert step.opens and step_key(step) == (low, side, up)
+    played = check_course(course)
+    assert played.status is TrackStatus.VALID, played
+    alone = check_course(pad_above(low, side, up, way_out="none"))
+    assert (alone.status, alone.reason) == (TrackStatus.INVALID, NO_CONNECTION), alone
+
+
+@pytest.mark.parametrize("up", [2, 5])
+@pytest.mark.parametrize(("low", "side"), UNPLAYED_SIDES, ids=shape_id)
+def test_an_open_side_no_play_turned_to_the_pad_is_an_unmeasured_step(
+    low: TileKind, side: int, up: int
+) -> None:
+    """The edge by the lower piece's side (s59-t70): the kind and the fall are played ones,
+    the side facing the pad is not. A rule that counts the kind and the fall and not the
+    side reads these VALID, and fails here."""
+    course = pad_above(low, side, up, way_out="piece")
+    (step,) = plan_unknowns.step_shapes(course)
+    assert step.opens and step_key(step) == (low, side, up)
+    verdict = check_course(course)
+    assert (verdict.status, verdict.reason) == step_unmeasured(up, 0), verdict
+
+
+@pytest.mark.parametrize("up", [2, 5])
+def test_a_goal_basin_s_side_2_below_the_pad_reads_as_its_two_boards_and_no_wider(
+    up: int,
+) -> None:
+    """A GOAL_BASIN's side 2 was played only with nothing else at the pad's ports, and the
+    app refused both boards (`UZZS7P4JUP`, `G8N55XYU7J`): no marble loads. With a piece at
+    another port it is an unmeasured step, whether that piece takes the pad's marble or not.
+    The other unplayed sides were on no refused board, so alone they are unmeasured too."""
+    alone = check_course(pad_above(TileKind.GOAL_BASIN, 2, up, way_out="none"))
+    assert (alone.status, alone.reason) == (TrackStatus.INVALID, NO_CONNECTION), alone
+    for way_out in ("piece", "closed"):
+        verdict = check_course(pad_above(TileKind.GOAL_BASIN, 2, up, way_out=way_out))
+        assert (verdict.status, verdict.reason) == step_unmeasured(up, 0), (way_out, verdict)
+    for low, side in UNPLAYED_SIDES:
+        if low is not TileKind.GOAL_BASIN:
+            verdict = check_course(pad_above(low, side, up, way_out="none"))
+            assert (verdict.status, verdict.reason) == step_unmeasured(up, 0), (low, side)
+
+
+@pytest.mark.parametrize(
+    ("low", "side", "up"),
+    [*PLAYED_SHAPES, *((low, side, up) for low, side in UNPLAYED_SIDES for up in (2, 5))],
+    ids=shape_id)
+def test_turning_the_course_on_the_board_keeps_its_shape_and_its_verdict(
+    low: TileKind, side: int, up: int
+) -> None:
+    """The side is the lower piece's own face, its rotation taken off. A side counted in
+    board directions changes as the course turns, and a played shape would read unplayed
+    at another angle. The rule's arithmetic and `plan_unknowns.step_shapes`' agree at all six."""
+    from scripts.probe_twins import moves, turn_course
+
+    course = pad_above(low, side, up, way_out="piece")
+    built = check_course(course)
+    expected = TrackStatus.VALID if (low, side, up) in PAD_STEP_OPEN_PLAYED else (
+        TrackStatus.UNMEASURED)
+    assert built.status is expected
+    angles = {turn.steps: turn for turn in moves(course)}
+    assert sorted(angles) == [0, 1, 2, 3, 4, 5]
+    for turn in angles.values():
+        twin = turn_course(course, turn)
+        (step,) = plan_unknowns.step_shapes(twin)
+        assert step.opens and step_key(step) == (low, side, up), turn
+        verdict = check_course(twin)
+        assert (verdict.status, verdict.reason) == (built.status, built.reason), turn
 
 
 @pytest.mark.parametrize("up", [1, 3, 4, 6, 7, 8])
@@ -1431,41 +1583,71 @@ def test_a_closed_side_below_the_pad_is_no_connection_at_every_fall_and_height(
             assert verdict.status is TrackStatus.VALID, (up, low_up, side, verdict)
 
 
-def test_the_open_shapes_the_rule_reads_are_the_boards_and_no_wider() -> None:
-    """The 9 refused boards, on their own bytes: every one inside the open shapes."""
-    from traxgen.track_graph import PAD_STEP_OPEN_FALLS, PAD_STEP_OPEN_KINDS
+def test_the_refused_open_shapes_are_the_9_refused_boards_own() -> None:
+    """PAD_STEP_OPEN_REFUSED, from the boards' own bytes: each refused board holds one open
+    side on the plate, below a pad with no piece at any other port, and the table names its
+    code. Two of the nine shapes are outside the 30 played with another way out."""
+    held = {}
+    for case in ALL_STEP_CASES:
+        if case.reads is not TrackStatus.INVALID:
+            continue
+        course = case.make()
+        (step,) = plan_unknowns.step_shapes(course)
+        assert step.opens and (step.low_up, step.way_out) == (0, plan_unknowns.NO_WAY_OUT)
+        ((walk, pad),) = plan_unknowns.launched(course)
+        ports = walk.rules[pad.kind](pad, None, walk.board).exits
+        assert sum(walk._across(pad, port)[2] is not None for port in ports) == 1, case.code
+        held[step_key(step)] = case.code
+    assert held == dict(PAD_STEP_OPEN_REFUSED) and len(held) == 9
+    assert set(held) - set(PAD_STEP_OPEN_PLAYED) == {
+        (TileKind.GOAL_BASIN, 2, 2), (TileKind.GOAL_BASIN, 2, 5)}
 
-    shapes = [shape for case in ALL_STEP_CASES if case.reads is TrackStatus.INVALID
-              for shape in plan_unknowns.step_shapes(case.make())]
-    assert len(shapes) == 9 and all(s.opens for s in shapes)
-    assert {s.low for s in shapes} < PAD_STEP_OPEN_KINDS
-    assert {s.fall for s in shapes} == PAD_STEP_OPEN_FALLS
-    assert {(s.low_up, s.way_out) for s in shapes} == {(0, plan_unknowns.NO_WAY_OUT)}
+
+@SAMPLE_HERE
+@SIDES_HERE
+def test_the_played_open_shapes_are_the_uploaded_courses_own() -> None:
+    """PAD_STEP_OPEN_PLAYED, from the played records: every open side below a pad in the
+    step sample's 36 uploaded courses and the 18 side boards, by the lower piece, its own
+    side and the fall, with the code that held it. One course a shape; each lower piece on
+    the plate; each pad's marble leaving into a piece at its height, no rail at the pad."""
+    held: dict[tuple[TileKind, int, int], str] = {}
+    for row, course in [*uploaded(STEP_SAMPLE), *uploaded(STEP_SIDES)]:
+        for step in plan_unknowns.step_shapes(course):
+            if step.opens:
+                assert (step.low_up, step.way_out) == (0, "a piece at its height"), row["code"]
+                assert step_key(step) not in held, row["code"]
+                held[step_key(step)] = row["code"]
+    assert held == dict(PAD_STEP_OPEN_PLAYED) and len(held) == 30
 
 
-@pytest.mark.skipif(not (STEP_SAMPLE / "manifest.json").exists(),
-                    reason="the step sample's uploaded courses are not on this machine")
+@SAMPLE_HERE
+@SIDES_HERE
 def test_the_open_shapes_the_rule_reads_are_exactly_the_played_ones() -> None:
-    """The envelope comes from the played records: the 58 pad steps, the sample's from its
-    uploaded files. Every (kind, fall) the rule reads for an open side was played with the
-    pad's marble leaving another way, each lower piece on the plate, no rail at the pad."""
-    from traxgen.track_graph import PAD_STEP_OPEN_FALLS, PAD_STEP_OPEN_KINDS
-
+    """The envelope comes from the played records: the 76 pad steps, the sample's and the
+    side boards' from their uploaded files. Every (kind, side, fall) the rule reads for an
+    open side below a pad with another way out was played so; the 9 without one are the
+    refused boards."""
     shapes = [shape for _, _, course in plan_unknowns.played_step_courses()
               for shape in plan_unknowns.step_shapes(course)]
-    assert len(shapes) == 58
+    assert len(shapes) == 76
     routed = [s for s in shapes if s.opens and s.way_out != plan_unknowns.NO_WAY_OUT]
-    assert len(routed) == 12
-    assert {(s.low, s.fall) for s in routed} == {
-        (kind, fall) for kind in PAD_STEP_OPEN_KINDS for fall in PAD_STEP_OPEN_FALLS}
+    assert len(routed) == 30
+    assert {step_key(s) for s in routed} == set(PAD_STEP_OPEN_PLAYED)
     assert {(s.low_up, s.way_out) for s in routed} == {(0, "a piece at its height")}
+    alone = [s for s in shapes if s.opens and s.way_out == plan_unknowns.NO_WAY_OUT]
+    assert {step_key(s) for s in alone} == set(PAD_STEP_OPEN_REFUSED) and len(alone) == 9
     spans = plan_unknowns.played_envelope(shapes)
-    assert spans["closed side"] == {
+    assert {name: spans["closed side"][name] for name in ("kinds", "heights", "falls",
+                                                           "ways out")} == {
         "kinds": ["CANNON", "CROSS", "CURVE", "GOAL_BASIN", "GOAL_RAIL", "SWITCH_LEFT",
                   "SWITCH_RIGHT", "THREEWAY"],
         "heights": [0], "falls": [2, 4, 5, 7],
         "ways out": ["a piece at its height", "a rail"],
     }
+    assert spans["open side, the pad has another way out"]["sides"] == [
+        f"{low.name} {side} at 2/5" for low, side in sorted(
+            {(low, side) for low, side, _ in PAD_STEP_OPEN_PLAYED},
+            key=lambda pair: (pair[0].name, pair[1]))]
 
 
 def test_a_closed_side_below_the_pad_is_no_connection_as_at_one_height() -> None:

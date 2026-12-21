@@ -369,33 +369,38 @@ def test_the_table_names_each_course_the_checker_does_not_read_as_played() -> No
                          "reading: 1, VALID: 1")
 
 
-def test_the_sample_rows_come_from_the_uploaded_files(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("source", ["sample", "sides"])
+def test_the_sample_and_side_rows_come_from_the_uploaded_files(
+    source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The step sample (s59-t60) and the side boards (s59-t69) are read the same way: the
+    course from its uploaded file, a row per saved run."""
     import hashlib
 
     import scripts.probe_step_sample as sample
 
     monkeypatch.setattr(sample, "MANIFEST", tmp_path / "manifest.json")
-    assert pu.sample_rows(tmp_path) == []  # no manifest on this machine
+    monkeypatch.setattr(pu, "SIDES_MANIFEST", tmp_path / "manifest.json")
+    rows_of = {"sample": pu.sample_rows, "sides": pu.side_rows}[source]
+    assert rows_of(tmp_path) == []  # no manifest on this machine
     data = serialize_course(BUILT["curve_closed"])
     (tmp_path / "valid-01.course").write_bytes(data)
     row = {"code": "ABC", "name": "valid-01", "file": "valid-01.course",
            "sha256": hashlib.sha256(data).hexdigest()}
     (tmp_path / "manifest.json").write_text(json.dumps({"courses": [row]}))
-    assert [str(r) for r in pu.sample_rows(tmp_path)] == [
-        "ABC | sample/valid-01 | play 1 | CURVE, closed side, pad 5 up | 1 | VALID | "
+    assert [str(r) for r in rows_of(tmp_path)] == [
+        f"ABC | {source}/valid-01 | play 1 | CURVE, closed side, pad 5 up | 1 | VALID | "
         "no run (no frames on disk) | no reading"]
     # Two saved runs of the course: a row per play, oldest first.
     for run, record in ((tmp_path / "ABC", {"placement": "inactive", "frames": 0}),
                         (tmp_path / "ABC" / "run_1", {"error": "the app died"})):
         run.mkdir(parents=True)
         (run / "frames.json").write_text(json.dumps(record))
-    assert [(r.play, r.result, r.played) for r in pu.sample_rows(tmp_path)] == [
+    assert [(r.play, r.result, r.played) for r in rows_of(tmp_path)] == [
         (1, "unread", "no run (no frames after play)"), (2, "unread", "no run (the app died)")]
     (tmp_path / "valid-01.course").write_bytes(data + b"x")
     with pytest.raises(ValueError, match="does not match the manifest's sha256"):
-        pu.sample_rows(tmp_path)
+        rows_of(tmp_path)
 
 
 
@@ -428,13 +433,40 @@ def test_the_shapes_table_says_what_the_played_steps_span() -> None:
                         "the pad's marble leaves by a rail")
     assert lines[4:] == [
         "3 played pad steps; they span:",
-        "  closed side: kinds CURVE; heights 0; falls 5; ways out a rail",
+        "  closed side: kinds CURVE; heights 0; falls 5; ways out a rail; sides CURVE 1 at 5",
         "  open side, the pad has no other way out: kinds CROSS, GOAL_BASIN; heights 0; "
-        "falls 2, 5; ways out no way",
+        "falls 2, 5; ways out no way; sides CROSS 1 at 5, GOAL_BASIN 2 at 2",
     ]
+
+
+def test_the_envelope_lists_each_side_with_the_falls_it_was_played_at() -> None:
+    """The side is part of an open shape (s59-t70): one piece's two sides are two entries,
+    and one side's two falls are one."""
+    def open_side(side: int, fall: int) -> pu.PlayedShape:
+        return pu.PlayedShape(K.CURVE, True, side, 0, fall, "a piece at its height")
+
+    spans = pu.played_envelope([open_side(2, 5), open_side(2, 2), open_side(0, 2)])
+    assert spans["open side, the pad has another way out"]["sides"] == [
+        "CURVE 0 at 2", "CURVE 2 at 2/5"]
 
 
 def test_the_boards_among_the_played_step_courses_are_the_22_tests() -> None:
     boards = [(code, source) for code, source, _ in pu.played_step_courses()
-              if not source.startswith("sample/")]
+              if not source.startswith(("sample/", "sides/"))]
     assert len(boards) == 22 and boards[0] == ("UZZS7P4JUP", "step-down/step2")
+
+
+@pytest.mark.skipif(not pu.SIDES_MANIFEST.exists(),
+                    reason="the side boards' uploaded courses are not on this machine")
+def test_the_18_side_boards_are_among_the_played_step_courses() -> None:
+    """Each as its manifest names it, last in the table, holding the one open side its
+    row's shape says."""
+    rows = json.loads(pu.SIDES_MANIFEST.read_text())["courses"]
+    sides = [(code, source, course) for code, source, course in pu.played_step_courses()
+             if source.startswith("sides/")]
+    assert [(code, source) for code, source, _ in sides] == [
+        (row["code"], f"sides/{row['name']}") for row in rows]
+    assert len(sides) == 18
+    for row, (_, _, course) in zip(rows, sides, strict=True):
+        (step,) = pu.step_shapes(course)
+        assert step.opens and [step.low.name, step.side, step.fall] == row["shape"]

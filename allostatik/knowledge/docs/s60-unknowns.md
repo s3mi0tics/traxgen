@@ -1,6 +1,6 @@
 # The next unknowns, for the s60 night
 
-Written by s59-t16, 2026-12-17. Every count in the ranking is printed by `uv run python -m scripts.plan_unknowns`. s59-t18 added the paragraph on rails falling into a catch. s59-t32 added the day night's results (2026-12-18) and the follow-up boards. s59-t38 added the follow-up results and the step rule built from them. s59-t42 added the boards that test how far the step rule reaches. s59-t43 added their results, on the branch that merges the rule. s59-t44 added boards for the last 8 shapes. s59-t45 added their results. s59-t64 added the played sample of 2026-12-20 and the corrected step rule, on branch `s59-t64`. s59-t67 narrowed that rule to the shapes the app has played, on branch `s59-t67`.
+Written by s59-t16, 2026-12-17. Every count in the ranking is printed by `uv run python -m scripts.plan_unknowns`. s59-t18 added the paragraph on rails falling into a catch. s59-t32 added the day night's results (2026-12-18) and the follow-up boards. s59-t38 added the follow-up results and the step rule built from them. s59-t42 added the boards that test how far the step rule reaches. s59-t43 added their results, on the branch that merges the rule. s59-t44 added boards for the last 8 shapes. s59-t45 added their results. s59-t64 added the played sample of 2026-12-20 and the corrected step rule, on branch `s59-t64`. s59-t67 narrowed that rule to the shapes the app has played, on branch `s59-t67`. s59-t70 made the lower piece's side part of a played shape, after s59-t69's side boards, on branch `s59-t70`.
 
 ## What the day night found
 
@@ -259,7 +259,7 @@ What "inside" means, one part at a time:
 - **The pad is 2 or 5 above it.** Those are the only two falls an open side was played at. One play each cannot show that the falls between them, or past them, behave the same.
 - **No rail leaves the pad.** In all 12 open-side plays the pad's marble left into a piece at the pad's height. A pad whose marble leaves by a rail was played only above a closed side.
 - **The lower piece is one of six kinds:** CURVE, CROSS, THREEWAY, both switches, GOAL_BASIN. Each was played at both falls, so all 12 pairs of kind and fall have a play. A GOAL_RAIL's way in and a CANNON's were never played below a pad.
-- **Not part of the shape: which open side faces the pad.** The rule says no marble leaves the pad there, and then the side cannot matter. 12 different pairs of piece and side were played, and none behaved differently (measured: 10 in the sample, and 5 on the refused boards, 3 of them the same pairs). What this costs: 5,564 of the 14,868 one-rail courses turn a side to the pad that no play held: a CURVE's side 0, 3 or 4, or a CROSS's side 5 (measured). They rest on that inference. Making the side part of the shape would read those 5,564 unmeasured.
+- **Which open side faces the pad** was not part of the shape on `s59-t67`. It is on `s59-t70` (the section *Every open side played but one*, below). The reasoning here was: the rule says no marble leaves the pad there, so the side cannot matter, and 12 pairs of piece and side were played alike (10 in the sample, 5 on the refused boards, 3 of them the same pairs). This bullet put the cost at 5,564 of the 14,868 one-rail courses: a CURVE's side 0, 3 or 4, or a CROSS's side 5. That count took a refused board as a play of its side. Counted against plays where the pad had another way out, as it has in every one-rail course, it was 6,832: those four pairs, a CROSS's side 1 and a GOAL_BASIN's side 2 (measured again by s59-t70's pass).
 
 How strong the played open shapes are (the reviewer's third finding, which holds):
 
@@ -321,9 +321,11 @@ A guard that reads them unmeasured is about a dozen lines. It was tried here and
 
 ### Your choice
 
+Superseded: s59-t69 played the open sides and s59-t70 made the side part of the shape. The choice as it now stands ends the section *Every open side played but one*, below.
+
 One choice.
 
-1. **Merge the narrowed rule** (branch `s59-t67`). In the one-rail search 14,868 courses turn from invalid to valid, the same ones as on `s59-t64`, each with an open side in a played shape. In the two-rail sample 117 turn valid, and 687 that main calls invalid turn unmeasured, so deliver hands them out under neither. It still leans on one inference: 5,564 of the 14,868 turn a side to the pad that no play held.
+1. **Merge the narrowed rule** (branch `s59-t67`). In the one-rail search 14,868 courses turn from invalid to valid, the same ones as on `s59-t64`, each with an open side in a played shape. In the two-rail sample 117 turn valid, and 687 that main calls invalid turn unmeasured, so deliver hands them out under neither. It still leans on one inference: 6,832 of the 14,868 turn a side to the pad that no play with another way out held (this said 5,564; the bullet above says why).
 2. **Keep main's rule.** It refuses every open side below a pad. The app does not: 12 of 12 played. It is wrong in the safe direction. It withholds those 14,868 one-rail courses, 0.3% of the search, and prints a false reason for them.
 
 Under either, closed sides outside the played shapes stay as main has them: valid, 1,338 of them in the two-rail sample, until a task adds the guard above.
@@ -338,7 +340,92 @@ Specified here, not built and not uploaded. Each changes one thing from a played
 2. **A pad 7 up that leaves by a rail, above an open CURVE.** The rail runs 3 cells east, falling 7, into a GOAL_BASIN. A CURVE on the plate at the north-west port, its side 2 to the pad. A marble stepping in would leave the CURVE by its side 0 into an empty cell. `pad_above(TileKind.CURVE, 2, 7, way_out="rail")`. The checker reads it unmeasured today. It changes two things at once, the fall and the way out, so a clean play widens both and a fault would not say which.
 3. **One change each**, to tell them apart. A pad 5 up that leaves by a rail: `pad_above(TileKind.CURVE, 2, 5, way_out="rail")`. A pad 7 up that leaves into a piece: `pad_above(TileKind.CURVE, 2, 7, way_out="piece")`. A CURVE on 2 stackers below a pad 7 up, so the fall is 5: `pad_above(TileKind.CURVE, 2, 7, way_out="piece", low_up=2)`. The control for all three is the played shape, `pad_above(TileKind.CURVE, 2, 5, way_out="piece")`, which is `PNDV98O5I7`'s.
 
-After a play, the shape goes into `PAD_STEP_OPEN_KINDS` and `PAD_STEP_OPEN_FALLS` in `traxgen/track_graph.py`, and its edge test moves.
+After a play, the shape goes into `PAD_STEP_OPEN_PLAYED` in `traxgen/track_graph.py` (since s59-t70; before it, `PAD_STEP_OPEN_KINDS` and `PAD_STEP_OPEN_FALLS`), and its edge test moves. A new piece, side or fall is one more entry in that list. A lower piece on stackers, or a rail leaving the pad, also needs that edge of the rule opened: the list alone does not do it.
+
+## Every open side played but one (s59-t69, s59-t70)
+
+Built on branch `s59-t70`, which is `s59-t67` with one change: the rule now asks which side of the lower piece faces the pad. It merges only when you say yes. Each claim is marked measured, inferred or guess.
+
+### What was played
+
+A shape is three things: the lower piece, which of its own sides faces the pad, and how far the pad stands above it. The side is the piece's own face. It stays the same however the piece is turned on the board.
+
+- **The one-rail search holds 32 open-side shapes** (measured, this task's pass). In every one the pad's marble has another way out, into a piece at the pad's height.
+- **30 of the 32 have a play like that.** 12 are the sample's courses, played on 2026-12-20 and again on 12-21. 18 are s59-t69's side boards, one for each side the sample did not hold, each played twice on 2026-12-21 (`screenshots/night/20261221-030840`).
+- **What the 60 runs show** (measured, read again from the saved frames in this task). Each has a white play button and one trail. 59 trails were read into the goal. The other is `PNDV98O5I7`'s first play; its second was read into the goal, and s59-t64 above says why the first was not.
+- **The played sides**, each at both falls: CURVE 0, 2, 3 and 4. CROSS 1, 4 and 5. THREEWAY 1 and 3. GOAL_BASIN 0 and 4. Each switch 0 and 4. (Measured: rebuilt from the uploaded course files, and a test holds the checker's list to them.)
+- **2 of the 32 have no such play:** a GOAL_BASIN with its side 2 to the pad, 2 below it and 5 below it. 140 courses each, 280 in all (measured).
+- **Why no board for those two.** In all 280 the basin is drawn 29 to 58 px from the pad on screen. The trail reader lost two goals that stood 21 and 24 px from a raised pad, so s59-t66 set a guard at 62 px, and s59-t69 did not lower it for one shape. (Those tasks' measurements, not run again here.)
+
+### The one thing the side boards' report left out
+
+A GOAL_BASIN's side 2 was played, but only one way. On the boards `UZZS7P4JUP` and `G8N55XYU7J` the basin was the pad's only neighbour, 2 below and 5 below. The app refused both: a pale play button (measured, read again from the frames). So on those two boards no marble loaded toward that side.
+
+What no play shows is the same side below a pad that has another way out. The 280 courses are that. Reading them from the two refused boards is an inference, and this branch does not make it.
+
+### What the rule reads now
+
+- **A played shape reads "no connection".** The lower piece stands on the plate, no rail leaves the pad, and the piece, its side and the fall are one of the 30. The marble leaves the pad the other way.
+- **A GOAL_BASIN's side 2 reads as it was played, and no wider.** With nothing else at the pad's ports, no marble loads and the course is invalid, as the app refused it. With a piece at another port, the step is unmeasured.
+- **Every other open side below a pad reads unmeasured.** That includes five sides the one-rail search never turns to a pad: a CROSS's side 2, a THREEWAY's sides 2 and 5, and each switch's side 2 (measured: 0 of the 14,868).
+- **Turning a course on the board changes nothing** (measured by test, at all six angles, for all 30 shapes and the unplayed ones).
+- Closed sides read as main reads them. Nothing there changed.
+
+The list is `PAD_STEP_OPEN_PLAYED` in `traxgen/track_graph.py`: 30 shapes, each with the code that played it. `PAD_STEP_OPEN_REFUSED` holds the 9 refused boards' shapes the same way.
+
+### The two tables
+
+`uv run python -m scripts.plan_unknowns --shapes` now prints 76 played pad steps: the 58 of before and the 18 side boards, each from its uploaded file. Its summary names each side with the falls it was played at. The two lines for an open side (measured):
+
+```
+  open side, the pad has another way out: kinds CROSS, CURVE, GOAL_BASIN, SWITCH_LEFT, SWITCH_RIGHT, THREEWAY; heights 0; falls 2, 5; ways out a piece at its height; sides CROSS 1 at 2/5, CROSS 4 at 2/5, CROSS 5 at 2/5, CURVE 0 at 2/5, CURVE 2 at 2/5, CURVE 3 at 2/5, CURVE 4 at 2/5, GOAL_BASIN 0 at 2/5, GOAL_BASIN 4 at 2/5, SWITCH_LEFT 0 at 2/5, SWITCH_LEFT 4 at 2/5, SWITCH_RIGHT 0 at 2/5, SWITCH_RIGHT 4 at 2/5, THREEWAY 1 at 2/5, THREEWAY 3 at 2/5
+  open side, the pad has no other way out: kinds CROSS, CURVE, GOAL_BASIN, SWITCH_RIGHT, THREEWAY; heights 0; falls 2, 5; ways out no way; sides CROSS 1 at 2/5, CURVE 2 at 2/5, GOAL_BASIN 2 at 2/5, SWITCH_RIGHT 4 at 5, THREEWAY 1 at 2/5
+```
+
+`--played` has a row for each saved run of each side board, read from its frames: 36 rows, each valid and as played. Its last lines on this branch (measured, 2026-12-21 08:28; it took about 6 minutes):
+
+```
+play 1, 117 courses: 114 as played, 3 not, 0 with no reading; not as played: PJ3DLR5LS2; not as played: 7JYKF7CBWR; not as played: PNDV98O5I7
+play 2, 54 courses: 52 as played, 2 not, 0 with no reading; not as played: PJ3DLR5LS2; not as played: 7JYKF7CBWR
+76 hold a pad step; by the pad's other ways out and the checker's reading: 0, INVALID: 9; 1, VALID: 67
+```
+
+The three it does not read as played are the three s59-t64 and s59-t67 named. None is a side board.
+
+### What it changes
+
+**The one-rail search**, all 4,654,469 routes (measured, one pass, 11 minutes). The pass built a course only where the launch pad stands above a later piece beside it, since no other course can hold a pad step: 153,618 courses. Of the rest, every 97th went through all three checkers anyway: 46,400, and 0 differ.
+
+- Against `s59-t67`: 280 courses change, all from valid to unmeasured. They are exactly the courses with a GOAL_BASIN's side 2 below the pad, 140 at each fall. Nothing else changes.
+- Against main: 14,588 turn from invalid to valid, and the same 280 turn from invalid to unmeasured. Together they are the 14,868 courses with an open side below the pad.
+
+**The two-rail sample** of s59-t67, run again (measured, 99,847 courses):
+
+- 804 hold an open side below a pad, as in s59-t67's run.
+- Against `s59-t67`: 18 change, all from valid to unmeasured. Each has a GOAL_BASIN's side 2 below a pad with another way out: 6 at fall 2 and 12 at fall 5.
+- Against main: 99 turn from invalid to valid, and 705 from invalid to unmeasured. On `s59-t67` those were 117 and 687.
+- On the other 99,043 courses the three checkers agree.
+
+### What it leaves undecided
+
+- **A GOAL_BASIN's side 2 below a pad with another way out.** 280 one-rail courses, unmeasured. A board the camera can follow would settle it, and none of the 280 is one (s59-t69). So would your yes to reading it from the two refused boards. Neither is asked for here.
+- **The five sides no one-rail course turns to a pad.** They cost nothing until a search builds one. The two-rail sample builds none either (measured).
+
+### Two earlier figures, corrected
+
+- s59-t67 wrote that 5,564 of the 14,868 one-rail courses turn a side to the pad that no play held. That count took the 9 refused boards as plays of a side. Every one-rail course has a pad with another way out, and counted against plays like that it was 6,832, in six pairs of piece and side (measured: CURVE 0, 3 and 4, CROSS 1 and 5, GOAL_BASIN 2). After s59-t69's plays it is the 280 GOAL_BASIN courses alone, and those read unmeasured now.
+- s59-t67 wrote that which side faces the pad is not part of the shape. It is now.
+
+### Your choice
+
+One choice.
+
+1. **Merge the narrowed rule** (branch `s59-t70`). In the one-rail search 14,588 courses turn from invalid to valid, each with an open side in a shape the app played twice. 280 more turn from invalid to unmeasured: the GOAL_BASIN's side 2. Deliver hands those 280 out under neither rule. In the two-rail sample 99 turn valid and 705 turn unmeasured. One thing has to ride with the merge. s59-t69's probe module, `scripts/probe_step_sides.py`, and its tests hold each pick to main's refusal, and on this branch they fail to import (measured: 1 error when pytest collects `tests/test_probe_step_sides.py`). A small task that may edit those two files fixes it.
+2. **Keep main's rule.** It refuses every open side below a pad. The app does not: it played all 30 shapes, twice each, with a white play button every time. Main is wrong in the safe direction. It withholds those 14,588 one-rail courses, 0.3% of the search, and prints a false reason for them.
+
+Under either, closed sides outside the played shapes stay as main has them (s59-t67's section above).
+
+I would merge the narrowed rule. That is a judgement, not a measurement.
 
 ## What this page is
 

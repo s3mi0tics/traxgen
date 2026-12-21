@@ -29,8 +29,8 @@ limit the app does not draw it, so it is no connection; rising, the marble
 does not finish. Pieces side by side join only at the same height; side by
 side at different heights reads UNMEASURED, except a CATCH stepped into (s55-t26)
 and, since s59-t38, a launch pad above the piece beside its port: no connection, for
-a closed side, and for an open one in the shapes the app has played (s59-t64, s59-t67;
-PAD_STEP_OPEN_KINDS). Anything else in a course --
+a closed side, and for an open one in the shapes the app has played (s59-t64, s59-t67,
+s59-t70; PAD_STEP_OPEN_PLAYED). Anything else in a course --
 another piece, a stacked cell, a pillar, a wall, a raised layer, another rail
 kind, a rail end on a pillar or above a piece's ground port -- reads UNMEASURED.
 
@@ -129,17 +129,48 @@ CATCH_SIDE_ENTRANCES = frozenset({5, 3})
 # (`UZZS7P4JUP`, `UNFJB7TCKU`): those are pads with no connection, which load no marble at
 # any height. The CATCH step above stays a join.
 #
-# An open side is read so only in the shapes those 12 courses and 9 boards played
-# (s59-t67; `plan_unknowns --shapes` prints every played step): the lower piece one of
-# these kinds, standing on the plate, the pad 2 or 5 above it, and no rail leaving the pad
-# (its marble left into a piece at its height, or it had no way out). Which of the piece's
-# open sides faces the pad is not part of the shape. Outside them an open side below a pad
-# is an unmeasured step, as before any step rule. Closed sides read as s59-t38 left them.
-PAD_STEP_OPEN_KINDS = frozenset({
-    TileKind.CURVE, TileKind.CROSS, TileKind.THREEWAY, TileKind.SWITCH_LEFT,
-    TileKind.SWITCH_RIGHT, TileKind.GOAL_BASIN,
+# An open side is read so only in the shapes the app has played (s59-t67, s59-t70;
+# `plan_unknowns --shapes` prints every played step). A shape is the lower piece's kind,
+# which of its own sides faces the pad (its rotation taken off: the same face however the
+# piece is turned) and the pad's fall onto it. The piece stands on the plate and no rail
+# leaves the pad. Outside the two tables below an open side below a pad is an unmeasured
+# step, as before any step rule. Closed sides read as s59-t38 left them.
+PadStepShape = tuple[TileKind, int, int]
+# The 30 shapes played with the pad's marble leaving into a piece at its height, each with
+# the code that held it. Each course was played twice: 60 runs, each a white play button and
+# one trail, 59 read into the goal. `PNDV98O5I7`'s first was read outside it; its pad hides
+# part of the trail (s59-t64).
+PAD_STEP_OPEN_PLAYED: Mapping[PadStepShape, str] = MappingProxyType({
+    # 12 search courses (screenshots/step_sample; played 2026-12-20 and again 12-21).
+    (TileKind.CURVE, 2, 2): "FEUOKUC8CP", (TileKind.CURVE, 2, 5): "PNDV98O5I7",
+    (TileKind.CROSS, 4, 2): "DFSLMAX4OK", (TileKind.CROSS, 4, 5): "CAWDCMAF2D",
+    (TileKind.THREEWAY, 1, 2): "BQ3UQ3ZHB8", (TileKind.THREEWAY, 3, 5): "EOBV5LC9L8",
+    (TileKind.SWITCH_LEFT, 4, 2): "RHU398QGP8", (TileKind.SWITCH_LEFT, 0, 5): "MOIAY6E52D",
+    (TileKind.SWITCH_RIGHT, 4, 2): "PBNA56GS3H", (TileKind.SWITCH_RIGHT, 0, 5): "E2EM8FJWG4",
+    (TileKind.GOAL_BASIN, 0, 2): "K4J6Q3VABF", (TileKind.GOAL_BASIN, 4, 5): "K9ELPIWNHR",
+    # 18 side boards (screenshots/step_sides, s59-t69; each played twice 2026-12-21, night
+    # record screenshots/night/20261221-030840).
+    (TileKind.CURVE, 0, 2): "9ELMUNEAA5", (TileKind.CURVE, 0, 5): "EUEKX5L7ON",
+    (TileKind.CURVE, 3, 2): "JCD62ILTZD", (TileKind.CURVE, 3, 5): "9SZ588HU3I",
+    (TileKind.CURVE, 4, 2): "S7GG3ZPQ8Q", (TileKind.CURVE, 4, 5): "AB64TRNL8O",
+    (TileKind.CROSS, 1, 2): "GPLROZ27UV", (TileKind.CROSS, 1, 5): "I29OYX5RKE",
+    (TileKind.CROSS, 5, 2): "S86A6Y4UXN", (TileKind.CROSS, 5, 5): "OH8GFZERAZ",
+    (TileKind.THREEWAY, 1, 5): "C6ZTR4SMOP", (TileKind.THREEWAY, 3, 2): "A824MX7G6P",
+    (TileKind.SWITCH_LEFT, 0, 2): "UCHWHSATEH", (TileKind.SWITCH_LEFT, 4, 5): "SOQX76OBC6",
+    (TileKind.SWITCH_RIGHT, 0, 2): "DA4FAK3GCU", (TileKind.SWITCH_RIGHT, 4, 5): "W2Y7VERQP2",
+    (TileKind.GOAL_BASIN, 0, 5): "N3GRHPSJPJ", (TileKind.GOAL_BASIN, 4, 2): "7RXSDHZZP3",
 })
-PAD_STEP_OPEN_FALLS = frozenset({2, 5})
+# The 9 step boards the app refused (a pale play button), each with nothing else at the
+# pad's ports. A shape here is read only where the pad stands so. Seven are among the 30.
+# The other two, a GOAL_BASIN's side 2 at both falls, have no play with another way out:
+# those courses draw the basin too close under the pad for the trail reader (s59-t69).
+PAD_STEP_OPEN_REFUSED: Mapping[PadStepShape, str] = MappingProxyType({
+    (TileKind.GOAL_BASIN, 2, 2): "UZZS7P4JUP", (TileKind.GOAL_BASIN, 2, 5): "G8N55XYU7J",
+    (TileKind.CURVE, 2, 2): "UNFJB7TCKU", (TileKind.CURVE, 2, 5): "CCAUOMFJ2F",
+    (TileKind.THREEWAY, 1, 2): "A4Y7IGZ9TA", (TileKind.THREEWAY, 1, 5): "PB58NQFKR8",
+    (TileKind.CROSS, 1, 2): "IVT28AQ8HT", (TileKind.CROSS, 1, 5): "Z63IVUZ72I",
+    (TileKind.SWITCH_RIGHT, 4, 5): "PIKFZA3HCV",
+})
 LEVEL_KINDS = frozenset({LayerKind.LARGE_LAYER})
 # A baseplate's layer_height: traxgen writes 0.0 and the app saves -0.2, and `heights`
 # reads both as the ground. s58-t10: 5,052 app-saved baseplates at -0.2, none at
@@ -827,23 +858,32 @@ class _Walk:
     def _pad_step(self, tile: PlacedTile, side: int, behind: PlacedTile | None) -> bool | None:
         """For a launch pad above the piece beside it (`_pad_above`): whether that piece's
         side to the pad takes a marble in (s59-t38). None for any other pair, and for an open
-        side outside the shapes the app has played (s59-t67), which stays an unmeasured step.
-        The walk reads either answer as no connection (s59-t64); the answer itself is for the
-        reports that group steps by it (`scripts.plan_unknowns`)."""
+        side outside the shapes the app has played (s59-t67, s59-t70), which stays an
+        unmeasured step. The walk reads either answer as no connection (s59-t64); the answer
+        itself is for the reports that group steps by it (`scripts.plan_unknowns`)."""
         if behind is None or not self._pad_above(tile, side, behind):
             return None
         opens = self.rules[behind.kind](behind, (side + 3) % 6, self.board).accepts
-        if opens and not self._played_open_step(tile, behind):
+        if opens and not self._played_open_step(tile, side, behind):
             return None
         return opens
 
-    def _played_open_step(self, pad: PlacedTile, low: PlacedTile) -> bool:
-        """Whether an open side of `low` below `pad` is a shape the app has played: the kind,
-        on the plate, the fall, and no rail leaving the pad."""
+    def _played_open_step(self, pad: PlacedTile, side: int, low: PlacedTile) -> bool:
+        """Whether the open side of `low` below `pad`'s port `side` is a shape the app has
+        played: `low` on the plate, no rail leaving the pad, and its kind, its own side to the
+        pad and the fall in PAD_STEP_OPEN_PLAYED, or in PAD_STEP_OPEN_REFUSED where nothing
+        stands at the pad's other ports."""
         here = (pad.world_pos.y, pad.world_pos.x)
-        return (low.kind in PAD_STEP_OPEN_KINDS and self._height(low) == 0
-                and self._height(pad) in PAD_STEP_OPEN_FALLS
-                and not any((here, side) in self.rails for side in range(6)))
+        if self._height(low) != 0 or any((here, port) in self.rails for port in range(6)):
+            return False
+        # `low`'s own side: the same arithmetic as `scripts.plan_unknowns.step_shapes`.
+        own_side = ((side + 3) % 6 - low.hex_rotation) % 6
+        shape = (low.kind, own_side, self._height(pad) - self._height(low))
+        if shape in PAD_STEP_OPEN_PLAYED:
+            return True
+        ports = self.rules[pad.kind](pad, None, self.board).exits
+        return shape in PAD_STEP_OPEN_REFUSED and all(
+            self._across(pad, port)[2] is None for port in ports if port != side)
 
     def _accepts(self, tile: PlacedTile, side: int) -> bool:
         """Whether the piece across `side` (beside it, or at a rail's far end) is on its

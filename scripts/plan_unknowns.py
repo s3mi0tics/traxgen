@@ -77,6 +77,8 @@ from traxgen.types import TileKind as K
 from traxgen.validator import ValidationError, validate_strict
 
 FRAMES_ROOT = Path(DEFAULT_SCREENSHOT_DIR) / "finish_frames"
+# s59-t69's 18 side boards (`scripts.probe_step_sides.MANIFEST`; that module imports this one).
+SIDES_MANIFEST = Path(DEFAULT_SCREENSHOT_DIR) / "step_sides" / "manifest.json"
 STRIDE = 997  # prime, so the sample does not beat against the search's walk order
 SIDE_BY_SIDE = "pieces side by side at two heights"
 
@@ -1200,21 +1202,32 @@ def board_rows(frames_root: Path = FRAMES_ROOT) -> list[PlayedRow]:
     return out
 
 
+def manifest_courses(manifest: Path, source: str) -> Iterator[tuple[str, str, Course]]:
+    """Each row of a probe's manifest as (code, where from, course), the course parsed from
+    its uploaded file. Nothing where the files are not on this machine."""
+    if not manifest.exists():
+        return
+    for row in json.loads(manifest.read_text())["courses"]:
+        data = (manifest.parent / row["file"]).read_bytes()
+        if hashlib.sha256(data).hexdigest() != row["sha256"]:
+            raise ValueError(f"{row['file']} does not match the manifest's sha256")
+        yield row["code"], f"{source}/{row['name']}", parse_course(data)
+
+
 def sample_rows(frames_root: Path = FRAMES_ROOT) -> list[PlayedRow]:
     """s59-t60's sample courses, read from the uploaded files, each saved run read from its
     frames. Empty where the files are not on this machine."""
     from scripts import probe_step_sample as sample  # it imports this module
 
-    if not sample.MANIFEST.exists():
-        return []
-    out = []
-    for row in json.loads(sample.MANIFEST.read_text())["courses"]:
-        data = (sample.MANIFEST.parent / row["file"]).read_bytes()
-        if hashlib.sha256(data).hexdigest() != row["sha256"]:
-            raise ValueError(f"{row['file']} does not match the manifest's sha256")
-        out += played_rows(row["code"], f"sample/{row['name']}", parse_course(data),
-                           frames_root)
-    return out
+    return [row for code, source, course in manifest_courses(sample.MANIFEST, "sample")
+            for row in played_rows(code, source, course, frames_root)]
+
+
+def side_rows(frames_root: Path = FRAMES_ROOT) -> list[PlayedRow]:
+    """s59-t69's side boards, read as `sample_rows` reads the sample: the uploaded files,
+    and each saved run from its frames (played twice, night 20261221-030840)."""
+    return [row for code, source, course in manifest_courses(SIDES_MANIFEST, "sides")
+            for row in played_rows(code, source, course, frames_root)]
 
 
 def record_rows() -> list[PlayedRow]:
@@ -1262,8 +1275,8 @@ def played_table(rows: Sequence[PlayedRow]) -> list[str]:
 
 def played_step_courses() -> Iterator[tuple[str, str, Course]]:
     """Every played course holding a pad step, as (code, where from, course): the step
-    boards' tests, then s59-t60's sample from its uploaded files where they are on this
-    machine. What the app did with each is `--played`'s table."""
+    boards' tests, then s59-t60's sample and s59-t69's side boards from their uploaded files
+    where they are on this machine. What the app did with each is `--played`'s table."""
     from scripts import probe_step_sample as sample  # it imports this module
 
     for b in BOARDS:
@@ -1271,19 +1284,17 @@ def played_step_courses() -> Iterator[tuple[str, str, Course]]:
             course = case.make()
             if case.reads is not None and step_shapes(course):
                 yield str(case.code), f"{b.name}/{case.name}", course
-    if sample.MANIFEST.exists():
-        for row in json.loads(sample.MANIFEST.read_text())["courses"]:
-            data = (sample.MANIFEST.parent / row["file"]).read_bytes()
-            if hashlib.sha256(data).hexdigest() != row["sha256"]:
-                raise ValueError(f"{row['file']} does not match the manifest's sha256")
-            yield row["code"], f"sample/{row['name']}", parse_course(data)
+    yield from manifest_courses(sample.MANIFEST, "sample")
+    yield from manifest_courses(SIDES_MANIFEST, "sides")
 
 
 def played_envelope(shapes: Iterable[PlayedShape]) -> dict[str, dict[str, list[object]]]:
     """What the played steps span, in three groups: an open side below a pad with another
     way out, an open side below a pad with none, and a closed side. Per group, the lower
-    pieces' kinds, their heights, the falls, and how the pad's marble left."""
+    pieces' kinds, their heights, the falls, how the pad's marble left, and each piece's own
+    side to the pad with the falls it was played at (s59-t70: the side is part of a shape)."""
     out: dict[str, dict[str, set[object]]] = {}
+    sides: dict[str, dict[str, set[int]]] = {}
     for shape in shapes:
         group = ("closed side" if not shape.opens
                  else "open side, the pad has no other way out" if shape.way_out == NO_WAY_OUT
@@ -1294,7 +1305,11 @@ def played_envelope(shapes: Iterable[PlayedShape]) -> dict[str, dict[str, list[o
         spans["heights"].add(shape.low_up)
         spans["falls"].add(shape.fall)
         spans["ways out"].add(shape.way_out)
-    return {group: {name: sorted(values, key=str) for name, values in spans.items()}
+        sides.setdefault(group, {}).setdefault(
+            f"{shape.low.name} {shape.side}", set()).add(shape.fall)
+    return {group: {**{name: sorted(values, key=str) for name, values in spans.items()},
+                    "sides": [f"{side} at {'/'.join(map(str, sorted(falls)))}"
+                              for side, falls in sorted(sides[group].items())]}
             for group, spans in sorted(out.items())}
 
 
@@ -1316,8 +1331,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--shapes", action="store_true",
                         help="every played pad step's shape, and what the shapes span")
     parser.add_argument("--played", action="store_true",
-                        help="the step boards, the step sample and the record's finishes, "
-                             "each against the checker")
+                        help="the step boards, the step sample, the side boards and the "
+                             "record's finishes, each against the checker")
     parser.add_argument("--stride", type=int, default=STRIDE)
     parser.add_argument("--boards", action="store_true", help="the boards only, no ranking")
     parser.add_argument("--upload", action="store_true", help="upload boards with no code yet")
@@ -1329,7 +1344,8 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(shapes_table(played_step_courses())))
         return 0
     if args.played:
-        print("\n".join(played_table(board_rows() + sample_rows() + record_rows())))
+        print("\n".join(played_table(
+            board_rows() + sample_rows() + side_rows() + record_rows())))
         return 0
     if args.judge:
         print("\n".join(judge(args.judge)))

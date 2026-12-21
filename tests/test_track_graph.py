@@ -1174,10 +1174,15 @@ def test_a_drop_piece_on_a_pillar_top_is_still_unmeasured(kind: TileKind) -> Non
     assert verdict.reason.startswith(f"a {kind.name} on the level cell above a pillar")
 
 
-# --- a launch pad above the piece beside it (s59-t38, the step boards of 2026-12-18) -----
+# --- a launch pad above the piece beside it (s59-t38, the step boards of 2026-12-18;
+# s59-t64, the search courses played 2026-12-20) -------------------------------------------
+
+import json  # noqa: E402
+from pathlib import Path  # noqa: E402
 
 import scripts.plan_unknowns as plan_unknowns  # noqa: E402
-from traxgen.track_graph import PAD_ABOVE_OPEN_SIDE  # noqa: E402
+
+NO_CONNECTION = "no valid connection to the starter: no marble loads"
 
 # Each step board course as the app played it (screenshots/night/20261218-120339/round_04,
 # 20261218-131709/round_01 and round_02): a white button and a trail into its goal, or a
@@ -1218,7 +1223,133 @@ def test_every_step_board_course_reads_as_the_app_played_it(code: str) -> None:
         assert verdict.status is TrackStatus.VALID, verdict
     else:
         assert verdict.status is TrackStatus.INVALID, verdict
-        assert verdict.reason.endswith(PAD_ABOVE_OPEN_SIDE), verdict
+        assert verdict.reason == NO_CONNECTION, verdict
+
+
+STEP_BOARD_NAMES = ("step-down", "step-closed", "step-open", "generalize-closed",
+                    "generalize-open", "remaining-closed", "remaining-open")
+ALL_STEP_CASES = [c for name in STEP_BOARD_NAMES for c in plan_unknowns.board(name).cases]
+
+
+def test_the_step_boards_are_22_tests_9_refused_and_13_finished() -> None:
+    reads = [c.reads for c in ALL_STEP_CASES if c.refusal is not None]
+    assert len(ALL_STEP_CASES) - len(reads) == 21  # the controls
+    assert (len(reads), reads.count(TrackStatus.INVALID), reads.count(TrackStatus.VALID)) == (
+        22, 9, 13)
+
+
+@pytest.mark.parametrize("case", ALL_STEP_CASES, ids=lambda c: c.code)
+def test_every_step_test_and_control_reads_as_its_play(case: plan_unknowns.Case) -> None:
+    """All seven step boards, 43 courses, on the bytes that were played. A refused test is
+    a pad with nothing joined: its one neighbour stands below it (s59-t64)."""
+    course = case.make()
+    assert plan_unknowns.sha256_of(course) == case.sha256
+    verdict = check_course(course)
+    if case.refusal is None or case.reads is TrackStatus.VALID:
+        assert verdict.status is TrackStatus.VALID, verdict
+    else:
+        assert case.reads is TrackStatus.INVALID
+        assert (verdict.status, verdict.reason) == (TrackStatus.INVALID, NO_CONNECTION), verdict
+
+
+STEP_SAMPLE = Path(__file__).resolve().parents[1] / "screenshots" / "step_sample"
+# The 36 search courses of s59-t60's sample, played 2026-12-20
+# (screenshots/night/20261220-023305): the app played every one, and its finish burst
+# fired on every one but CAWDCMAF2D, whose trail was read into its goal. s59-t38's rule
+# read the first 24 VALID (a closed side below the pad) and the last 12 INVALID (an open
+# one). The trail reader saw 33 trails end in a goal. On PJ3DLR5LS2 and 7JYKF7CBWR the goal
+# is drawn behind the pad, 7 up; on PNDV98O5I7 the pad, 5 up, hides part of the trail,
+# which is seen to end in the basin (s59-t64's report).
+STEP_SAMPLE_CLOSED = [
+    "NNYED8RR7Q", "YQSFNJONIJ", "JB56G4JXR6", "3HZ5PGALGN", "BVCNXFLSAQ", "4C2H72EQLR",
+    "PJ3DLR5LS2", "5YNXU4UOI9", "F3HUL76UCF", "5FV7CU9M4Y", "KKHZHGEI2X", "OF9MY2H3M3",
+    "5M7LVZZPOO", "DPS8SBMYN5", "5KG2XJ7WX9", "E5WXEP666D", "4L43ODVJB8", "V8O5A4X7EV",
+    "C7EJZMZQVO", "7JYKF7CBWR", "V6BRLQQYYJ", "HECG9JNTUL", "T935CBKSNV", "88OEVMBZ97",
+]
+STEP_SAMPLE_OPEN = [
+    "PNDV98O5I7", "FEUOKUC8CP", "EOBV5LC9L8", "DFSLMAX4OK", "CAWDCMAF2D", "BQ3UQ3ZHB8",
+    "K9ELPIWNHR", "RHU398QGP8", "MOIAY6E52D", "K4J6Q3VABF", "PBNA56GS3H", "E2EM8FJWG4",
+]
+
+
+@pytest.mark.skipif(not (STEP_SAMPLE / "manifest.json").exists(),
+                    reason="the step sample's uploaded courses are not on this machine")
+def test_every_played_sample_course_reads_valid_from_its_uploaded_bytes() -> None:
+    rows = json.loads((STEP_SAMPLE / "manifest.json").read_text())["courses"]
+    assert [r["code"] for r in rows if r["declared"] == "valid"] == STEP_SAMPLE_CLOSED
+    assert [r["code"] for r in rows if r["declared"] == "invalid"] == STEP_SAMPLE_OPEN
+    for row in rows:
+        data = (STEP_SAMPLE / row["file"]).read_bytes()
+        assert hashlib.sha256(data).hexdigest() == row["sha256"], row["code"]
+        course = parse_course(data)
+        opens = {step.opens for step in plan_unknowns.pad_steps(course)}
+        assert opens == {row["declared"] == "invalid"}, row["code"]
+        verdict = check_course(course)
+        assert verdict.status is TrackStatus.VALID, (row["code"], verdict)
+
+
+def pad_above(low: TileKind, side: int, up: int, *, route: bool) -> Course:
+    """A launch pad `up` small stackers up with a `low` piece on the plate at its NW port,
+    turned so its side `side` faces the pad. With `route`, the pad's marble leaves E down a
+    2-cell rail into a GOAL_BASIN; without, nothing else stands beside the pad."""
+    from scripts.height_pieces import NW, SE, E, build, off, rot_for, starter_rot
+    from scripts.height_pieces import Test as Layout
+    from traxgen.route_search import basin_rotation
+
+    goal = off(E, E)
+    tiles = [(TileKind.STARTER, (0, 0), starter_rot(E), up),
+             (low, off(NW), rot_for(side, SE), 0)]
+    if route:
+        tiles.append((TileKind.GOAL_BASIN, goal, basin_rotation(E), 0))
+    rails = (((0, 0), False, goal, False, E),) if route else ()
+    return build(Layout("pad-above", tuple(tiles), rails=rails))[1]
+
+
+# Each lower piece's sides that take a marble in, in its own frame.
+OPEN_SIDES = {
+    TileKind.CURVE: [0, 2, 3, 4],
+    TileKind.CROSS: [1, 2, 4, 5],
+    TileKind.THREEWAY: [1, 2, 3, 5],
+    TileKind.SWITCH_LEFT: [0, 2, 4],
+    TileKind.SWITCH_RIGHT: [0, 2, 4],
+    TileKind.GOAL_BASIN: [0, 2, 4],
+    TileKind.GOAL_RAIL: [2],
+}
+
+
+@pytest.mark.parametrize("low", OPEN_SIDES, ids=lambda k: k.name)
+def test_at_one_height_a_piece_beside_the_pad_joins_by_its_open_sides(low: TileKind) -> None:
+    """The control for the two tests below: the step is what breaks the connection."""
+    joined = [side for side in range(6)
+              if check_course(pad_above(low, side, 0, route=False)).reason != NO_CONNECTION]
+    assert joined == OPEN_SIDES[low]
+
+
+@pytest.mark.parametrize("up", [2, 5])
+@pytest.mark.parametrize("low", OPEN_SIDES, ids=lambda k: k.name)
+def test_a_pad_with_a_route_loads_no_marble_down_a_step_whichever_side_faces_it(
+    low: TileKind, up: int
+) -> None:
+    """The played sample's shape (s59-t64): the pad's marble leaves by its rail, and none
+    steps down into the lower piece, open side or closed. A CURVE entered there would send
+    it off its track and a switch would hold it, so a step read as a join fails this."""
+    for side in range(6):
+        verdict = check_course(pad_above(low, side, up, route=True))
+        assert verdict.status is TrackStatus.VALID, (side, verdict)
+
+
+@pytest.mark.parametrize("up", [2, 5])
+@pytest.mark.parametrize("low", OPEN_SIDES, ids=lambda k: k.name)
+def test_a_pad_whose_only_neighbour_stands_below_it_loads_no_marble(
+    low: TileKind, up: int
+) -> None:
+    """The 9 refused boards' shape: the play button stayed pale because the pad has no
+    connection, as a pad alone has none (the record's placement-dark cells), not because
+    the lower piece's side takes a marble in."""
+    for side in range(6):
+        verdict = check_course(pad_above(low, side, up, route=False))
+        assert (verdict.status, verdict.reason) == (TrackStatus.INVALID, NO_CONNECTION), (
+            side, verdict)
 
 
 def test_a_closed_side_below_the_pad_is_no_connection_as_at_one_height() -> None:
@@ -1234,23 +1365,33 @@ def test_a_closed_side_below_the_pad_is_no_connection_as_at_one_height() -> None
         assert "no marble loads" in verdict.reason, (up, verdict)
 
 
-def test_the_refusal_is_decided_before_any_route_is_walked() -> None:
-    """The app plays none of a refused layout, so the port walked first does not decide."""
+def test_any_other_step_between_heights_is_still_unmeasured() -> None:
+    """Only a launch pad above its neighbour is measured: a pad below one, and any other
+    piece above one, read UNMEASURED where a route crosses there."""
     from scripts.height_pieces import NE, NW, E, W, build, off, rot_for, starter_rot
     from scripts.height_pieces import Test as Layout
     from traxgen.route_search import basin_rotation
 
-    # Port E, walked first: a CURVE at the pad's height, then a step down into a basin,
-    # which no board has measured. Port NW: a basin below the pad, its open side to it.
-    course = build(Layout("both", (
+    below = build(Layout("pad-below", (
+        (TileKind.STARTER, (0, 0), starter_rot(E), 0),
+        (TileKind.GOAL_BASIN, off(E), basin_rotation(E), 2),
+    )))[1]
+    verdict = check_course(below)
+    assert verdict.status is TrackStatus.UNMEASURED, verdict
+    assert verdict.reason == "pieces side by side at heights 0 and 2: unmeasured"
+
+    # Port E: a CURVE at the pad's height, then a step down from the CURVE into a basin.
+    # Port NW: a basin below the pad, its open side to it, which no longer decides the
+    # course (s59-t38 refused it there, before any route).
+    curve_above = build(Layout("curve-above", (
         (TileKind.STARTER, (0, 0), starter_rot(E), 2),
         (TileKind.CURVE, off(E), rot_for(2, W), 2),
         (TileKind.GOAL_BASIN, off(E, NE), basin_rotation(NE), 0),
         (TileKind.GOAL_BASIN, off(NW), basin_rotation(NW), 0),
     )))[1]
-    verdict = check_course(course)
-    assert verdict.status is TrackStatus.INVALID, verdict
-    assert verdict.reason.endswith(PAD_ABOVE_OPEN_SIDE), verdict
+    verdict = check_course(curve_above)
+    assert verdict.status is TrackStatus.UNMEASURED, verdict
+    assert verdict.reason == "pieces side by side at heights 2 and 0: unmeasured"
 
 
 @pytest.mark.parametrize("side", [5, 3])

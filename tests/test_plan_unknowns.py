@@ -143,13 +143,13 @@ def test_pad_steps_read_each_step_test_as_its_shape_and_each_control_as_none() -
 
 def test_pad_steps_read_every_port_not_only_where_the_walk_stopped() -> None:
     """A pad 2 up with an open CURVE side at its E port and a closed basin side at its NW
-    port: the checker refuses the course on the first (s59-t38), and both are read."""
+    port: neither is a connection, so no marble loads (s59-t64), and both are read."""
     course = build(Layout("two-steps", ((K.STARTER, (0, 0), starter_rot(E), 2),
                                         (K.CURVE, off(E), rot_for(2, W), 0),
                                         (K.GOAL_BASIN, off(NW), rot_for(3, SE), 0))))[1]
     verdict = check_course(course)
     assert verdict.status is TrackStatus.INVALID
-    assert verdict.reason.startswith("a launch pad 2 up beside a CURVE at 0")
+    assert verdict.reason == "no valid connection to the starter: no marble loads"
     assert pu.pad_steps(course) == (pu.Step(K.STARTER, 2, K.CURVE, 0, 2, True),
                                     pu.Step(K.STARTER, 2, K.GOAL_BASIN, 0, 3, False))
 
@@ -315,3 +315,72 @@ def test_judge_says_no_run_where_no_frames_are(tmp_path: Path) -> None:
         assert lines[0] == f"{b.name}: {b.declared}"
         assert [line.split(":")[0] for line in lines[1:]] == [f"{c.name} {c.code}" for c in b.cases]
         assert all("no run" in line for line in lines[1:])
+
+
+# --- every played course against the checker, one row each (s59-t64) ------------------------
+
+def test_a_refused_step_board_is_a_pad_with_no_other_way_out() -> None:
+    """What separates the 9 boards the app refused from the 13 it played: whether the pad
+    has a way out besides the step. The lower piece's side does not."""
+    rows = pu.board_rows()
+    tests = [row for row in rows if row.steps]
+    assert (len(rows), len(tests)) == (43, 22)
+    assert Counter((row.ways_out, row.status, row.result) for row in tests) == Counter({
+        (0, TrackStatus.INVALID, "refused"): 9,
+        (1, TrackStatus.VALID, "finished"): 13,
+    })
+    assert all(("open side" in row.steps) == (row.ways_out == 0) for row in tests)
+    assert all(row.agrees and row.result == "finished" for row in rows if not row.steps)
+    assert str(rows[0]) == ("UZZS7P4JUP | step-down/step2 | GOAL_BASIN, open side, pad 2 up | "
+                            f"0 | INVALID | {pu.REFUSED} | as played")
+    assert str(rows[2]) == (f"PKASEE5GTD | step-down/step0 | none | 1 | VALID | "
+                            f"{pu.FINISH_ROUTE} | as played")
+
+
+def test_the_records_finishes_read_as_played() -> None:
+    rows = pu.record_rows()
+    assert Counter((row.result, row.status, row.agrees) for row in rows) == Counter({
+        ("finished", TrackStatus.VALID, True): 17,
+        ("missed", TrackStatus.INVALID, True): 3,
+    })
+
+
+def test_the_table_names_each_course_the_checker_does_not_read_as_played() -> None:
+    def row(code: str, status: TrackStatus, result: str, steps: str = "") -> pu.PlayedRow:
+        return pu.PlayedRow(code, "sample/x", steps, 1, status, result, "the play")
+
+    rows = [row("AAA", TrackStatus.VALID, "finished", "CURVE, open side, pad 2 up"),
+            row("BBB", TrackStatus.VALID, "missed"),
+            row("CCC", TrackStatus.INVALID, "refused"),
+            row("DDD", TrackStatus.INVALID, "finished"),
+            row("EEE", TrackStatus.VALID, "unread"),
+            row("FFF", TrackStatus.UNMEASURED, "finished")]
+    assert [r.agrees for r in rows] == [True, False, True, False, None, None]
+    lines = pu.played_table(rows)
+    assert lines[2].endswith("| the play | NOT AS PLAYED")
+    assert lines[-2] == ("6 courses: 2 as played, 2 not, 2 with no reading; "
+                         "not as played: BBB; not as played: DDD")
+    assert lines[-1] == ("1 hold a pad step; by the pad's other ways out and the checker's "
+                         "reading: 1, VALID: 1")
+
+
+def test_the_sample_rows_come_from_the_uploaded_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hashlib
+
+    import scripts.probe_step_sample as sample
+
+    monkeypatch.setattr(sample, "MANIFEST", tmp_path / "manifest.json")
+    assert pu.sample_rows(tmp_path) == []  # no manifest on this machine
+    data = serialize_course(BUILT["curve_closed"])
+    (tmp_path / "valid-01.course").write_bytes(data)
+    row = {"code": "ABC", "name": "valid-01", "file": "valid-01.course",
+           "sha256": hashlib.sha256(data).hexdigest()}
+    (tmp_path / "manifest.json").write_text(json.dumps({"courses": [row]}))
+    assert [str(r) for r in pu.sample_rows(tmp_path)] == [
+        "ABC | sample/valid-01 | CURVE, closed side, pad 5 up | 1 | VALID | "
+        "no run (no frames on disk) | no reading"]
+    (tmp_path / "valid-01.course").write_bytes(data + b"x")
+    with pytest.raises(ValueError, match="does not match the manifest's sha256"):
+        pu.sample_rows(tmp_path)

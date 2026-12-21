@@ -34,9 +34,10 @@ from traxgen.types import TileKind as K
 VALID, INVALID = TrackStatus.VALID, TrackStatus.INVALID
 PLAN = Path(pss.__file__).resolve().parent / "night_plans" / "s59-step-sample.json"
 
-# Two rows of the s59-t60 sample (every 97th search course), as `--sample` saved them: one
-# the rule turned VALID, one it turned INVALID. In each a rail falls 5 to the basin, which
-# stands beside the launch pad: a wall to the pad in the first, an opening in the second.
+# Two rows of the s59-t60 sample (every 97th search course), as `--sample` saved them. In
+# each a rail falls 5 to the basin, which stands beside the launch pad: a wall to the pad
+# in the first, an opening in the second. s59-t38's rule turned the first VALID and the
+# second INVALID; the app played both, and since s59-t64 the checker reads both VALID.
 NEWLY_VALID = {
     "index": 3270452,
     "tiles": [["STARTER", [3, -5], 0], ["CURVE", [3, -4], 1], ["CURVE", [2, -3], 0],
@@ -45,15 +46,22 @@ NEWLY_VALID = {
     "old": "UNMEASURED", "old_reason": "pieces side by side at heights 5 and 0: unmeasured",
     "new": "VALID", "new_reason": "every route ends in a goal",
 }
-NEWLY_INVALID = {
+OPEN_SIDE_PLAYED = {
     "index": 2668179,
     "tiles": [["STARTER", [1, 4], 0], ["CURVE", [2, 3], 4], ["CURVE", [0, 3], 2],
               ["GOAL_BASIN", [0, 4], 1]],
     "rails": [[1, 2, 5]], "level": None, "level_tiles": [0, 1],
     "old": "UNMEASURED", "old_reason": "pieces side by side at heights 5 and 0: unmeasured",
-    "new": "INVALID",
-    "new_reason": "a launch pad 5 up beside a GOAL_BASIN at 0 whose side to it takes a marble "
-                  "in: the app refuses the layout (s59-t38)",
+    "new": "VALID", "new_reason": "every route ends in a goal",
+}
+# The second row with its first CURVE turned, by hand, so the pad's marble has no way into
+# it: the pad's only other neighbour is the basin below, so no marble loads. The search
+# builds no such course; it stands in for a course the rule turns INVALID.
+NEWLY_INVALID = {
+    **OPEN_SIDE_PLAYED,
+    "tiles": [["STARTER", [1, 4], 0], ["CURVE", [2, 3], 0], ["CURVE", [0, 3], 2],
+              ["GOAL_BASIN", [0, 4], 1]],
+    "new": "INVALID", "new_reason": "no valid connection to the starter: no marble loads",
 }
 # A flat course no step rule touches: a pad and a goal rail beside it.
 PAD = HexVector(y=3, x=-5)
@@ -89,15 +97,18 @@ def test_the_old_checker_is_the_one_before_the_rule_and_mains_is_not(
 def test_the_sample_keeps_the_courses_whose_status_the_rule_changed(
     old: ModuleType,
 ) -> None:
-    routes = [pss.route_of(NEWLY_VALID), PLAIN, pss.route_of(NEWLY_INVALID)]
+    routes = [pss.route_of(NEWLY_VALID), PLAIN, pss.route_of(NEWLY_INVALID),
+              pss.route_of(OPEN_SIDE_PLAYED)]
     data = pss.sample(routes, 1, old)
-    assert (data["walked"], data["checked"]) == (3, 3)
-    assert data["before"] == {"UNMEASURED": 2, "VALID": 1}
-    assert data["after"] == {"VALID": 2, "INVALID": 1}
+    assert (data["walked"], data["checked"]) == (4, 4)
+    assert data["before"] == {"UNMEASURED": 3, "VALID": 1}
+    assert data["after"] == {"VALID": 3, "INVALID": 1}
     assert [(row["index"], row["old"], row["new"]) for row in data["changed"]] == [
-        (1, "UNMEASURED", "VALID"), (3, "UNMEASURED", "INVALID")]
+        (1, "UNMEASURED", "VALID"), (3, "UNMEASURED", "INVALID"), (4, "UNMEASURED", "VALID")]
+    assert [row["new_reason"] for row in data["changed"]] == [
+        NEWLY_VALID["new_reason"], NEWLY_INVALID["new_reason"], OPEN_SIDE_PLAYED["new_reason"]]
     assert pss.route_of(data["changed"][0]) == routes[0]
-    assert pss.sample(routes, 2, old)["checked"] == 1  # a stride skips the rest unchecked
+    assert pss.sample(routes, 3, old)["checked"] == 1  # a stride skips the rest unchecked
 
 
 def test_a_changed_course_is_described_by_its_lower_piece_side_and_pad_height() -> None:

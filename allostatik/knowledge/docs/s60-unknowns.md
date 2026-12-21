@@ -1,6 +1,6 @@
 # The next unknowns, for the s60 night
 
-Written by s59-t16, 2026-12-17. Every count in the ranking is printed by `uv run python -m scripts.plan_unknowns`. s59-t18 added the paragraph on rails falling into a catch. s59-t32 added the day night's results (2026-12-18) and the follow-up boards. s59-t38 added the follow-up results and the step rule built from them. s59-t42 added the boards that test how far the step rule reaches. s59-t43 added their results, on the branch that merges the rule. s59-t44 added boards for the last 8 shapes. s59-t45 added their results.
+Written by s59-t16, 2026-12-17. Every count in the ranking is printed by `uv run python -m scripts.plan_unknowns`. s59-t18 added the paragraph on rails falling into a catch. s59-t32 added the day night's results (2026-12-18) and the follow-up boards. s59-t38 added the follow-up results and the step rule built from them. s59-t42 added the boards that test how far the step rule reaches. s59-t43 added their results, on the branch that merges the rule. s59-t44 added boards for the last 8 shapes. s59-t45 added their results. s59-t64 added the played sample of 2026-12-20 and the corrected step rule, on branch `s59-t64`.
 
 ## What the day night found
 
@@ -19,12 +19,14 @@ Each answer becomes a rule in its own task, after you say yes. The step answers 
 
 Built on branch `s59-t38`. Branch `s59-t45` is main with it merged (through `s59-t43`), and with every step board below played. It merges only when you say yes.
 
+**Corrected by s59-t64.** The second bullet below is wrong: the app does not refuse an open side below a pad. The next section says why the boards misled and gives the corrected rule. This section stays as the record of the first rule, and its counts are the first rule's.
+
 The rule, in plain words. A launch pad stands higher than the piece beside one of its ports, and no rail joins them. Look at the lower piece's side that faces the pad.
 
 - That side takes no marble in. The pad sends no marble there. The checker reads it as if the two stood at one height: no connection.
 - That side takes a marble in. The app refuses the layout: the play button stays pale. The checker calls the course invalid.
 
-The rule is measured on 22 boards, all played on 2026-12-18, each once. The rule came from the first six (s59-t32). The other sixteen tested how far it reaches: eight from s59-t42, then eight from s59-t44 for the shapes those left. Each one played as the rule predicted.
+The rule was built on 22 boards, all played on 2026-12-18, each once. They cover less than this section first said. The 13 closed boards cover a pad that also has a rail out: a closed side below it makes no connection (measured). The 9 open boards cover only a pad whose one neighbour is the lower piece: the app refuses that layout (measured). No board put an open side below a pad that had another way out. The sample of 2026-12-20 did, and the app played it (next section). The rule came from the first six boards (s59-t32). The other sixteen tested how far it reaches: eight from s59-t42, then eight from s59-t44 for the shapes those left. Each one played as the rule predicted.
 
 | Lower piece, side to the pad | Pad | Code | What the app did | Board |
 |---|---|---|---|---|
@@ -73,6 +75,152 @@ The last eight closed a gap of 14 courses. Five of their shapes, 8 courses, were
 `uv run python -m scripts.plan_unknowns` prints the shapes as its last table, "pad steps in the sample". Each shape names the test that played it, and none says "no board".
 
 `uv run python -m scripts.audit_checker_corpus --generated` prints the rule's changes over every search course. The plain audit prints them for the saved tracks.
+
+## The step rule against its played sample (s59-t64)
+
+Built on branch `s59-t64`. It merges only when you say yes. Each claim below is marked measured, inferred or guess.
+
+### What was played
+
+s59-t60 picked 36 search courses the step rule had changed. The night of 2026-12-20 played each once (`screenshots/night/20261220-023305`). 24 had a closed side below the pad: the rule called them valid. 12 had an open side: the rule called them invalid, and said the app would refuse them.
+
+- **The 12 open ones.** The app played all 12. Measured: 12 white play buttons, and play started on each. 11 trails were read into a goal. One was read ending outside it: `PNDV98O5I7`.
+- **The 24 closed ones.** The app played all 24. Measured: 22 trails were read into a goal. Two were read ending outside it: `PJ3DLR5LS2` and `7JYKF7CBWR`, both with the pad 7 up.
+- **The three read outside a goal.** The app's finish burst fired on all three (measured). I read them as finishes the camera could not follow (inferred). The evidence, and the boards that would settle it, are under *What the corrected rule cannot explain*.
+
+### What the first rule got wrong
+
+It said an open side below a raised pad makes the app refuse the layout. That is wrong. The app played all 12 (measured).
+
+The mistake was the cautious kind. The rule called 12 courses invalid that the app plays. Of the 24 it called valid, 22 were seen to finish. The other 2 are the pad-7-up pair: the burst says finished and the trail says not. So the sample shows the first rule handing out nothing that was seen to miss in clear view.
+
+### Why the boards misled
+
+On each of the 9 boards the app refused, the lower piece was the only thing beside the pad. No rail left the pad. No piece stood at the pad's height. (Measured: the column "the pad's other ways out" of `--played`, below.)
+
+On each of the 12 sample courses, the pad also had a piece at its own height beside another port. The marble left that way.
+
+So the 9 refusals were pads with no way out. A pad with no way out loads no marble at any height. That was measured long before these boards: a pad beside a goal turned away shows a pale play button (the first placement sweeps, `graph.MEASURED_RUNS`). The open side had nothing to do with it. (Inferred: it is the one difference between the 9 boards and the 12 courses, and it is a rule already measured.)
+
+| | The pad has another way out | The pad has none |
+|---|---|---|
+| Open side below the pad | 12 sample courses: played, finished | 9 boards: refused |
+| Closed side below the pad | 13 boards and 24 sample courses: played, finished | no course played |
+
+The boards filled two cells and the rule spoke for all four. The sample filled a third.
+
+One of each, side by side. `UNFJB7TCKU` is a refused board. `FEUOKUC8CP` is a played sample course. Both have a CURVE on the plate with an open side to a pad 2 up.
+
+| | `UNFJB7TCKU` (refused) | `FEUOKUC8CP` (played, finished) |
+|---|---|---|
+| Launch pad | cell (-5, 2), 2 up | cell (0, 4), 2 up |
+| Lower piece beside a port | CURVE at (-5, 3), on the plate, its side 2 (open) to the pad's east port | CURVE at (1, 3), on the plate, its side 2 (open) to the pad's south-west port |
+| The pad's other ports | nothing beside either | north-west: a CURVE at (-1, 4), 2 up, which takes the marble in. East: nothing |
+| Other pieces | GOAL_BASIN at (-6, 4) | CURVE at (-1, 3), 2 up; GOAL_BASIN at (1, 2) |
+| Rails | none | one, 2 cells, falling 2: from the CURVE at (-1, 3) down to the lower CURVE at (1, 3) |
+| Where the marble goes | nowhere: none loads | pad, CURVE, CURVE, down the rail, the lower CURVE, the basin |
+
+The basin pair is the same: `UZZS7P4JUP` (refused) has a pad and a basin and nothing else. `K4J6Q3VABF` (played) has a CURVE at the pad's height beside the pad's east port, then a rail down to a CURVE and into the basin, which stands beside the pad's south-west port.
+
+In `before.png`, the refused board shows the pad, the curve and the basin alone. The played course shows the pad with a curve at its height on one side and the lower curve on another. (Seen in the frames, by eye.)
+
+### The corrected rule
+
+A launch pad stands higher than the piece beside one of its ports, and no rail joins them. The pad sends no marble there, whichever way the lower piece's side faces.
+
+- Measured for a closed side: 13 boards and 24 sample courses. The app played all 37, and 35 trails were read into a goal.
+- Measured for an open side: 12 sample courses, all played, 11 trails read into a goal. In each last frame there is one trail, and it leaves the pad by the other port. None runs from the pad into the lower piece. (By eye, 12 of 12.) In 6 of the 12 a marble stepping down would have left the route, so it would have shown: off the far end of a track into an empty cell in 4 (`PNDV98O5I7`, `FEUOKUC8CP`, `DFSLMAX4OK`, `CAWDCMAF2D`), held in a switch in 2 (`RHU398QGP8`, `E2EM8FJWG4`).
+- Inferred: any shape the search does not hold, such as an open side below a pad 4 or 7 up. The rule is written for every piece and height, as the first rule was.
+
+Nothing else changes. A pad with no way out is still invalid, as it always was: "no marble loads". So the 9 refused boards still read invalid. The reason is now the true one.
+
+The change to the checker is small. The first rule's refusal is deleted. A step below a pad is read as no connection for both kinds of side, where before it was only for a closed one.
+
+### Every played course against the checker
+
+`uv run python -m scripts.plan_unknowns --played` prints one row per played course, 99 rows:
+
+- the seven step boards: 22 tests and their 21 controls;
+- the 36 sample courses, read from the uploaded files and the saved frames;
+- the record's 20 finishes (`graph.MEASURED_FINISHES`), a pad and a goal rail each.
+
+It needs `screenshots/` on this Mac, and takes about a minute and a half. A row says "as played" when the checker reads valid and the course finished, or reads invalid and the course was refused or missed. For the sample, finished or missed is the trail's reading, as the night's judge takes it. Its last two lines, on the branch:
+
+```
+99 courses: 96 as played, 3 not, 0 with no reading; not as played: PJ3DLR5LS2; not as played: 7JYKF7CBWR; not as played: PNDV98O5I7
+58 hold a pad step; by the pad's other ways out and the checker's reading: 0, INVALID: 9; 1, VALID: 49
+```
+
+So the corrected rule reads 96 of 99 as played (measured). The 3 it does not are the three whose trail was read outside a goal. It calls them valid.
+
+For comparison, the night's judge held main's rule to what main said would happen. It marked 14 of the 36 sample courses as disagreeing: all 12 open ones, and the same pad-7-up pair (measured: `round_01_judge.txt`, `round_02_judge.txt`).
+
+Beyond the 99: there are 488 labelled runs on disk. None holds a pad step, and none reads differently on the branch than on main (measured, a scratch comparison of the two checkers).
+
+### What the corrected rule cannot explain
+
+**First, `PJ3DLR5LS2` and `7JYKF7CBWR`** (closed side, pad 7 up). The trail says they missed. The rule says they are valid. Main's rule says valid too, so this is not about which step rule is right.
+
+- The rail is not the cause. Each rail is 3 cells long and falls 7. That is its length's limit, not past it (`RAIL_MAX_DROP`). The sample's other course with a pad 7 up, `5YNXU4UOI9`, has the same rail into a basin, and its trail was read into the goal. So was the board `K28BJ44OCN`'s. (Measured.)
+- In both, the goal stands one cell east of the pad. A pad 7 up is drawn 21 px and 24 px from that goal's place on screen. Every goal the reader read right in the sample is more than 51 px from any raised piece. (Measured from the screen map.) In `before.png` the goal is not in the picture: the pad covers it. (By eye.)
+- The app's finish burst fired on both: 24 and 20 sparkles. (Measured.) In `PJ3DLR5LS2` the sparkles rise from behind the pad. (By eye.)
+- The reader put the trail's end 229 px and 82 px from the goal. (Measured.) The trail curls back behind the pad, and I think the reader took a point far round the curl as its end. (Guess.)
+- What I conclude: the marble finished out of sight. (Inferred, from the burst and the hidden goal. Not measured: no trail was read into these goals.)
+
+**Then `PNDV98O5I7`** (open side, pad 5 up). The trail says it missed. The rule says valid.
+
+- The marble did not step down into the open CURVE. It left the pad by its south-west port into a THREEWAY at the pad's height, went on to a CURVE, down a 2-cell rail falling 5 into the lower CURVE, and into the basin. (By eye, from the frames.)
+- The burst fired, 30 sparkles, and it starts over the basin. The last frame shows a trail ending in the basin. (Measured burst; the rest by eye.)
+- The lower CURVE stands one cell east of the pad. The pad, 5 up, is drawn over it and hides part of the trail. The reader put the end 97 px from the basin. (Measured end; the cause is inferred.)
+
+**The boards that would settle it.** The same three courses turned half round, so the goal stands in front of the pad on screen. Each is checked here and not uploaded: it passes the set check, the checker reads it valid with the same pad step, the reader has its goal in view, and no lower piece is drawn within 96 px of a higher one. As search rows (tiles in walk order, then the rail):
+
+```
+PJ3DLR5LS2 turned: STARTER (5,-5) r3; CANNON (6,-5) r0; CURVE (7,-5) r2; CURVE (8,-6) r4; GOAL_BASIN (5,-6) r3; rail from tile 3, direction 2, falling 7
+7JYKF7CBWR turned: STARTER (-4,3) r3; CURVE (-3,3) r5; CURVE (-3,0) r3; CURVE (-4,1) r4; GOAL_RAIL (-4,2) r1; rail from tile 1, direction 3, falling 7
+PNDV98O5I7 turned: STARTER (3,-4) r3; THREEWAY (2,-3) r3; CURVE (1,-3) r1; CURVE (3,-5) r4; GOAL_BASIN (2,-5) r3; rail from tile 2, direction 4, falling 5
+```
+
+If a turned course's trail is read into its goal, the first reading was the camera. If it misses in clear view, a pad that high over that route has a fault no rule holds yet, and those courses should not be handed out. Turning a course is assumed not to change how it plays (inferred: the rail boards played the same in every direction, s55-t11).
+
+**The reader's gap.** The trail reader asks whether a goal is hidden only on courses with a drop piece (`trail.layout_and_hidden`). A goal behind a pad raised on stackers is read as in view. That is a fault in the reader, not in a rule. It errs the cautious way: deliver would label such a finish rejected. It is not fixed here: `traxgen/trail.py` is outside this task.
+
+How common the shape is, in every 97th search course (47,984 checked). The branch reads 60 valid courses whose goal is drawn under 31 px from a higher piece's place: about 5,800 of the whole search. 32 of the 60 hold a pad step and 28 do not. Another 175 have a goal 31 to 62 px away: about 17,000. (Measured counts. The 31 px cut is a guess: the two lost goals were at 21 and 24 px, and the nearest goal read right was at 52 px.)
+
+**What the evidence does pin down.** Three step rules are possible for an open side below a pad that has another way out.
+
+- The app refuses the layout. Ruled out: 12 white play buttons (measured).
+- The marble steps down into the lower piece. Ruled out by eye: no last frame shows a trail from the pad into the lower piece, and in 6 of the 12 that marble would have left the route. The reader's own trail count would not show it, because the two trails would merge into one (inferred from the reader's code).
+- The pad sends no marble there. All 12 fit. This is the corrected rule.
+
+### What moved in the search
+
+Every one of the 4,654,469 search courses went through the branch's checker. Main's checker (7772e2f) read every course that holds a pad step, 70,904, and every 97th of the rest, 47,253. (Measured, one pass, about 21 minutes.)
+
+- **14,868 courses change, all from invalid to valid.** Each has an open side below the pad. Main refused each one. The branch reads each by its route, and every route ends in a goal.
+- **Nothing moves any other way.** No valid course turns invalid or unmeasured. The 56,036 courses with a closed side below the pad read valid on both. Of the 47,253 others checked by both, 0 differ.
+- **By the lower piece:** CURVE 7,024. CROSS 2,940. THREEWAY 2,548. GOAL_BASIN 856. SWITCH_LEFT 760. SWITCH_RIGHT 740.
+- **Totals.** Branch: 4,636,525 valid, 17,194 invalid, 750 unmeasured. Main: 4,621,657 valid, 32,062 invalid, 750 unmeasured. (Main's totals are the branch's with the 14,868 moved back. Main did not read every course in this pass.)
+
+The count's script is in the session scratchpad and will be cleared. The lasting command is `uv run python -m scripts.audit_checker_corpus --generated`, which compares the checker with the pad rule lifted against the checker as it stands. Run on the branch, it printed `search: s59-t38's rule fires on 70904, changes 70904: UNMEASURED -> VALID 70904`, and no line for the 488 labelled runs: the rule fires on none of them. On main the same command printed `UNMEASURED -> INVALID 14868; UNMEASURED -> VALID 56036` (s59-t38). The two agree with the count above. It takes about 23 minutes.
+
+### What is still unmeasured
+
+- **Each sample course played once.** One play can mislead. The first rule also rested on single plays; its fault was the boards' design, not a chance play.
+- **Open shapes.** The whole search holds 12: each of the six lower pieces, with the pad 2 up and 5 up. The sample played one course of each (measured). In every 97th search course, all 132 with an open side have the pad's marble leaving into a piece at the pad's height, as in the 12 played. None leaves by a rail from the pad. (Measured on that sample. The whole search was not counted this way.)
+- **A lower piece that is not on the route.** In every search course the lower piece beside the pad is a later piece of the same route. A hand-built course could put a side piece there. The rule reads it the same way (inferred).
+- **Closed shapes.** The every-97th sample held 20, each played. The whole search was not counted by closed shape here.
+- **A closed side below a pad with no other way out.** No course played it. The checker reads it "no marble loads", as before the step rule and since. The search builds no such course.
+- **A pad below the piece beside it, and any other piece above its neighbour.** Still unmeasured, as before.
+- **Whether the three lost trails were finishes.** The turned boards above.
+
+### Your choice
+
+1. **Merge the corrected rule** (branch `s59-t64`). 14,868 more search courses read valid, and deliver may hand them out. It rests on 12 plays, one per open shape, each once. If one of those shapes misbehaves in a way the 12 did not show, deliver would hand out a course that misses. Deliver still plays what it calls verified.
+2. **Keep main's rule.** It is known wrong, 12 of 12, in the safe direction. It withholds those 14,868 courses, 0.3% of the search, and the reason it prints for them is false.
+3. **Revert the step rule** to before s59-t45. All 70,904 pad-step courses read unmeasured again, the 56,036 closed ones too. 37 plays support the closed half, so nothing here argues for this.
+
+I would merge it. Either way, the three turned boards and the reader's gap are worth their own task: they decide whether a pad 7 up with the goal behind it can be checked by play at all.
 
 ## What this page is
 
@@ -325,7 +473,7 @@ A rail falling into a catch. s59-t16 read some saved rails as running down into 
 The six step boards above all played on 2026-12-18. From them, s59-t38 built a rule on its own branch. It waits for your yes. In plain words: a launch pad stands higher than the piece beside one of its sides, with no rail between them. Look at that piece's side facing the pad.
 
 - The side is a wall. The pad sends no marble there. The two pieces are not joined.
-- The side is an opening. The app refuses the layout: the play button stays pale.
+- The side is an opening. The app refuses the layout: the play button stays pale. (Wrong, s59-t64: on these boards the pad had no other way out, and that is what the app refused.)
 
 The boards measured only three pieces, at two heights. The rule is written for every piece and every height. These boards test whether it really reaches that far.
 

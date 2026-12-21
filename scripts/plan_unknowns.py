@@ -7,6 +7,7 @@
     uv run python -m scripts.plan_unknowns --upload         # also upload boards with no code
     uv run python -m scripts.plan_unknowns --judge NAME     # read every run of a board's codes
     uv run python -m scripts.plan_unknowns --catch-rails    # which way saved rails at a CATCH fall
+    uv run python -m scripts.plan_unknowns --played         # played courses against the checker
 
 `track_graph.check_course` answers UNMEASURED where no run has measured a rule. Each
 unknown is counted in two pools:
@@ -37,7 +38,7 @@ import argparse
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from unittest.mock import patch
@@ -56,10 +57,17 @@ from scripts.tower_census import (
 from traxgen import track_graph
 from traxgen.android import DEFAULT_SCREENSHOT_DIR, placement_of
 from traxgen.domain import Course, RailConstructionData
-from traxgen.graph import PlacedTile, course_plate_positions, placed_tiles
+from traxgen.graph import (
+    MEASURED_FINISHES,
+    MEASURED_RUNS,
+    PlacedTile,
+    course_plate_positions,
+    placed_tiles,
+)
 from traxgen.heights import NodeHeight, node_heights, tile_heights
 from traxgen.hex import HexVector
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET
+from traxgen.parser import parse_course
 from traxgen.route_search import basin_rotation
 from traxgen.serializer import serialize_course
 from traxgen.track_graph import SECOND_MARBLE, TrackStatus, TrackVerdict, check_course
@@ -158,10 +166,9 @@ class Shape:
         return f"{self.low.name}, {'open' if self.opens else 'closed'} side, pad {self.rise} up"
 
 
-def pad_steps(course: Course) -> tuple[Step, ...]:
-    """Each port of the launch pad with a lower piece beside it, joined by no rail and not the
-    CATCH step: the steps s59-t38's rule reads (`_Walk._pad_step`), at every port, whatever
-    the walk stopped on. Empty where the checker stops before its walk."""
+def launched(course: Course) -> list[tuple[track_graph._Walk, PlacedTile]]:
+    """The checker's walk of `course` and its launch pad; empty where the checker stops
+    before its walk."""
     walks: list[tuple[track_graph._Walk, PlacedTile]] = []
     launch = track_graph._Walk.launch
 
@@ -171,8 +178,21 @@ def pad_steps(course: Course) -> tuple[Step, ...]:
 
     with patch.object(track_graph._Walk, "launch", spy):
         check_course(course)
+    return walks
+
+
+def pad_routes(course: Course) -> int:
+    """How many of the launch pad's ports the checker counts as a way out for a marble."""
+    return sum(walk._accepts(pad, side) for walk, pad in launched(course)
+               for side in walk.rules[pad.kind](pad, None, walk.board).exits)
+
+
+def pad_steps(course: Course) -> tuple[Step, ...]:
+    """Each port of the launch pad with a lower piece beside it, joined by no rail and not the
+    CATCH step: the steps s59-t38's rule reads (`_Walk._pad_step`), at every port, whatever
+    the walk stopped on. Empty where the checker stops before its walk."""
     steps = []
-    for walk, pad in walks:
+    for walk, pad in launched(course):
         for side in sorted(walk.rules[pad.kind](pad, None, walk.board).exits):
             door, _blocked, low = walk._across(pad, side)
             if low is None or (opens := walk._pad_step(pad, side, low)) is None:
@@ -286,10 +306,12 @@ class Plan:
 PLANS: Mapping[str, Plan] = {
     SIDE_BY_SIDE: Plan(("step-down", "step-closed", "step-open", "generalize-closed",
                         "generalize-open", "remaining-closed", "remaining-open"),
-                       "measured for a launch pad above the piece beside it, 22 boards "
-                       "(s59-t38, s59-t42, s59-t44): a closed side is no connection, an open "
-                       "one is refused. Every pad-step shape in the sample has a board. What "
-                       "is left: a pad below its neighbour, and any other piece above one"),
+                       "measured for a launch pad above the piece beside it: no connection, "
+                       "whichever way that piece's side faces (22 boards, s59-t38, s59-t42, "
+                       "s59-t44; 36 search courses played, s59-t64). The 9 boards the app "
+                       "refused had nothing else beside the pad. Every pad-step shape in the "
+                       "sample has a board. What is left: a pad below its neighbour, and any "
+                       "other piece above one"),
     "a second marble at a switch": Plan(
         (), "no board makes it a rule: which marble reaches the switch first is the app's "
         "timing. s58-t48's state search checks every order instead (branch s58-t48)"),
@@ -1053,8 +1075,126 @@ def judge(name: str, frames_root: Path = FRAMES_ROOT) -> list[str]:
     return out
 
 
+# --- every played course against the checker, one row each (s59-t64) -------------------
+
+@dataclass(frozen=True)
+class PlayedRow:
+    """One played course against the checker: its pad steps, how many ways out the checker
+    counts for the pad's marbles (a step is none), the checker's reading and what the app
+    did. `result` is the play in one word: finished, missed, refused (a pale play button)
+    or unread."""
+
+    code: str
+    source: str
+    steps: str
+    ways_out: int
+    status: TrackStatus
+    result: str
+    played: str
+
+    @property
+    def agrees(self) -> bool | None:
+        """Whether the checker reads the course as it played; None where either is silent."""
+        if self.result == "unread" or self.status is TrackStatus.UNMEASURED:
+            return None
+        return (self.status is TrackStatus.VALID) == (self.result == "finished")
+
+    def __str__(self) -> str:
+        said = {True: "as played", False: "NOT AS PLAYED", None: "no reading"}[self.agrees]
+        return (f"{self.code} | {self.source} | {self.steps or 'none'} | {self.ways_out} | "
+                f"{self.status.name} | {self.played} | {said}")
+
+
+def played_row(code: str, source: str, course: Course, result: str, played: str) -> PlayedRow:
+    steps = "; ".join(sorted({str(shape_of(s)) for s in pad_steps(course)}))
+    return PlayedRow(code, source, steps, pad_routes(course), check_course(course).status,
+                     result, played)
+
+
+def board_rows() -> list[PlayedRow]:
+    """The step boards: each test as the app played it (`Case.reads`), and each control,
+    which finished (s60-unknowns.md, every round)."""
+    out = []
+    for b in BOARDS:
+        built = [(case, case.make()) for case in b.cases]
+        if not any(case.reads is not None and pad_steps(course) for case, course in built):
+            continue
+        for case, course in built:
+            refused = case.reads is TrackStatus.INVALID
+            out.append(played_row(str(case.code), f"{b.name}/{case.name}", course,
+                                  "refused" if refused else "finished",
+                                  REFUSED if refused else FINISH_ROUTE))
+    return out
+
+
+def sample_rows(frames_root: Path = FRAMES_ROOT) -> list[PlayedRow]:
+    """s59-t60's sample courses, read from the uploaded files, each with its newest run as
+    `probe_step_sample`'s judge reads it: the trail decides finished or missed (D117).
+    Empty where the files are not on this machine."""
+    from scripts import probe_step_sample as sample  # it imports this module
+    from scripts.probe_trail_cases import newest_run
+
+    if not sample.MANIFEST.exists():
+        return []
+    out = []
+    for row in json.loads(sample.MANIFEST.read_text())["courses"]:
+        data = (sample.MANIFEST.parent / row["file"]).read_bytes()
+        if hashlib.sha256(data).hexdigest() != row["sha256"]:
+            raise ValueError(f"{row['file']} does not match the manifest's sha256")
+        course = parse_course(data)
+        play = sample.play_of(course, newest_run(frames_root / row["code"]))
+        if isinstance(play, str):
+            result, played = "unread", f"no run ({play})"
+        elif play.placement == PALE:
+            result, played = "refused", REFUSED
+        else:
+            result = {True: "finished", False: "missed", None: "unread"}[play.trail.finished]
+            played = (f"placement {play.placement}; trail {play.trail.reason}; burst "
+                      f"{play.burst.status.value}, {play.burst.peak_sparkles} sparkles")
+        out.append(played_row(row["code"], f"sample/{row['name']}", course, result, played))
+    return out
+
+
+def record_rows() -> list[PlayedRow]:
+    """The record's finishes (`graph.MEASURED_FINISHES`): a pad and a goal rail, played by
+    `scripts.finish_record`, read by the app's finish burst."""
+    from scripts.finish_record import Cell, build_cell_course
+
+    out = []
+    for entry in MEASURED_FINISHES:
+        cell = Cell(MEASURED_RUNS.index(entry.run), entry.run, entry.direction)
+        course = build_cell_course(cell)
+        if sha256_of(course) != entry.course_sha256:
+            raise ValueError(f"{entry.share_code} no longer builds to its recorded sha256")
+        result = "finished" if entry.finished else "missed"
+        out.append(played_row(entry.share_code, f"record/{cell.label}", course, result,
+                              f"{result}: by the finish burst"))
+    return out
+
+
+def played_table(rows: Sequence[PlayedRow]) -> list[str]:
+    """The rows; how many the checker reads as played, with the others named; and the
+    courses holding a pad step by whether the pad has another way out."""
+    said = Counter(row.agrees for row in rows)
+    steps = Counter((row.ways_out, row.status.name) for row in rows if row.steps)
+    return [
+        "code | from | pad step: lower piece, its side to the pad, pad height | the pad's "
+        "other ways out | checker | the app | the checker reads it",
+        *map(str, rows),
+        f"{len(rows)} courses: {said[True]} as played, {said[False]} not, {said[None]} with "
+        "no reading" + "".join(f"; not as played: {row.code}" for row in rows
+                               if row.agrees is False),
+        f"{sum(steps.values())} hold a pad step; by the pad's other ways out and the "
+        "checker's reading: "
+        + "; ".join(f"{ways}, {status}: {n}" for (ways, status), n in sorted(steps.items())),
+    ]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--played", action="store_true",
+                        help="the step boards, the step sample and the record's finishes, "
+                             "each against the checker")
     parser.add_argument("--stride", type=int, default=STRIDE)
     parser.add_argument("--boards", action="store_true", help="the boards only, no ranking")
     parser.add_argument("--upload", action="store_true", help="upload boards with no code yet")
@@ -1062,6 +1202,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--catch-rails", action="store_true",
                         help="which way the app-saved rails at a CATCH fall")
     args = parser.parse_args(argv)
+    if args.played:
+        print("\n".join(played_table(board_rows() + sample_rows() + record_rows())))
+        return 0
     if args.judge:
         print("\n".join(judge(args.judge)))
         return 0

@@ -754,3 +754,4 @@ TASK-OPEN s59-t67 base=7180cb0 scope=traxgen/track_graph.py,tests/test_track_gra
 TASK-OPEN s59-t68 base=2643f4c scope=traxgen/trail.py,tests/test_trail.py,tests/test_probe_twins.py,allostatik/knowledge/docs/s59-hidden-goal-twins.md
 TASK-CLOSED s59-t66 DONE
 TASK-CLOSED s59-t67 DONE
+TASK-OPEN s59-t69 base=8ee15a1 scope=scripts/probe_step_sides.py,tests/test_probe_step_sides.py,scripts/night_plans/s59-step-sides.json

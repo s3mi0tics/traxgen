@@ -1,0 +1,73 @@
+[
+  {
+    "name": "step-turned",
+    "probe": [
+      "XTTLUL934M",
+      "G9SQGNUEAU",
+      "AOZMLUOOC6"
+    ],
+    "runs": 2,
+    "judge": "scripts.probe_step_turned --judge turned",
+    "declared": "Each code is one of three step-sample courses turned half round on the board: PJ3DLR5LS2, 7JYKF7CBWR and PNDV98O5I7, in that order. The sample played each once (night 20261220-023305) and read its trail ending outside the goal while the finish burst fired. Each has a launch pad raised on stackers: 7, 7 and 5 up. In the first two the pad is drawn 20.6 and 24.4 px from the goal; in the third it is drawn 32.0 px from the lower CURVE the route runs through. Turned, each goal is drawn at least 110 px from every higher piece, and no lower piece under 96 px from one. Each turned course is played twice. The judge reads every run by its trail; it prints the burst, which decides nothing. (a) Expected for each turned course: a white play button, and in both runs one trail read ending in the goal. Then the first readings were the camera, and the three courses finish. (b) A turned course seen to miss in clear view in both runs (goal in view, trail ends outside it): that course does not finish; a pad that high over that route has a fault no rule holds, the checker passes a course that misses, and the shape goes to Colby with its frames. No rule is changed tonight. (c) A pale play button on a turned course: the turn changed what the app accepts, and the board says nothing about its original. (d) The two runs of a turned course differ: one play is not enough for that shape; a third play decides. (f) A reading the judge cannot tell, or a play that did not load, is no result and is replayed once."
+  },
+  {
+    "name": "step-sample-again-1",
+    "probe": [
+      "NNYED8RR7Q",
+      "YQSFNJONIJ",
+      "JB56G4JXR6",
+      "3HZ5PGALGN",
+      "BVCNXFLSAQ",
+      "4C2H72EQLR",
+      "PJ3DLR5LS2",
+      "5YNXU4UOI9",
+      "F3HUL76UCF",
+      "5FV7CU9M4Y",
+      "KKHZHGEI2X",
+      "OF9MY2H3M3"
+    ],
+    "runs": 1,
+    "judge": "scripts.probe_step_turned --judge second",
+    "declared": "Each code is one of the 36 step-sample courses (s59-t60), played once on 2026-12-20 (night 20261220-023305) and played here a second time. The judge reads both plays of each course now with the same trail reader and compares the two; it does not use the first night's judge lines. The three above are PJ3DLR5LS2, 7JYKF7CBWR and PNDV98O5I7. (e) Second play of the 36 sample courses, expected: each reads as its first play did (33 read into the goal, the three above read outside it again, every button white). A course that reads differently the second time is named, and what the sample says about its shape is weaker by that much. (f) A reading the judge cannot tell, or a play that did not load, is no result and is replayed once."
+  },
+  {
+    "name": "step-sample-again-2",
+    "probe": [
+      "5M7LVZZPOO",
+      "DPS8SBMYN5",
+      "5KG2XJ7WX9",
+      "E5WXEP666D",
+      "4L43ODVJB8",
+      "V8O5A4X7EV",
+      "C7EJZMZQVO",
+      "7JYKF7CBWR",
+      "V6BRLQQYYJ",
+      "HECG9JNTUL",
+      "T935CBKSNV",
+      "88OEVMBZ97"
+    ],
+    "runs": 1,
+    "judge": "scripts.probe_step_turned --judge second",
+    "declared": "Each code is one of the 36 step-sample courses (s59-t60), played once on 2026-12-20 (night 20261220-023305) and played here a second time. The judge reads both plays of each course now with the same trail reader and compares the two; it does not use the first night's judge lines. The three above are PJ3DLR5LS2, 7JYKF7CBWR and PNDV98O5I7. (e) Second play of the 36 sample courses, expected: each reads as its first play did (33 read into the goal, the three above read outside it again, every button white). A course that reads differently the second time is named, and what the sample says about its shape is weaker by that much. (f) A reading the judge cannot tell, or a play that did not load, is no result and is replayed once."
+  },
+  {
+    "name": "step-sample-again-3",
+    "probe": [
+      "PNDV98O5I7",
+      "FEUOKUC8CP",
+      "EOBV5LC9L8",
+      "DFSLMAX4OK",
+      "CAWDCMAF2D",
+      "BQ3UQ3ZHB8",
+      "K9ELPIWNHR",
+      "RHU398QGP8",
+      "MOIAY6E52D",
+      "K4J6Q3VABF",
+      "PBNA56GS3H",
+      "E2EM8FJWG4"
+    ],
+    "runs": 1,
+    "judge": "scripts.probe_step_turned --judge second",
+    "declared": "Each code is one of the 36 step-sample courses (s59-t60), played once on 2026-12-20 (night 20261220-023305) and played here a second time. The judge reads both plays of each course now with the same trail reader and compares the two; it does not use the first night's judge lines. The three above are PJ3DLR5LS2, 7JYKF7CBWR and PNDV98O5I7. (e) Second play of the 36 sample courses, expected: each reads as its first play did (33 read into the goal, the three above read outside it again, every button white). A course that reads differently the second time is named, and what the sample says about its shape is weaker by that much. (f) A reading the judge cannot tell, or a play that did not load, is no result and is replayed once."
+  }
+]

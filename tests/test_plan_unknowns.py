@@ -319,10 +319,11 @@ def test_judge_says_no_run_where_no_frames_are(tmp_path: Path) -> None:
 
 # --- every played course against the checker, one row each (s59-t64) ------------------------
 
-def test_a_refused_step_board_is_a_pad_with_no_other_way_out() -> None:
+def test_a_refused_step_board_is_a_pad_with_no_other_way_out(tmp_path: Path) -> None:
     """What separates the 9 boards the app refused from the 13 it played: whether the pad
-    has a way out besides the step. The lower piece's side does not."""
-    rows = pu.board_rows()
+    has a way out besides the step. The lower piece's side does not. With no frames to
+    read, each row takes the play its case records and says so."""
+    rows = pu.board_rows(tmp_path)
     tests = [row for row in rows if row.steps]
     assert (len(rows), len(tests)) == (43, 22)
     assert Counter((row.ways_out, row.status, row.result) for row in tests) == Counter({
@@ -331,10 +332,11 @@ def test_a_refused_step_board_is_a_pad_with_no_other_way_out() -> None:
     })
     assert all(("open side" in row.steps) == (row.ways_out == 0) for row in tests)
     assert all(row.agrees and row.result == "finished" for row in rows if not row.steps)
-    assert str(rows[0]) == ("UZZS7P4JUP | step-down/step2 | GOAL_BASIN, open side, pad 2 up | "
-                            f"0 | INVALID | {pu.REFUSED} | as played")
-    assert str(rows[2]) == (f"PKASEE5GTD | step-down/step0 | none | 1 | VALID | "
-                            f"{pu.FINISH_ROUTE} | as played")
+    recorded = "(as recorded: no frames here)"
+    assert str(rows[0]) == ("UZZS7P4JUP | step-down/step2 | play 1 | GOAL_BASIN, open side, "
+                            f"pad 2 up | 0 | INVALID | {pu.REFUSED} {recorded} | as played")
+    assert str(rows[2]) == (f"PKASEE5GTD | step-down/step0 | play 1 | none | 1 | VALID | "
+                            f"{pu.FINISH_ROUTE} {recorded} | as played")
 
 
 def test_the_records_finishes_read_as_played() -> None:
@@ -346,20 +348,23 @@ def test_the_records_finishes_read_as_played() -> None:
 
 
 def test_the_table_names_each_course_the_checker_does_not_read_as_played() -> None:
-    def row(code: str, status: TrackStatus, result: str, steps: str = "") -> pu.PlayedRow:
-        return pu.PlayedRow(code, "sample/x", steps, 1, status, result, "the play")
+    def row(code: str, status: TrackStatus, result: str, steps: str = "",
+            play: int = 1) -> pu.PlayedRow:
+        return pu.PlayedRow(code, "sample/x", steps, 1, status, result, "the play", play)
 
     rows = [row("AAA", TrackStatus.VALID, "finished", "CURVE, open side, pad 2 up"),
             row("BBB", TrackStatus.VALID, "missed"),
+            row("BBB", TrackStatus.VALID, "finished", play=2),
             row("CCC", TrackStatus.INVALID, "refused"),
             row("DDD", TrackStatus.INVALID, "finished"),
             row("EEE", TrackStatus.VALID, "unread"),
             row("FFF", TrackStatus.UNMEASURED, "finished")]
-    assert [r.agrees for r in rows] == [True, False, True, False, None, None]
+    assert [r.agrees for r in rows] == [True, False, True, True, False, None, None]
     lines = pu.played_table(rows)
     assert lines[2].endswith("| the play | NOT AS PLAYED")
-    assert lines[-2] == ("6 courses: 2 as played, 2 not, 2 with no reading; "
+    assert lines[-3] == ("play 1, 6 courses: 2 as played, 2 not, 2 with no reading; "
                          "not as played: BBB; not as played: DDD")
+    assert lines[-2] == "play 2, 1 courses: 1 as played, 0 not, 0 with no reading"
     assert lines[-1] == ("1 hold a pad step; by the pad's other ways out and the checker's "
                          "reading: 1, VALID: 1")
 
@@ -379,8 +384,57 @@ def test_the_sample_rows_come_from_the_uploaded_files(
            "sha256": hashlib.sha256(data).hexdigest()}
     (tmp_path / "manifest.json").write_text(json.dumps({"courses": [row]}))
     assert [str(r) for r in pu.sample_rows(tmp_path)] == [
-        "ABC | sample/valid-01 | CURVE, closed side, pad 5 up | 1 | VALID | "
+        "ABC | sample/valid-01 | play 1 | CURVE, closed side, pad 5 up | 1 | VALID | "
         "no run (no frames on disk) | no reading"]
+    # Two saved runs of the course: a row per play, oldest first.
+    for run, record in ((tmp_path / "ABC", {"placement": "inactive", "frames": 0}),
+                        (tmp_path / "ABC" / "run_1", {"error": "the app died"})):
+        run.mkdir(parents=True)
+        (run / "frames.json").write_text(json.dumps(record))
+    assert [(r.play, r.result, r.played) for r in pu.sample_rows(tmp_path)] == [
+        (1, "unread", "no run (no frames after play)"), (2, "unread", "no run (the app died)")]
     (tmp_path / "valid-01.course").write_bytes(data + b"x")
     with pytest.raises(ValueError, match="does not match the manifest's sha256"):
         pu.sample_rows(tmp_path)
+
+
+
+# --- the shapes the app has played (s59-t67) -------------------------------------------------
+
+def test_step_shapes_are_geometry_and_list_a_step_the_rule_does_not_read() -> None:
+    """`pad_steps` lists the steps the rule reads; `step_shapes` lists every pad above a
+    lower piece, with the piece's own height and the pad's way out."""
+    played = BUILT["curve_closed"]  # JEQ3HSZ7WB: a rail from the pad, a closed CURVE side
+    assert pu.step_shapes(played) == (
+        pu.PlayedShape(K.CURVE, False, 1, 0, 5, "a rail"),)
+    assert str(pu.step_shapes(BUILT["step2"])[0]) == (
+        "GOAL_BASIN, open side 2, on the plate, pad 2 above it, the pad's marble leaves by "
+        "no way")
+    # A pad 7 up over an open basin side, its only neighbour: outside the played falls.
+    unplayed = build(Layout("open7", ((K.STARTER, (0, 0), starter_rot(E), 7),
+                                      (K.GOAL_BASIN, off(E), basin_rotation(E), 0))))[1]
+    assert pu.pad_steps(unplayed) == ()
+    assert pu.step_shapes(unplayed) == (
+        pu.PlayedShape(K.GOAL_BASIN, True, 2, 0, 7, pu.NO_WAY_OUT),)
+    assert check_course(unplayed).status is TrackStatus.UNMEASURED
+    assert all(pu.step_shapes(BUILT[c.name]) == () for _, c in CASES if c.refusal is None)
+
+
+def test_the_shapes_table_says_what_the_played_steps_span() -> None:
+    courses = [("AAA", "board/x", BUILT["curve_closed"]), ("BBB", "board/y", BUILT["step2"]),
+               ("CCC", "board/z", BUILT["cross_open5"])]
+    lines = pu.shapes_table(courses)
+    assert lines[1] == ("AAA | board/x | CURVE, closed side 1, on the plate, pad 5 above it, "
+                        "the pad's marble leaves by a rail")
+    assert lines[4:] == [
+        "3 played pad steps; they span:",
+        "  closed side: kinds CURVE; heights 0; falls 5; ways out a rail",
+        "  open side, the pad has no other way out: kinds CROSS, GOAL_BASIN; heights 0; "
+        "falls 2, 5; ways out no way",
+    ]
+
+
+def test_the_boards_among_the_played_step_courses_are_the_22_tests() -> None:
+    boards = [(code, source) for code, source, _ in pu.played_step_courses()
+              if not source.startswith("sample/")]
+    assert len(boards) == 22 and boards[0] == ("UZZS7P4JUP", "step-down/step2")

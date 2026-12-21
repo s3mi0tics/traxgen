@@ -1,6 +1,8 @@
 # s59-t67 — the corrected step rule answers only for the shapes the app has played (s59-t64's reviewer findings; on a branch for Colby's call)
 
-**Status:** open
+**Status:** DONE (on branch `s59-t67`, for Colby's call; nothing merged or pushed)
+
+**In one paragraph:** The reviewer's main finding holds. The corrected step rule of s59-t64 answered for open-side shapes no play held, and the two-rail search builds them. The rule now answers for an open side below a launch pad only in the shapes the app played: the lower piece one of six kinds, standing on the plate, the pad 2 or 5 above it, and no rail leaving the pad. Outside that, the step reads UNMEASURED, as before any step rule. Every one-rail search course reads as on s59-t64: 0 of 4,654,469 changed. In a sample of the two-rail search, all 687 courses with an open side outside the played shapes turn from VALID to UNMEASURED. Closed sides read as main reads them; 1,338 of them in the two-rail sample are outside the played closed shapes, and a guard for those is counted but not on the branch, because it breaks a test outside this task's scope. Each of the reviewer's three wrong rules now fails a named test. Whether to merge is Colby's call.
 
 ## Open (written before the work)
 
@@ -14,3 +16,62 @@
   4. *Reads:* the reviewer's report (given in the brief) and its scratch outputs in the session scratchpad under review-t64/; plan_unknowns --played on the branch; the step boards' and the sample's course bytes; main's and s59-t64's track_graph.py
   5. *Check:* plan_unknowns --played still reads 96 of 99 as played with the same 3 named; a count line for each search (changed against s59-t64, changed against main); each of the three wrong rules killed, with the failing test named; task_check says in scope
 - **Outcomes declared before any live run:** none, because there is no live run
+
+## Close
+
+- **What happened:**
+  - Checked the reviewer's findings before acting. Finding 1 holds: the two-rail sample, run again through four checkers, has 804 courses with an open side below a pad, 687 of them in shapes no play held, and s59-t64 read all 687 VALID. Findings 2 to 5 and 7 hold. Finding 6 is named below and not changed.
+  - Derived the played shapes from the played records, not from the rule: `plan_unknowns --shapes` prints the 58 played pad steps (the 22 board tests from their builders, the 36 sample courses from their uploaded files), each with the lower piece, its side to the pad, its own height, the fall and the pad's way out, and then what they span. The geometry comes from a new `_Walk._pad_above`, which does not ask the rule.
+  - Narrowed the rule in `_Walk._pad_step`: an open side is read as no connection only where the lower piece is one of the six played kinds, stands on the plate, the pad is 2 or 5 above it, and no rail leaves the pad. Anywhere else an open side below a pad is an unmeasured step again. Closed sides are untouched.
+  - Counted main, s59-t64 and this branch over every one-rail search course, and over a stated sample of the two-rail search.
+  - Tried a guard for closed sides outside the played closed shapes, counted it, and took it out again: it breaks `tests/test_tower_census.py`, which this task may not edit.
+  - `--played` now reads the board courses from their frames and prints a row per saved run. While the task ran, s59-t66's night played the 36 sample courses a second time, so the table changed under me; a row per play keeps the first plays' line as it was.
+  - Corrected the overstated sentences and wrote the note's new section.
+- **What changed:**
+  - `traxgen/track_graph.py`: `PAD_STEP_OPEN_KINDS`, `PAD_STEP_OPEN_FALLS`, `_pad_above`, `_played_open_step`, and `_pad_step` answering None for an open side outside them; the comment now says 35 of 37 and 11 of 12 trails were read into a goal.
+  - `tests/test_track_graph.py`: `pad_above` builds the played shape (the pad's marble leaves into a piece) or a rail or nothing; a test at each edge of the open shape with a made-up course just outside it; closed sides pinned at every fall and height; the shapes the rule reads held to the played records.
+  - `scripts/plan_unknowns.py`: `--shapes` (`PlayedShape`, `step_shapes`, `played_step_courses`, `played_envelope`, `shapes_table`); `--played` reads boards from frames and has a row per play (`read_play`, `played_rows`).
+  - `tests/test_plan_unknowns.py`: tests for the shapes table and the per-play rows.
+  - `allostatik/knowledge/docs/s60-unknowns.md`: the section *What a reviewer found, and the narrower rule (s59-t67)*; the corrected sentences in s59-t64's section.
+  - `tests/test_probe_step_sample.py`: unchanged by this task (its s59-t64 changes ride along).
+- **Evidence:**
+  - `s59-t67: in scope -- 8 files changed since open commit 4d31f51, all declared`.
+  - `plan_unknowns --shapes`: `58 played pad steps; they span:` / `closed side: kinds CANNON, CROSS, CURVE, GOAL_BASIN, GOAL_RAIL, SWITCH_LEFT, SWITCH_RIGHT, THREEWAY; heights 0; falls 2, 4, 5, 7; ways out a piece at its height, a rail` / `open side, the pad has another way out: kinds CROSS, CURVE, GOAL_BASIN, SWITCH_LEFT, SWITCH_RIGHT, THREEWAY; heights 0; falls 2, 5; ways out a piece at its height` / `open side, the pad has no other way out: kinds CROSS, CURVE, GOAL_BASIN, SWITCH_RIGHT, THREEWAY; heights 0; falls 2, 5; ways out no way`.
+  - `plan_unknowns --played` (2026-12-21 02:39): `play 1, 99 courses: 96 as played, 3 not, 0 with no reading; not as played: PJ3DLR5LS2; not as played: 7JYKF7CBWR; not as played: PNDV98O5I7`; `play 2, 36 courses: 34 as played, 2 not, 0 with no reading; not as played: PJ3DLR5LS2; not as played: 7JYKF7CBWR`; `58 hold a pad step; by the pad's other ways out and the checker's reading: 0, INVALID: 9; 1, VALID: 49`. No row took its play from a case's record.
+  - The one-rail search, every course, four checkers side by side (scratch `t67/one_rail.py`, 1,307 s): `walked 4654469, checked 4654469`; `courses with a pad step: 70904; with an open side 14868; with a closed side 56036`; `changed t64->c1: 0 {}`; `changed main->c1: 14868 {'INVALID -> VALID': 14868}`; `no pad step: 4583565; every 97th through all four: 47253 checked, 0 differ`; `courses with an open side outside the played shapes: 0 of 14868`; `courses with an open side whose (piece, side) no play held: 5564 of 14868`; `courses with a closed side outside the played shapes: 0 of 56036`. Its controls ran first: the 58 played pad-step courses read as expected by all four.
+  - The two-rail sample (scratch `t67/two_rail.py`, 258 s): exactly two rails, no level, every 7th of 104 pad starts, at most 400,000 routes a start, every 23rd checked: `walked 2296500, checked 99847`; `courses with a pad step: 3148; with an open side 804; with a closed side 2344`; `changed t64->c1: 687 {'VALID -> UNMEASURED': 687}`; `changed main->c1: 804 {'INVALID -> UNMEASURED': 687, 'INVALID -> VALID': 117}`; `courses with an open side outside the played shapes: 687 of 804`; `courses with a closed side outside the played shapes: 1338 of 2344`; `no pad step: 96699; every 97th through all four: 996 checked, 0 differ`.
+  - The closed-side guard, counted and not committed: one-rail `changed c1->c2: 0 {}`; two-rail sample `changed c1->c2: 1338 {'VALID -> UNMEASURED': 1338}` and `changed main->c2: 2142 {'INVALID -> UNMEASURED': 687, 'INVALID -> VALID': 117, 'VALID -> UNMEASURED': 1338}`. With it applied, `tests/test_tower_census.py::test_the_what_if_walk_gets_in_and_stops_on_an_unmeasured_step` fails: `pieces side by side at heights 33 and 3` where it pins `32 and 8`.
+  - The committed checker is the counted one: `cmp` of `traxgen/track_graph.py` against the pass's copy, exit 0.
+  - Wrong rules against the three touched test files, 480 passing unmutated. A (only when the lower piece stands on the plate): 16 fail, all `test_a_closed_side_below_the_pad_is_no_connection_at_every_fall_and_height`. H (only at the falls 2, 4, 5, 7): 16 fail, the same test. K (an open side a join at any fall but 2 and 5): 37 fail, `test_an_open_side_at_a_fall_no_play_held_is_an_unmeasured_step` and `test_step_shapes_are_geometry_and_list_a_step_the_rule_does_not_read`. One edge dropped at a time: any fall, 37 fail (the same two); a piece on stackers, 18 fail (`test_an_open_side_of_a_piece_on_stackers_is_an_unmeasured_step`); a pad that leaves by a rail, 12 fail (`test_an_open_side_below_a_pad_whose_marble_leaves_by_a_rail_is_an_unmeasured_step`); any kind of piece, 4 fail (`test_an_open_side_of_a_piece_no_play_put_below_a_pad_is_an_unmeasured_step`).
+  - Affected tests (`scripts.affected_tests --base 4d31f51`, 82 files, `-n 2`, niced, after 02:45): `2683 passed in 313.49s`. The three touched test files alone, `-n 0`: `480 passed`, none skipped.
+  - `ruff check` on the five touched Python files: `All checks passed!`
+  - The five widening boards and their control pass the set check; the checker reads the THREEWAY board and the control VALID and the other four UNMEASURED (scratch `t67/boards.py`).
+- **Decisions made inside the task:**
+  - The lower piece's height is part of the open shape: all 58 played lower pieces stood on the plate.
+  - The fall is part of it, as the two played values and not a range: one play at 2 and one at 5 say nothing about 3, 4 or 7.
+  - The pad's way out is part of it, as "no rail leaves the pad": all 12 open-side plays left into a piece at the pad's height.
+  - The lower piece's kind is part of it: six were played at both falls; it costs nothing, since neither search puts a GOAL_RAIL's or a CANNON's open side below a pad in what was counted.
+  - Which open side faces the pad is not part of it. The rule says no marble leaves the pad there, so the side cannot matter unless the rule is wrong, and 12 pairs of piece and side gave one answer. The cost is 5,564 one-rail courses resting on that inference; counting the side in would read them UNMEASURED and break the done check's "0 changed", so it is named for Colby and not done.
+  - An open side with no other way out is read by the same shape as one with a way out. SWITCH_LEFT was not on a refused board; its no-way-out case leans on its two plays with a way out.
+  - The closed-side guard is not a second commit: it cannot land with every test passing inside this task's scope.
+  - `--played` keeps one line per play, so the first plays read as the done check says while the second plays are shown and not hidden.
+  - The wrong rules A, H and K are restated on this branch's code; the reviewer's exact patches were against dacc995's text.
+- **For the record:**
+  - `decisions.md`, on Colby's yes: a launch pad above the piece beside its port, joined by no rail. A closed side: no connection (s59-t45, as on main). An open side: no connection only where the lower piece is a CURVE, CROSS, THREEWAY, switch or GOAL_BASIN on the plate, the pad is 2 or 5 above it, and no rail leaves the pad; anywhere else UNMEASURED. Evidence: `plan_unknowns --shapes`, 58 played steps. Not part of the shape, by inference: which open side faces the pad.
+  - `plan.md` item 2, on Colby's yes: one-rail search, 14,868 of 4,654,469 move from INVALID to VALID against main; two-rail sample (99,847), 117 INVALID to VALID and 687 INVALID to UNMEASURED.
+  - A finding about main, not changed here: main reads a closed side below a pad as no connection at any fall and height. In the two-rail sample 1,338 of 2,344 such courses are outside the played closed shapes (a fall no play held for that piece, or the piece on stackers) and read VALID. The night's rails round can hand those out. A guard is about a dozen lines (`PAD_STEP_CLOSED_FALLS` by kind: GOAL_BASIN and GOAL_RAIL 2, 4, 5, 7; the other six 2, 5; the piece on the plate) and needs a task that declares `tests/test_tower_census.py`.
+  - The reviewer's finding 6, on main too and not changed: the checker reads a pad 6 above a CATCH, its only neighbour, as VALID, and `test_a_pad_6_above_a_catch_still_steps_into_it` pins it. The CATCH step was measured from a raised CURVE (s55-t26), not from a launch pad.
+  - Second plays, read by this branch's table and belonging to s59-t66: all 36 sample courses were played again in night `20261221-014707`. 34 were read into a goal. `PNDV98O5I7` was read into its goal this time. `PJ3DLR5LS2` and `7JYKF7CBWR` were read outside it again with the burst firing (26 and 25 sparkles).
+  - s59-t64's note said an open side below a pad 4 or 7 up is a shape "the search does not hold". True of the one-rail search only. Corrected.
+  - Candidate observation: tests that pin only the played points let a wrong rule pass. For a rule fitted to plays, write one test per edge with a made-up case just outside it.
+  - Boards that would let the rule widen, specified in the note and not built: a THREEWAY with its step port in view; a pad 7 up leaving by a rail above an open CURVE; and three boards that change one thing each.
+  - Named, not fixed (outside the scope): `scripts/probe_step_sample.py`'s docstring still states the first rule; `--played` takes about 5 minutes now that it reads every run.
+- **Could not verify:**
+  - The whole two-rail search. The sample is 15 of 104 pad starts, capped at 400,000 routes a start, every 23rd checked. Shapes outside the sample may exist; the rule reads any open one UNMEASURED by construction, and the tests hold each edge.
+  - That an unplayed open side behaves like the played ones. 5,564 one-rail courses lean on it.
+  - That `PJ3DLR5LS2` and `7JYKF7CBWR` finish. Two plays each now read the trail outside the goal with the burst firing. s59-t66 has the turned boards.
+  - The second plays beyond this branch's own reading of them: they are another task's night, still running when this was written.
+- **Friction:**
+  - The frames on disk changed mid-task: another task's night was replaying the same codes, and a table that read "the newest run" gave a different answer an hour apart.
+  - The closed-side guard is small in code and blocked by one pinned string in a test file outside the scope, the same file that stopped s59-t38.
+- **Next:** Colby's call: merge the narrowed rule, or keep main's. Then a task that declares `tests/test_tower_census.py` for the closed-side guard, and the widening boards when a night has room.

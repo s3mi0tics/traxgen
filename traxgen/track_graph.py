@@ -28,8 +28,9 @@ piece's side when it runs down or flat within its length's limit; past the
 limit the app does not draw it, so it is no connection; rising, the marble
 does not finish. Pieces side by side join only at the same height; side by
 side at different heights reads UNMEASURED, except a CATCH stepped into (s55-t26)
-and, since s59-t38, a launch pad above the piece beside its port: no connection,
-whichever way that piece's side faces (s59-t64). Anything else in a course --
+and, since s59-t38, a launch pad above the piece beside its port: no connection, for
+a closed side, and for an open one in the shapes the app has played (s59-t64, s59-t67;
+PAD_STEP_OPEN_KINDS). Anything else in a course --
 another piece, a stacked cell, a pillar, a wall, a raised layer, another rail
 kind, a rail end on a pillar or above a piece's ground port -- reads UNMEASURED.
 
@@ -118,14 +119,27 @@ DOWN = 6
 CATCH_EXIT = 2
 CATCH_SIDE_ENTRANCES = frozenset({5, 3})
 # A launch pad above the piece beside one of its ports, joined by no rail, loads no marble
-# there, whichever way that piece's side faces (`_Walk._pad_step`). Closed sides: 13 step
-# boards in scripts/plan_unknowns.py (s59-t38, played 2026-12-18) and 24 search courses
-# (2026-12-20), each finished by its other route. Open sides: 12 search courses played
-# 2026-12-20 (screenshots/step_sample), each with one trail, by its other route, and none
-# into the lower piece (s59-t64); a CURVE below a pad 2 up is `FEUOKUC8CP`, a GOAL_BASIN
-# `K4J6Q3VABF`. s59-t38 read an open side as a layout the app refuses, from 9 boards whose
-# pad had nothing else beside it (`UZZS7P4JUP`, `UNFJB7TCKU`): those are pads with no
-# connection, which load no marble at any height. The CATCH step above stays a join.
+# there (`_Walk._pad_step`). Closed sides: 13 step boards in scripts/plan_unknowns.py
+# (s59-t38, played 2026-12-18) and 24 search courses (2026-12-20); the app played all 37 by
+# the pad's other route, and 35 trails were read into a goal. Open sides: 12 search courses
+# played 2026-12-20 (screenshots/step_sample), 11 trails read into a goal, each last frame
+# with one trail, by the pad's other route, and none into the lower piece (s59-t64); a
+# CURVE below a pad 2 up is `FEUOKUC8CP`, a GOAL_BASIN `K4J6Q3VABF`. s59-t38 read an open
+# side as a layout the app refuses, from 9 boards whose pad had nothing else beside it
+# (`UZZS7P4JUP`, `UNFJB7TCKU`): those are pads with no connection, which load no marble at
+# any height. The CATCH step above stays a join.
+#
+# An open side is read so only in the shapes those 12 courses and 9 boards played
+# (s59-t67; `plan_unknowns --shapes` prints every played step): the lower piece one of
+# these kinds, standing on the plate, the pad 2 or 5 above it, and no rail leaving the pad
+# (its marble left into a piece at its height, or it had no way out). Which of the piece's
+# open sides faces the pad is not part of the shape. Outside them an open side below a pad
+# is an unmeasured step, as before any step rule. Closed sides read as s59-t38 left them.
+PAD_STEP_OPEN_KINDS = frozenset({
+    TileKind.CURVE, TileKind.CROSS, TileKind.THREEWAY, TileKind.SWITCH_LEFT,
+    TileKind.SWITCH_RIGHT, TileKind.GOAL_BASIN,
+})
+PAD_STEP_OPEN_FALLS = frozenset({2, 5})
 LEVEL_KINDS = frozenset({LayerKind.LARGE_LAYER})
 # A baseplate's layer_height: traxgen writes 0.0 and the app saves -0.2, and `heights`
 # reads both as the ground. s58-t10: 5,052 app-saved baseplates at -0.2, none at
@@ -802,17 +816,34 @@ class _Walk:
                 and self._height(tile) - self._height(behind) == CATCH_STEP_GAP
                 and entered in CATCH_SIDE_ENTRANCES)
 
-    def _pad_step(self, tile: PlacedTile, side: int, behind: PlacedTile | None) -> bool | None:
-        """For a launch pad above the piece beside it, joined by no rail: whether that piece's
-        side to the pad takes a marble in (s59-t38). None for any other pair, and for the
-        CATCH step. The walk reads either answer as no connection (s59-t64); the answer
-        itself is for the reports that group steps by it (`scripts.plan_unknowns`)."""
+    def _pad_above(self, tile: PlacedTile, side: int, behind: PlacedTile | None) -> bool:
+        """A launch pad above the piece beside it, joined by no rail, and not the CATCH step."""
         here = (tile.world_pos.y, tile.world_pos.x)
-        if (tile.kind is not TileKind.STARTER or behind is None or (here, side) in self.rails
-                or self._height(tile) <= self._height(behind)
-                or self._catch_step(tile, side, behind)):
+        return (tile.kind is TileKind.STARTER and behind is not None
+                and (here, side) not in self.rails
+                and self._height(tile) > self._height(behind)
+                and not self._catch_step(tile, side, behind))
+
+    def _pad_step(self, tile: PlacedTile, side: int, behind: PlacedTile | None) -> bool | None:
+        """For a launch pad above the piece beside it (`_pad_above`): whether that piece's
+        side to the pad takes a marble in (s59-t38). None for any other pair, and for an open
+        side outside the shapes the app has played (s59-t67), which stays an unmeasured step.
+        The walk reads either answer as no connection (s59-t64); the answer itself is for the
+        reports that group steps by it (`scripts.plan_unknowns`)."""
+        if behind is None or not self._pad_above(tile, side, behind):
             return None
-        return self.rules[behind.kind](behind, (side + 3) % 6, self.board).accepts
+        opens = self.rules[behind.kind](behind, (side + 3) % 6, self.board).accepts
+        if opens and not self._played_open_step(tile, behind):
+            return None
+        return opens
+
+    def _played_open_step(self, pad: PlacedTile, low: PlacedTile) -> bool:
+        """Whether an open side of `low` below `pad` is a shape the app has played: the kind,
+        on the plate, the fall, and no rail leaving the pad."""
+        here = (pad.world_pos.y, pad.world_pos.x)
+        return (low.kind in PAD_STEP_OPEN_KINDS and self._height(low) == 0
+                and self._height(pad) in PAD_STEP_OPEN_FALLS
+                and not any((here, side) in self.rails for side in range(6)))
 
     def _accepts(self, tile: PlacedTile, side: int) -> bool:
         """Whether the piece across `side` (beside it, or at a rail's far end) is on its

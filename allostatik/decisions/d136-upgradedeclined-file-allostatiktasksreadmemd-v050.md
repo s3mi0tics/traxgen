@@ -1,0 +1,1 @@
+| Upgrade-declined file (allostatik/tasks/README.md, v0.5.0, s58) | The task list's rules file is not placed | traxgen already keeps its task list in the ledger's TASK-OPEN and TASK-CLOSED lines and in `allostatik/knowledge/task_reports/`; a second task system would duplicate it (Colby's pick, s58) |

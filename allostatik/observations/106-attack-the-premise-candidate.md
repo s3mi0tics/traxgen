@@ -1,0 +1,1 @@
+106. **Attack the premise.** (candidate, s58) Three tasks (s55-t39, t71, s57-t9) read #39 as a height problem and looked for a height reading; the answer was a rail's length, a different quantity (s58-t21). The clue was in s55-t71's own numbers: the far-past rails cluster at a few exact drops.

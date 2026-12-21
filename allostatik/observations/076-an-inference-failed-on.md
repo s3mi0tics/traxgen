@@ -1,0 +1,1 @@
+76. **An inference failed on the one premise it never stated.** (candidate, s52) Reading direction of travel from rail heights assumed passive track only runs downhill; the cannon, which adds energy, launched uphill and read backwards (s52-t15 against t21). *How to apply:* write each inference's premise beside its table, so the pieces it excludes are named before they are tabled.

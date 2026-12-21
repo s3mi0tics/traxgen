@@ -1,6 +1,8 @@
 # s59-t69 — one played course for every open side below a raised pad that no play has held (boards, a plan and a reading; no checker or reader change)
 
-**Status:** open
+**Status:** DONE
+
+**In one paragraph:** The one-rail search holds 32 shapes of an open side below a raised launch pad (the lower piece, which of its own sides faces the pad, and the fall). 12 had been played. 18 of the other 20 now have one board each, and each was played twice on 2026-12-21: on all 36 runs the play button was white, the reader found one trail, and that trail was read ending in the goal (measured). On 32 runs no trail pixel lay on the step; on both runs of two boards the judge counted 9 and 7, under its mark of 20, and by eye those are the route's own trail where it passes through the lower piece. So on every open side played, the pad sent no marble down the step, as the narrowed rule on branch `s59-t67` reads it. 12 of the 18 boards are ones where a marble down the step would have visibly missed. Two shapes stay unplayed: a GOAL_BASIN with its side 2 to the pad, at both falls, 280 courses, which the camera cannot follow.
 
 ## Open (written before the work)
 
@@ -84,3 +86,73 @@ The task stays open. No emulator ran. Each claim is marked measured, inferred or
   - Play, from this worktree: `caffeinate -di uv run --directory /Users/colbykauk/Claude/Projects/traxgen/.claude/worktrees/s59-t69 python -m scripts.night --plan scripts/night_plans/s59-step-sides.json --until HH:MM`
   - Then: `uv run --directory /Users/colbykauk/Claude/Projects/traxgen/.claude/worktrees/s59-t69 python -m scripts.probe_step_sides --judge`
 - **Next:** the plays, then the reading: one row per run and one line per shape, into this report's close.
+
+## Close
+
+- **What happened:**
+  - The main session played the plan on 2026-12-21 from this worktree, on mains power: night record `screenshots/night/20261221-030840`, 2 rounds, 36 of 36 plays loaded, `stopped: plan finished: 2 rounds`, exit 0, `AC` 100% at both rounds. No worker ran beside it.
+  - The lead read `round_02_judge.txt`, which holds all 18 picks (91 lines), built the table below from it line by line, and looked at the frames of the two boards whose step count was not 0.
+- **Against the declared outcomes** (the judge's own verdict lines):
+  - (a) a white button and one trail read into the goal in both runs: all 18 picks.
+  - (b) a pale play button: none.
+  - (c) a trail ending outside a goal, two trails, or trail on the step: none.
+  - (d) the two runs differ: none.
+  - (f) no result from two runs: none.
+- **One row per run** (`round_02_judge.txt` of `20261221-030840`; the trail end is its distance from the goal; the burst is printed and decides nothing; the last column is the line in that file). In all 36: a white button and one trail, ending 4.1 to 32.2 px from the goal, inside the reader's 45 px circle. Trail pixels on the step: 0 on 32 runs, 9 and 7 on the other 4.
+
+  | Pick | Code | Run | Button | Trails | Trail px on the step | Trail end | Burst | Verdict | Line |
+  |---|---|---|---|---|---|---|---|---|---|
+  | cross-s1-f2 | `GPLROZ27UV` | run_1 | white | 1 | 0 | 11.8 px | not_finished, 2 sparkles | finished | 1 |
+  | cross-s1-f2 | `GPLROZ27UV` | run_2 | white | 1 | 0 | 19.8 px | finished, 30 sparkles | finished | 2 |
+  | cross-s1-f5 | `I29OYX5RKE` | run_1 | white | 1 | 0 | 23.4 px | finished, 26 sparkles | finished | 4 |
+  | cross-s1-f5 | `I29OYX5RKE` | run_2 | white | 1 | 0 | 23.0 px | finished, 28 sparkles | finished | 5 |
+  | cross-s5-f2 | `S86A6Y4UXN` | run_1 | white | 1 | 9 | 31.3 px | finished, 30 sparkles | finished | 7 |
+  | cross-s5-f2 | `S86A6Y4UXN` | run_2 | white | 1 | 9 | 26.0 px | finished, 30 sparkles | finished | 8 |
+  | cross-s5-f5 | `OH8GFZERAZ` | run_1 | white | 1 | 0 | 25.1 px | finished, 35 sparkles | finished | 10 |
+  | cross-s5-f5 | `OH8GFZERAZ` | run_2 | white | 1 | 0 | 32.2 px | finished, 28 sparkles | finished | 11 |
+  | curve-s0-f2 | `9ELMUNEAA5` | run_1 | white | 1 | 0 | 12.6 px | finished, 29 sparkles | finished | 13 |
+  | curve-s0-f2 | `9ELMUNEAA5` | run_2 | white | 1 | 0 | 8.2 px | finished, 32 sparkles | finished | 14 |
+  | curve-s0-f5 | `EUEKX5L7ON` | run_1 | white | 1 | 0 | 13.4 px | finished, 32 sparkles | finished | 16 |
+  | curve-s0-f5 | `EUEKX5L7ON` | run_2 | white | 1 | 0 | 12.6 px | finished, 31 sparkles | finished | 17 |
+  | curve-s3-f2 | `JCD62ILTZD` | run_1 | white | 1 | 0 | 15.5 px | finished, 29 sparkles | finished | 19 |
+  | curve-s3-f2 | `JCD62ILTZD` | run_2 | white | 1 | 0 | 22.1 px | finished, 33 sparkles | finished | 20 |
+  | curve-s3-f5 | `9SZ588HU3I` | run_1 | white | 1 | 0 | 16.3 px | finished, 27 sparkles | finished | 22 |
+  | curve-s3-f5 | `9SZ588HU3I` | run_2 | white | 1 | 0 | 20.1 px | finished, 31 sparkles | finished | 23 |
+  | curve-s4-f2 | `S7GG3ZPQ8Q` | run_1 | white | 1 | 0 | 11.0 px | finished, 31 sparkles | finished | 25 |
+  | curve-s4-f2 | `S7GG3ZPQ8Q` | run_2 | white | 1 | 0 | 19.9 px | finished, 35 sparkles | finished | 26 |
+  | curve-s4-f5 | `AB64TRNL8O` | run_1 | white | 1 | 0 | 10.2 px | finished, 34 sparkles | finished | 28 |
+  | curve-s4-f5 | `AB64TRNL8O` | run_2 | white | 1 | 0 | 12.4 px | finished, 29 sparkles | finished | 29 |
+  | goal-basin-s0-f5 | `N3GRHPSJPJ` | run_1 | white | 1 | 0 | 17.2 px | finished, 22 sparkles | finished | 31 |
+  | goal-basin-s0-f5 | `N3GRHPSJPJ` | run_2 | white | 1 | 0 | 22.2 px | finished, 9 sparkles | finished | 32 |
+  | goal-basin-s4-f2 | `7RXSDHZZP3` | run_1 | white | 1 | 0 | 18.1 px | finished, 18 sparkles | finished | 34 |
+  | goal-basin-s4-f2 | `7RXSDHZZP3` | run_2 | white | 1 | 0 | 20.9 px | finished, 35 sparkles | finished | 35 |
+  | switch-left-s0-f2 | `UCHWHSATEH` | run_1 | white | 1 | 0 | 27.4 px | finished, 27 sparkles | finished | 37 |
+  | switch-left-s0-f2 | `UCHWHSATEH` | run_2 | white | 1 | 0 | 27.4 px | finished, 29 sparkles | finished | 38 |
+  | switch-left-s4-f5 | `SOQX76OBC6` | run_1 | white | 1 | 0 | 4.1 px | finished, 23 sparkles | finished | 40 |
+  | switch-left-s4-f5 | `SOQX76OBC6` | run_2 | white | 1 | 0 | 7.4 px | finished, 8 sparkles | finished | 41 |
+  | switch-right-s0-f2 | `DA4FAK3GCU` | run_1 | white | 1 | 0 | 12.5 px | finished, 28 sparkles | finished | 43 |
+  | switch-right-s0-f2 | `DA4FAK3GCU` | run_2 | white | 1 | 0 | 12.0 px | finished, 30 sparkles | finished | 44 |
+  | switch-right-s4-f5 | `W2Y7VERQP2` | run_1 | white | 1 | 0 | 10.3 px | finished, 28 sparkles | finished | 46 |
+  | switch-right-s4-f5 | `W2Y7VERQP2` | run_2 | white | 1 | 0 | 11.3 px | finished, 28 sparkles | finished | 47 |
+  | threeway-s1-f5 | `C6ZTR4SMOP` | run_1 | white | 1 | 0 | 13.2 px | finished, 35 sparkles | finished | 49 |
+  | threeway-s1-f5 | `C6ZTR4SMOP` | run_2 | white | 1 | 0 | 9.7 px | finished, 28 sparkles | finished | 50 |
+  | threeway-s3-f2 | `A824MX7G6P` | run_1 | white | 1 | 7 | 16.8 px | finished, 26 sparkles | finished | 52 |
+  | threeway-s3-f2 | `A824MX7G6P` | run_2 | white | 1 | 7 | 13.5 px | finished, 30 sparkles | finished | 53 |
+
+- **The two boards with trail pixels on the step.** `S86A6Y4UXN` (CROSS side 5, fall 2) read 9 on both runs, and `A824MX7G6P` (THREEWAY side 3, fall 2) read 7 on both. The judge calls 20 or more a marble on the step. By eye, each last frame shows one trail: it leaves the pad by its other port, goes down the rail, and passes through the lower piece beside the pad on its way to the goal. No trail runs from the pad down into that piece. (`screenshots/finish_frames/S86A6Y4UXN/run_1/after_11.png` and `run_2/after_11.png`; `A824MX7G6P/run_1/after_12.png` and `run_2/after_12.png`; each beside its `before.png`.) The few pixels are that route's own trail where it crosses the lower piece near the step (inferred: the count is the same on both runs of a board, and the lower piece is on the route).
+- **One line per shape.** The 18 picks' shapes read "played as the rule says": CROSS side 1 (falls 2, 5), CROSS side 5 (falls 2, 5), CURVE side 0 (falls 2, 5), CURVE side 3 (falls 2, 5), CURVE side 4 (falls 2, 5), GOAL_BASIN side 0 (fall 5), GOAL_BASIN side 4 (fall 2), SWITCH_LEFT side 0 (fall 2), SWITCH_LEFT side 4 (fall 5), SWITCH_RIGHT side 0 (fall 2), SWITCH_RIGHT side 4 (fall 5), THREEWAY side 1 (fall 5), THREEWAY side 3 (fall 2). The 12 shapes played on 2026-12-20 stand as they were. GOAL_BASIN side 2, falls 2 and 5: no result, never played.
+- **How much each play can show** (from the first half's table): 12 picks are boards where a marble down the step would have left the route and missed in view, so a finish there is evidence against a stepping marble. The 4 switch picks are boards where the rules cannot say what a stepping marble would do; one trail and an empty step is what speaks there. The 2 GOAL_BASIN picks would finish either way; only the empty step speaks there.
+- **The burst.** It read not finished on 1 of the 36 runs while the trail was read into the goal. The burst decides nothing in this judge; s52 measured that screenshots can straddle it.
+- **What changed:** this report. The code and the plan were committed in the first half (bbf8564).
+- **Evidence:** the night record named above; `uv run python -m scripts.task_check s59-t69`, run before the commit that adds this close.
+- **Decisions made inside the task:**
+  - The lead wrote the reading itself from the judge file, and opened frames only for the two boards whose step count was not 0.
+  - No pick for GOAL_BASIN side 2: the guard's cut was not lowered for one shape to get a board. An unplayed shape stays unplayed.
+- **For the record:**
+  - Every open side below a raised pad that the one-rail search holds has now been played, 30 shapes of 32, each on a board whose pad has another way out: 12 on 2026-12-20 (once, then a second time on 12-21) and 18 on 2026-12-21 (twice). In every play the pad sent no marble down the step.
+  - GOAL_BASIN with its side 2 to the pad (140 courses at fall 2, 140 at fall 5) is unplayed and cannot be read by the camera as the courses stand. The narrowed rule should leave it UNMEASURED until a board shows it.
+  - The count of one-rail courses whose open side no play had held was 6,832 in six piece-and-side pairs, not 5,564 in four (s59-t67's report left out CROSS side 1 and GOAL_BASIN side 2). After these plays it is 280.
+  - The judge's step count reads a few pixels where the route itself crosses the lower piece near the step (7 and 9 px here, against a mark of 20). Named, not fixed.
+  - `scripts/probe_step_sides.py` prints the shape table and judges any later play of its picks.
+- **Friction:** none new. The first half's note stands: the sampler lives in scratch because the scope had no room for it.
+- **Next:** a small task on top of branch `s59-t67`: make the lower piece's side part of the played shape, so GOAL_BASIN side 2 reads UNMEASURED, and say in its note that 30 of 32 shapes rest on plays. Then Colby's call on the narrowed rule.

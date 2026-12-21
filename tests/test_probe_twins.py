@@ -505,28 +505,30 @@ def test_the_night_plan_is_the_boards_controls_first_and_the_night_accepts_it() 
         PAIRS["level_drop_cross@180"][1].twin_code)
 
 
-# --- the plan as played, 2026-12-19: the three twins that read missed (s59-t62) -----------
+# --- the plan as played, 2026-12-19: the three twins that read missed (s59-t62, t63) ------
 
-# Twin code: its pair, the end the reader calls a miss, and the end it reads in the goal
-# with its distance from the goal in px. From the saved frames of night 20261219-223734.
+# Twin code: its pair, where the stretch on top of the level ends, and the end the reader
+# reads in the goal with its distance from the goal in px. From the saved frames of night
+# 20261219-223734.
 READ_MISSED = {
-    "AMZOSGFDGO": ("level_funnel_switch@180", (1568, 520), (1749, 472), 16.3),
+    "AMZOSGFDGO": ("level_funnel_switch@180", (1657, 517), (1749, 472), 16.3),
     "YT4A9TV4UK": ("bucket_VJ4CM76ARU", (1607, 522), (1718, 603), 21.2),
     "NXES54XAFM": ("bucket_TV7WBR7QUI", (1601, 515), (1725, 607), 13.9),
 }
 
 
 @pytest.mark.parametrize("code", sorted(READ_MISSED))
-def test_three_played_twins_read_missed_on_the_stretch_of_trail_above_the_level(
+def test_the_three_played_twins_that_read_missed_read_finished_by_the_catchs_trail(
     code: str,
 ) -> None:
-    """A characterization test: it pins what the reader says today about a saved run,
-    right or wrong. Here it is wrong. In each run the marble is seen in its goal and the
-    trail out of the CATCH ends there; the end called a miss belongs to the stretch on
-    top of the level, which hands the marble to the CATCH and should not be judged
-    (`s59-hidden-goal-twins.md`, *What the plan showed*). A reader that reads these runs
-    finished fails here, and that is the cue to pin the new reading."""
-    name, missed, in_goal, from_goal = READ_MISSED[code]
+    """A characterization test: it pins what the reader says about a saved run. Before
+    s59-t63 each read "1 of 2 trails end outside a goal": the reader judged the stretch
+    on top of the level as a trail of its own. In each run the marble is seen in its goal
+    (`s59-hidden-goal-twins.md`, *What the plan showed*). Now the CATCH owns the trail
+    that ends there, and the pad's stretch is handed on, not judged. `AMZOSGFDGO` needs
+    the first rule (who owns a trail that starts in a CATCH's cell); the other two need
+    the second (the pad's one trail is handed on wherever on the drop piece it ends)."""
+    name, on_top, in_goal, from_goal = READ_MISSED[code]
     pair = PAIRS[name][1]
     assert pair.twin_code == code
     run = pt.FRAMES_ROOT / code
@@ -535,12 +537,12 @@ def test_three_played_twins_read_missed_on_the_stretch_of_trail_above_the_level(
     frames = int(json.loads((run / "frames.json").read_text())["frames"])
     after = [(run / f"after_{i:02d}.png").read_bytes() for i in range(frames)]
     reading = read_run((run / "before.png").read_bytes(), after, pair.twin().course)
-    assert (reading.finished, reading.reason) == (False, "1 of 2 trails end outside a goal")
-    ends = sorted((e for e in reading.ends if e.end is not None), key=lambda e: e.in_goal)
-    assert [e.in_goal for e in ends] == [False, True]
-    assert ends[0].end == pytest.approx(missed, abs=3)
-    assert ends[1].end == pytest.approx(in_goal, abs=3)
-    assert ends[1].distance_px == pytest.approx(from_goal, abs=3)
+    assert (reading.finished, reading.reason) == (True, "1 of 1 trails end in a goal")
+    [pad, catch] = reading.ends
+    assert pad.pad.startswith("pad ") and catch.pad.startswith("catch ")
+    assert pad.end == pytest.approx(on_top, abs=3) and not pad.in_goal
+    assert catch.end == pytest.approx(in_goal, abs=3) and catch.in_goal
+    assert catch.distance_px == pytest.approx(from_goal, abs=3)
 
 
 def test_the_two_bucket_twins_that_read_missed_are_one_build_under_two_titles() -> None:

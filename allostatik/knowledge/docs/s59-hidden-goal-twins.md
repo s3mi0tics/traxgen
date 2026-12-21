@@ -2,7 +2,9 @@
 
 Written 2026-12-19. Nothing here is decided. The proposal at the end is for Colby.
 
-Update 2026-12-20 (s59-t62): the plan played on 2026-12-19. The results are in the last section, *What the plan showed*. Everything above that section stands as it was written before the play.
+Update 2026-12-20 (s59-t62): the plan played on 2026-12-19. The results are in the section *What the plan showed*. Everything above that section stands as it was written before the play.
+
+Update 2026-12-20 (s59-t63): the two reader rules proposed in *What the plan showed* are built on branch `s59-t63`, not merged. What they change is in the last section, *The reader fix*. It ends on a question for Colby.
 
 Each claim carries a label. *Measured* means a command printed it today. *Inferred* means it follows from the code or from a measured fact. *Guess* means neither.
 
@@ -307,3 +309,137 @@ The pick: 2, then 3. Both misreads are one fault, the reader guessing which stre
   - `YT4A9TV4UK_before_03_05_last.png` and `NXES54XAFM_before_03_06_last.png`: x 1570 to 1880, y 440 to 660; `before`, frames 03 and 05 (03 and 06 for `NXES54XAFM`), frame 13.
   - `WWJ8OBU9EK_before_08_last.png`: x 1450 to 1700, y 250 to 470; `before`, frame 08, frame 19.
   - `3QVD26IUAY_before_09_last.png`: x 1060 to 1380, y 530 to 780; `before`, frame 09, frame 19.
+
+## The reader fix, on branch s59-t63 (for Colby)
+
+Written 2026-12-20 (s59-t63). Nothing here is merged. The change is on branch `s59-t63` only, in `traxgen/trail.py`. The labels are the same as above: *measured*, *inferred*, *guess*. *Seen* means a saved crop shows it.
+
+### In short
+
+The two rules proposed above are built. With them the three twins read finished. Every run on disk with known course bytes was read by the old reader and by the new one: 773 runs, 736 of them with frames. Seven readings moved, all from missed to finished, and seven labels with them. Three are the twins. The other four are courses deliver rejected on ordinary rounds, never turned: `T4345FD3PA`, `K2VFHAFPEO`, `3OF3VHZCM5` and `MH33G5AEOQ`. In each the frames show the marble in its goal.
+
+Those four are a finding, not a pass. The change was expected to move the three twins and nothing else. All four are also on the list of labelled misses, and this task's contract said a labelled miss that reads finished means the change is wrong, and to stop. So the task stopped on one question. It is the first item under *The decisions* below.
+
+A fifth rejected course, `UYKOZ983K9`, also looks like a false miss. The fix does not move it. Its cause is a different one, and it is under *What is still not shown*.
+
+### The two rules, in plain words
+
+A level course draws its marble's path in two stretches. One is on top of the level, from the launch pad into the drop piece. The other is on the ground, from the CATCH to the goal. Only the second says where the marble ended.
+
+1. **Who owns a trail.** A trail that starts at the CATCH belongs to the CATCH, even when a launch pad stands close by. "At the CATCH" means within 31.2 px of where the CATCH is drawn. The reader already uses that measure for "inside a piece's cell". Before, a pad within 140 px took the trail. The CATCH then had no trail, and an older rule (s55-t70, for a pad standing beside its CATCH) read the stretch on top backwards.
+2. **What is handed on.** When a trail leaves the CATCH and exactly one trail leaves the launch pads, the pad's trail is the stretch on top. It is not judged, wherever on the drop piece it ends. Before, it had to end within 31.2 px of the drop piece's column. The reason is that a marble that left the CATCH came down the drop piece. With two or more pad trails on screen the rule does nothing, so a second marble's trail is always judged.
+
+No distance was added or changed (measured: `git diff 51de336 s59-t63 -- traxgen/trail.py` touches no constant). The change is 1 line of code in `trail.read` and 5 in `trail.judge_trail`, with their comments.
+
+**One difference from the proposal above.** It said the CATCH is asked "before any pad". Built that way, four runs that read finished today read missed (`J3SD8BBGEF`, `VH7HQDYHX7`, `XTXHVSYP2F`, `EATCBT7X7G`), and `K2VFHAFPEO` and `MH33G5AEOQ` stay missed (measured on the saved last frames of the 163 level runs). A drop piece is drawn 43 to 50 px above its CATCH (inferred from the reader's 7.15 px per small stacker). So the stretch on top can *end* inside the CATCH's cell on screen: on `K2VFHAFPEO`'s DROP it ends 20.9 px from the CATCH. "Before any pad" then reads that stretch backwards. The rule as built keeps the reader's old way of telling a trail's start from its end: the start is the end nearer the pad. It gives the trail to the CATCH only when that start is at the CATCH.
+
+### What moved on disk
+
+The scan reads every run folder under `screenshots/deliver` and `screenshots/finish_frames` whose course bytes are known, the twins' included. It ran in two parts. Each part ran once with the old reader and once with the new, over the same folders (measured).
+
+- **The first part:** the 579 runs on disk when the task began, 542 of them with frames after play. The rules were chosen on these frames.
+- **The second part:** the 194 runs the night wrote after that, all with frames. They were read only after the reader's bytes were final (measured: `traxgen/trail.py` has the same sha256 in both parts).
+
+| Both parts | Old reader | New reader |
+|---|---|---|
+| Reads finished | 551 | 558 |
+| Reads cannot tell | 109 | 109 |
+| Reads missed | 76 | 69 |
+| Label verified | 512 | 519 |
+| Label unverified valid | 32 | 32 |
+| Label rejected | 192 | 185 |
+| Goal hidden | 26 | 26 |
+
+Seven runs moved (measured). Each went from "1 of 2 trails end outside a goal" to "1 of 1 trails end in a goal". `label_run` now says verified for each, where it said rejected. No other label changed. No frame number and no goal-hidden mark moved. No end point moved in any of the 736 runs but `AMZOSGFDGO`'s, whose stretch on top is no longer read backwards.
+
+| Run | What it is | The stretch on top ends | The trail on the ground | Rule it needs | By eye |
+|---|---|---|---|---|---|
+| `AMZOSGFDGO` | Twin, the funnel course, 180 degrees | 14.0 px from the column | Starts 16.6 px from the CATCH and 108.4 px from the pad. Ends 16.3 px from the basin. | 1 | The marble rests in the basin in frames 08 to 10 (seen, s59-t62). |
+| `YT4A9TV4UK` | Twin, the SPIRAL fed by a rail, 120 degrees | 36.2 px | Starts 24.9 px from the CATCH. Ends 21.2 px from the goal rail. | 2 | The marble rests at the rail's closed end in frames 03 and 05 (seen, s59-t62). |
+| `NXES54XAFM` | Twin, the same build | 41.6 px | Starts 25.8 px from the CATCH. Ends 13.9 px from the goal rail. | 2 | The marble rests at the rail's closed end in frame 03 (seen, s59-t62). |
+| `T4345FD3PA` | Deliver `20261218-125727`, c4: a SPIRAL beside its pad, a switch, a goal rail | 36.8 px | Starts 25.1 px from the CATCH and 125.9 px from the pad. Ends 15.0 px from the goal rail. | 1 and 2 | The marble rests at the rail's closed end in frames 01, 02 and 03, and the last frame's trail ends there (seen). |
+| `K2VFHAFPEO` | Deliver `20261220-034421`, c3: a DROP beside its pad, a switch, a goal rail | 31.5 px | Starts 21.5 px from the CATCH and 122.8 px from the pad. Ends 23.5 px from the goal rail. | 1 and 2 | The marble rests at the rail's closed end in frame 01, and the last frame's trail ends there (seen). |
+| `3OF3VHZCM5` | Deliver `20261220-053000`, c1: a SPIRAL beside its pad, a curve, a basin | 35.3 px | Starts 54.5 px from the CATCH and 143.4 px from the pad, so the CATCH owned it already. Ends 17.9 px from the basin. | 2 | The marble rests in the basin in frames 02, 03 and 04, and the last frame's trail ends there (seen). |
+| `MH33G5AEOQ` | Deliver `20261220-053000`, c2: a DROP beside its pad, a crossing, a goal rail | 31.6 px | Starts 19.7 px from the CATCH and 120.6 px from the pad. Ends 11.1 px from the goal rail. | 1 and 2 | The marble rests at the rail's closed end in frames 01, 02 and 03, and the last frame's trail ends there (seen). |
+
+The *rule it needs* column is measured. Each rule was removed alone, and the tests that pin these runs failed as the column says.
+
+**The four deliver courses are the same misread, on courses that were never turned.** Deliver rejected each as "seen to miss: 1 of 2 trails end outside a goal". The rules call each VALID. The burst said finished for each (14, 6, 31 and 29 sparkles) and is not the evidence (D117). The evidence is the crops: the marble rests in the goal, and the trail ends there. `K2VFHAFPEO` and `MH33G5AEOQ` were rejected by less than half a pixel. Their stretch on top ends 31.5 and 31.6 px from the column, against a band of 31.2 px. So the misread is not only a twins problem. The reader has rejected four good courses in the orientation the search builds, on 2026-12-18 and 2026-12-20.
+
+Three of the four are the better evidence. `K2VFHAFPEO`, `3OF3VHZCM5` and `MH33G5AEOQ` are in the second part of the scan. The rules were not chosen with them in view.
+
+17 more runs changed only the name of the origin that owns a trail (measured). Their readings, end points and labels are the same. They are of two kinds.
+
+- **7 runs: the name is now right.** The trail on the ground starts at the CATCH and the pad stands 99 to 116 px away. The CATCH now owns it (seen for `EATCBT7X7G`; inferred for the other six from the same numbers). `OQHA62UO8K`, `AQNBHFD6BM`, `EATCBT7X7G`, `EBR8M8C8LL`, `L8QWW8JVYF`, `WDME4JSK3N`, `XM4SVIB2YN`.
+- **10 runs: the launch pad is drawn over its CATCH.** In `C4ATDCL6V2` the pad's raised top is 24 px from the CATCH's point on screen. The pad's own trail then starts inside the CATCH's cell (18 to 29 px from the CATCH, 32 to 50 px from the pad), and the reader now calls it the CATCH's. In three of them it is one trail from pad to goal, so the name matters little (seen for `C4ATDCL6V2`): `C4ATDCL6V2`, `I4TPQYCJZO`, `WWJ8OBU9EK`. In the other seven it is the stretch on top. It ends in the column and is handed on as before, so the name is wrong and the reading is the same: `5G54M37F4X`, `WRHWR4OWJN`, `ASIDD278PF`, `E8ZP22PJBI`, `NNWMTSWNJV`, `B2KXH9WIXV`, `6357KV53OY`.
+
+**Known misses** (measured). 113 of the runs are runs of a known miss.
+
+| Kind | Runs | Old reading | New reading |
+|---|---|---|---|
+| The planted misses, `NEJM79WSO7` and `9SJW2ZA42P`, every grader run | 89 | 41 missed, 48 cannot tell; all rejected | The same |
+| Twins of known misses: `3H7NIDBHPC`, `OCAU7YPZEU`, `YAKZK3KVA9`, `F5WFRCWE6I` | 4 | Missed | The same |
+| The three height-board misses | 3 | Cannot tell (goal hidden), rejected | The same |
+| The other labelled misses, 10 courses | 17 | 15 missed, 2 cannot tell | 13 the same. Four read finished: `T4345FD3PA`, `K2VFHAFPEO`, `3OF3VHZCM5`, `MH33G5AEOQ`. |
+
+The label "miss" on those four is the old reader's own reading. `score_trail_maps.labelled_runs()` copies it from `deliver.json`. No one had looked at their frames before 2026-12-20. The same list holds `E6YBPSFZ9B` as a miss, a course known to have finished (s58-t6).
+
+**The levels rounds of the last three nights** (measured, from each round's `deliver.json`). Nights `20261219-215728`, `20261220-021158` and `20261220-033440` hold five rounds named *levels*, 40 rows. Every course has one launch pad. Six rows store two trails.
+
+| Row | Round | Stored label | With the fix |
+|---|---|---|---|
+| `K2VFHAFPEO` | `20261220-034421` | Rejected | Verified |
+| `B2KXH9WIXV` | `20261220-043634` | Verified. Its stretch on top ends in the column and was handed on. | The same |
+| `3OF3VHZCM5` | `20261220-053000` | Rejected | Verified |
+| `MH33G5AEOQ` | `20261220-053000` | Rejected | Verified |
+| `6357KV53OY` | `20261220-053000` | Unverified valid, goal hidden | The same |
+| `UYKOZ983K9` | `20261220-053000` | Rejected | Rejected. See below. |
+
+### The twins plan, read again with the fix
+
+From the saved frames of night `20261219-223734`, by `scripts.probe_twins --judge` (measured).
+
+| Round | As played | With the fix |
+|---|---|---|
+| `controls-flat` | 5 of 5 SAME | 5 of 5 SAME |
+| `controls-level` | 6 of 7 SAME | 7 of 7 SAME |
+| `bucket` | 10 of 12 read finished | 12 of 12 read finished |
+| `height` | 13 of 13 SAME | 13 of 13 SAME |
+
+All 25 pairs with a known ending read the same turned. All 12 bucket twins read finished. The 4 twins of known misses still read missed.
+
+This is the weaker proof, as the proposal above said. The fix was made with these frames in view.
+
+### What is still not shown
+
+- **`UYKOZ983K9`: a second cause, not fixed.** Deliver rejected it as "1 of 2 trails end outside a goal", and it reads the same with the fix (measured). It is a DROP beside its pad, then a CANNON, then a goal rail. A cannon holds a marble of its own. The pad's marble stops in the cannon, and the cannon's marble goes on to the goal (seen: a marble sits at the cannon in `before`, and one sits at the goal rail's closed end in frame 00). So this course has two marbles and two trails by design. The cannon stands where the level's plate ends. The first marble's trail is drawn faint under the plate, and the reader loses it 39 px short of where the second trail starts. It joins pieces up to 12 px apart. So it walks two trails and judges the first one's end, 105.4 px from the goal, as a miss. Neither rule applies: no trail starts at the CATCH, and two trails leave the pad. Inferred: the course finished, and this is a fifth false miss. A fix would be a different rule, about a trail that ends at a cannon. That is a new task. A test now pins this run's reading as it is.
+- **Nothing was played.** The rules were chosen on saved frames, `T4345FD3PA`'s and the twins' among them. The seven runs that moved are the only ones on disk where the fix changes a reading.
+- **No control has a level fed by a rail.** `YT4A9TV4UK` and `NXES54XAFM` are the only rail-fed level twins, and they are one build.
+- **A second marble from the launch pad.** All 98 level courses on disk have one launch pad, one CATCH and one goal (measured). Two pad trails switch the second rule off, and a test on drawn frames holds that. Not shown: a pad with two connected ports whose first marble's two stretches are drawn as one trail. Inferred: the second marble's trail would then be the only pad trail, and it would be handed on. If that marble missed, the trail reading could say finished. `label_run` would still need the rules to call the course VALID.
+- **A launch pad drawn over its CATCH**, the 10 runs above. Inferred: there the two names can be the wrong way round, the stretch on top called the CATCH's and the trail on the ground called the pad's. If the stretch on top ended at the bowl's far rim, it would be judged and read missed, as today, so the fix does not help that shape. For it to read finished wrongly, the stretch on top would have to end inside a goal's circle, with the goal about 63 to 87 px from the drop piece, and the marble would then have to miss on the ground. No run on disk has that.
+- **The stretch on top still read backwards.** With no trail leaving the CATCH, the s55-t70 rule fires as before. `YAKZK3KVA9` and `F5WFRCWE6I` still read missed only through it, by 0.04 and 0.48 px. `WWJ8OBU9EK` still passes with its trail's pieces 12.0 px apart against a 12 px joining gap. This task changed none of that.
+- **Edges of the two rules** (measured, over the 163 level runs). The first rule adds one edge, the CATCH's cell at 31.2 px. The trail starts inside it are at most 28.6 px from the CATCH, and the nearest start outside is 40.8 px away. The second rule takes an edge away. Where a trail leaves the CATCH, the 31.2 px band no longer decides. Five runs that read finished with the pad's trail 28.1 to 29.0 px from the column no longer depend on it: `XTXHVSYP2F`, `EATCBT7X7G`, `AQNBHFD6BM`, `J3SD8BBGEF`, `VH7HQDYHX7`.
+
+### The decisions
+
+Four calls, each yours. The second waits on the first.
+
+1. **Are `T4345FD3PA`, `K2VFHAFPEO`, `3OF3VHZCM5` and `MH33G5AEOQ` known misses?** This is the question the task stopped on. The pick: no. Each finished, by its crop, and each label was the misread this fix removes. If you agree, their stored labels are stale. They say rejected, and the fixed reader with the rules says verified. Corrections would go in `scripts/label_corrections.py`, as in your call 15. That file is outside this task. If you know one of them missed, by something these frames do not show, the fix is wrong and must not merge.
+2. **Merge the reader fix, or not.** For: seven false misses go, four of them courses deliver would have handed out. Three of those four were not in view when the rules were chosen. No planted miss, height-board miss or twin of a known miss reads finished. 729 of 736 readings are the same. Against: it is the grader, nothing new was played, and the shapes under *What is still not shown* are argued, not measured. The pick: merge, then play the controls in call 3 before any label rests on a twin.
+3. **May a hidden-goal course be labelled verified through a twin?** Not yet, with or without the merge. On the saved frames the declared outcome is now met: every control reads the same turned. But the fix was made with those frames in view. The proposal's step 3 stands: play new controls with the outcomes declared first, a level fed by a rail among them, and each drop piece at 120, 180 and 240 degrees. Until then the 12 bucket twins are sightings.
+4. **`UYKOZ983K9` and the cannon.** Not part of this fix. It needs its own task and its own rule, and it is the grader again, so it is your gate. Until then deliver rejects a level course whose cannon stands at the plate's edge.
+
+### How to check this
+
+- The change: `git diff 51de336 s59-t63 -- traxgen/trail.py`.
+- The seven runs: `uv run pytest -n 0 tests/test_probe_twins.py -k read_missed` and `uv run pytest -n 0 tests/test_trail.py -k deliver_rejected`. Each pins what the fixed reader says about a saved run, and skips on a machine without the frames. With a rule removed, the runs that need it fail.
+- `UYKOZ983K9`: `uv run pytest -n 0 tests/test_trail.py -k cannon_at`. It pins the reading as it is today, which looks wrong. A reader that reads the run finished fails it.
+- The rules' edges, on drawn frames: `uv run pytest -n 0 tests/test_trail.py -k "beside or catch or second_trail or two_marbles"`. A second pad trail is still judged. A CATCH with no trail of its own changes nothing. A trail that starts at the CATCH and ends outside every goal is still a miss.
+- The twins plan: `uv run python -m scripts.probe_twins --judge controls-level`, and the same with `controls-flat`, `bucket` and `height`.
+- The frames of a deliver run are in `screenshots/deliver/<round>/<code>/`, and its course is `c<n>.course` beside that folder. Each crop is one box cut from the named frames, drawn three times larger:
+  - `T4345FD3PA`: x 1040 to 1360, y 540 to 800 on `before` and frame 12; x 1050 to 1210, y 650 to 800 on frames 00, 01, 02, 03 and 06.
+  - `K2VFHAFPEO`: x 840 to 1120, y 520 to 700 on `before` and frame 12; x 1000 to 1150, y 510 to 690 on frames 01, 08, 09, 10 and 12.
+  - `3OF3VHZCM5`: x 740 to 1110, y 480 to 640 on `before` and frame 13; x 720 to 860, y 510 to 640 on frames 02, 03, 04 and 13.
+  - `MH33G5AEOQ`: x 920 to 1290, y 570 to 740 on `before` and frame 12; x 1170 to 1310, y 590 to 730 on frames 01, 02, 03 and 12.
+  - `UYKOZ983K9`: x 1150 to 1430, y 380 to 580 on `before` and frame 11; x 1150 to 1330, y 370 to 500 on frames 00, 01, 04 and 11.
+- The scans, the script that compares them, the script that tried the other wordings of the first rule, and the crops are in `/private/tmp/claude-501/s/526551741206/scratchpad/t63/`. That folder is temporary. `scan_old.json` and `scan_new.json` are the first part, `scan_old2.json` and `scan_new2.json` the second. `diff.txt` and `diff2.txt` list the moved runs. `variants.txt` and `variants2.txt` hold the wordings.

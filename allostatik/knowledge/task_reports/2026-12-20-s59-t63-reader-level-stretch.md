@@ -1,6 +1,8 @@
 # s59-t63 — the trail reader hands on the stretch on top of a level at any turn (on a branch for Colby's call: grader code)
 
-**Status:** open
+**Status:** STOPPED — needs Colby: the fixed reader reads four courses on the labelled-miss list as finished (`T4345FD3PA`, `K2VFHAFPEO`, `3OF3VHZCM5`, `MH33G5AEOQ`). Each label is the old reader's own reading, and each run's frames show the marble at rest in its goal. Are they known misses, which makes the change wrong, or four more false misses of the kind this task fixes, which lets the change stand and makes their stored labels stale?
+
+**In one paragraph:** The two rules are built on branch `s59-t63`, in six lines of `traxgen/trail.py`, with no distance added or changed. With them the three twins read finished and the twins plan reads 25 of 25 controls the same and 12 of 12 bucket twins finished. Every run on disk with course bytes was read by the old reader and the new: 773 runs. Seven readings and seven labels moved, all from missed to finished. Three are the twins. Four are level courses deliver rejected on ordinary rounds, never turned, and in each the marble is seen in its goal. Those four are a finding, not a pass. They are on the labelled-miss list, and the done check says a labelled miss that reads finished fails it, so the task is stopped for Colby's call. A fifth rejected course, `UYKOZ983K9`, also looks like a false miss. It has a different cause, a cannon at the level's edge, and the fix does not touch it.
 
 ## Open (written before the work)
 
@@ -13,3 +15,57 @@
   3. *Miss cases:* a rule that makes a real second trail (two marbles, a pad with two ports) disappear; a planted miss or labelled miss that now reads finished; a change measured only on the three twins; a threshold moved to fit (the 31.2 px band widened) instead of the two rules.
   4. *Reads:* s59-t62's report and the note's section 'The three that read missed'; `traxgen/trail.py` `read`, `judge_trail`, `read_run`; `scripts/score_trail_maps.labelled_runs()`; the scan script `t53-scan.py` in the session scratchpad (every run on disk through `read_run` and `label_run`); `screenshots/night/20261219-223734`.
   5. *Check:* affected tests pass (`-n 0` or `-n 2` niced); the old-against-new scan's totals and its list of moved runs quoted; `probe_twins --judge` on each of the four boards quoted.
+
+## Close
+
+Each claim below is labelled *measured* (a command printed it), *inferred* or *guess*. *Seen* means a crop cut for this task shows it.
+
+- **What happened:**
+  - Before any edit, every run on disk with known course bytes was read through the untouched reader and the result kept: 579 runs, 542 with frames (measured).
+  - What the reader walks in the last frame of the 132 level runs was cached, and five wordings of the first rule and two of the second were tried on the cache. The proposal's wording of the first rule, "the CATCH is asked before any pad", made four finished runs read missed (measured). On a DROP the stretch on top ends inside the CATCH's cell on screen, so that wording reads it backwards.
+  - The two rules were built. The first: a trail whose start lies in a CATCH's cell is the CATCH's, where the start is the end nearer the pad, as the reader already took it. The second: when a CATCH's own trail is judged and exactly one trail leaves the pads, that pad trail is handed on wherever it ends.
+  - The same 579 runs were read with the changed reader. Four readings moved: the three twins, and `T4345FD3PA`, a course deliver rejected on 2026-12-18.
+  - `T4345FD3PA` is on the labelled-miss list, which the done check says must stay missed. Its frames were looked at: the marble rests at the goal rail's closed end in frames 01 to 03 (seen). Its label is the old reader's own reading, copied from `deliver.json`.
+  - The usage limit cut the task off while the note was being written. It resumed the same day. By then the night had written 194 more runs with course bytes. They were read with both readers. Three more readings moved: `K2VFHAFPEO`, `3OF3VHZCM5` and `MH33G5AEOQ`, all rejected by deliver and all seen to finish. The rules were not chosen with these three in view.
+  - `UYKOZ983K9`, which the main session named with those three, does not move. Its cause is another one: a CANNON at the level's edge, a trail drawn faint under the plate, and a 39 px gap between the first marble's trail and the cannon marble's.
+  - The twins plan was judged again from its saved frames, each rule was removed alone, and the note's last section was written.
+- **What changed:**
+  - `traxgen/trail.py`: 1 line of code in `read` and 5 in `judge_trail`, with comments, and three docstrings. No constant changed.
+  - `tests/test_trail.py`: 9 tests on drawn frames for the two rules' edges, two of them an older test split in two; 4 tests that pin the four deliver runs as finished; 1 that pins `UYKOZ983K9` as it reads today.
+  - `tests/test_probe_twins.py`: the three twin tests now pin finished, with the CATCH owning the trail in the goal.
+  - `allostatik/knowledge/docs/s59-hidden-goal-twins.md`: a dated pointer under the title, and the new last section, *The reader fix, on branch s59-t63 (for Colby)*.
+- **Evidence:**
+  - `task_check`: `s59-t63: in scope -- 5 files changed since open commit 51de336, all declared` (measured).
+  - Affected tests, 74 files by `scripts.affected_tests --base 51de336`, `-n 2` niced: 2349 passed. `tests/test_trail.py` and `tests/test_probe_twins.py` alone, `-n 0`: 278 passed. `ruff check` on the three code files: clean (measured).
+  - The scan, both parts, old reader then new (measured): 773 runs with course bytes, 736 with frames. Reads finished 551 then 558; cannot tell 109 then 109; missed 76 then 69. Label verified 512 then 519; unverified valid 32 then 32; rejected 192 then 185. Goal hidden 26 then 26.
+  - Seven readings moved, each from "1 of 2 trails end outside a goal" to "1 of 1 trails end in a goal", each label from rejected to verified: `AMZOSGFDGO`, `YT4A9TV4UK`, `NXES54XAFM`, `T4345FD3PA`, `K2VFHAFPEO`, `3OF3VHZCM5`, `MH33G5AEOQ`. No other label changed. 17 more runs changed only the name of the origin that owns a trail (measured).
+  - By eye, in crops cut for this task: the marble rests in its goal in `T4345FD3PA` frames 01 to 03, `K2VFHAFPEO` frame 01, `3OF3VHZCM5` frames 02 to 04 and `MH33G5AEOQ` frames 01 to 03, and each last frame's trail ends there (seen). The three twins were seen by s59-t62.
+  - Known misses: 113 runs. All 89 runs of the planted misses `NEJM79WSO7` and `9SJW2ZA42P`, the 4 twins of known misses and the 3 height-board misses read as before. Of the 17 other labelled-miss runs, 13 read as before and 4 read finished: the four deliver courses above (measured).
+  - The twins plan, by `scripts.probe_twins --judge`: `controls-flat` 5 of 5 SAME; `controls-level` 7 of 7 SAME, where it was 6 of 7; `bucket` 12 of 12 "the twin FINISHED", where it was 10 of 12; `height` 13 of 13 SAME. No pair is DIFFERENT, VOID or NO READING (measured).
+  - Mutants, each restored byte for byte after (`traxgen/trail.py` sha256 `cc6c222f...` before and after, the same bytes both scans' new side read). The first rule removed: 6 tests fail, `test_a_trail_starting_in_the_catchs_cell_is_the_catchs_however_near_the_pad_stands` and the saved runs `AMZOSGFDGO`, `T4345FD3PA`, `K2VFHAFPEO`, `MH33G5AEOQ` among them. The second rule removed: 8 tests fail, `test_a_pad_trail_ending_beside_the_drop_piece_is_handed_on_when_a_trail_leaves_the_catch` and the saved runs `YT4A9TV4UK`, `NXES54XAFM`, `T4345FD3PA`, `K2VFHAFPEO`, `3OF3VHZCM5`, `MH33G5AEOQ` among them. Each failure is the predicted disagreement, the old reading where the new one is pinned (measured).
+  - The levels rounds of nights `20261219-215728`, `20261220-021158` and `20261220-033440`: five rounds, 40 rows, 6 rows with two trails stored from one pad. `K2VFHAFPEO`, `3OF3VHZCM5` and `MH33G5AEOQ` go from rejected to verified. `B2KXH9WIXV` stays verified, `6357KV53OY` stays unverified valid with its goal hidden, and `UYKOZ983K9` stays rejected (measured).
+  - Not verified: nothing was played, so every reading is of saved frames. Six of the seven runs whose owner name is "now right" were not looked at. The shapes under the note's *What is still not shown* are argued from the code, not measured. That `UYKOZ983K9` finished is inferred from one frame with a marble at the rail's closed end.
+- **Decisions made inside the task:**
+  - The first rule is not built as "before any pad is asked": that wording breaks four finished readings and leaves two of the rejected courses missed.
+  - The second rule fires only when exactly one trail leaves the pads, so it can never take a second pad trail out of the judging.
+  - The task closes as STOPPED with all its work done, because the done check's own words fail: labelled misses now read finished.
+  - A launch pad drawn over its CATCH makes the first rule name the pad's trail the CATCH's in 10 runs. No reading changes, so it is named in the note and not coded around.
+  - `test_a_pad_trail_ending_beside_the_drop_piece_is_not_handed_on` pinned the old rule with a CATCH trail on screen. It is now two tests: with no trail leaving the CATCH the pad's trail is still judged, and with one it is handed on.
+  - `UYKOZ983K9` is pinned by a test as it reads today and is not fixed: a second cause is a second task.
+  - The old side of the scan's second part was read by putting the old reader's exact bytes back in the worktree for that run and restoring the new ones after, checked by sha256.
+  - The scan and crop scripts stay in the scratchpad. They are outside the declared scope.
+- **For the record:**
+  - On branch `s59-t63`, not merged: the trail reader gives a trail that starts in a CATCH's cell to the CATCH, and hands on the pad's one trail when a CATCH's own trail is judged. No threshold changed. It is grader code under D132 (3), so it waits for Colby.
+  - Measured on 773 runs on disk: seven readings and seven labels change, all from missed and rejected to finished and verified. Three are the twins `AMZOSGFDGO`, `YT4A9TV4UK` and `NXES54XAFM`. Four are deliver candidates on ordinary rounds: `T4345FD3PA` (`20261218-125727`), `K2VFHAFPEO` (`20261220-034421`), `3OF3VHZCM5` and `MH33G5AEOQ` (`20261220-053000`). In each the marble is seen at rest in its goal.
+  - The trail reader has rejected good level courses in the orientation the search builds. It is not only a twins problem. Two of them were rejected by 0.3 and 0.4 px: the stretch on top ended 31.5 and 31.6 px from the drop piece's column against a 31.2 px band.
+  - `score_trail_maps.labelled_runs()` takes a deliver row's label from the reader's own stored verdict. Four of its misses are false by eye, beside `E6YBPSFZ9B`, which was known. A labelled miss from a deliver row is not a known miss until someone has looked at its frames.
+  - If the fix merges, the four courses' stored labels are stale: rejected in `deliver.json`, verified by the fixed reader with the rules. Corrections belong in `scripts/label_corrections.py`, on Colby's word.
+  - Named, not fixed: `UYKOZ983K9` (`20261220-053000`, c8) is rejected and, by one frame, finished. A CANNON stands where the level's plate ends. The pad's marble stops in the cannon and the cannon's marble goes on. The first trail is faint under the plate and ends 39 px from the second, against a 12 px joining gap, so the reader judges it as a miss. A rule for a trail that ends at a cannon is a new task and the grader again.
+  - Named, not fixed: where a launch pad is drawn over its CATCH, the first rule calls the pad's trail the CATCH's (10 runs on disk, no reading changed).
+  - With the fix the twins plan's saved frames meet the declared outcome, 25 of 25 controls the same. They were in view when the fix was made, so no label rests on a twin yet. New controls with outcomes declared first, a rail-fed level among them, are still owed.
+  - Candidate observation: a done check that names a labelled list as ground truth inherits that list's errors. This one said "the labelled misses stay missed", and four of them were the fault being fixed.
+- **Friction:**
+  - The scope held four files, so the scan, the comparison and the crop scripts could not be committed. The note gives each crop's box and frames, and the scratchpad path.
+  - The brief's stop rule named "the labelled misses in `labelled_runs()`" as known misses. Four of them are the old reader's own misreadings, so the rule fired on the fault it was guarding. The task treated the rule as binding and put the question to Colby.
+  - The night kept writing runs while the scan ran, so the scan had to be pinned to a folder list and run in two parts.
+- **Next:** Colby's call on the question in the status line, then on the merge. If he merges: label corrections for the four courses, then a control plan with a rail-fed level and each drop piece at 120, 180 and 240 degrees, outcomes declared first. Separately, a task for the cannon at a level's edge (`UYKOZ983K9`).

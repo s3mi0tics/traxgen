@@ -1,0 +1,36 @@
+[
+  {
+    "name": "step-sides-1",
+    "probe": [
+      "GPLROZ27UV",
+      "I29OYX5RKE",
+      "S86A6Y4UXN",
+      "OH8GFZERAZ",
+      "9ELMUNEAA5",
+      "EUEKX5L7ON",
+      "JCD62ILTZD",
+      "9SZ588HU3I",
+      "S7GG3ZPQ8Q"
+    ],
+    "runs": 2,
+    "judge": "scripts.probe_step_sides --judge",
+    "declared": "Each code is one search course picked for one open side below a raised launch pad that no play has held. A shape is the lower piece, its own side turned to the pad, and the pad's fall onto it. The one-rail search holds 32 shapes, in 14,868 courses that main's checker refuses for the open side. The step sample played 12 of them. 18 are picked here, one course each. 2 have no pick: a GOAL_BASIN's side 2 at falls 2 and 5, where every course draws the basin under 62 px from the pad. Main's checker refuses each pick for the open side and for nothing else, and the narrowed rule on branch s59-t67 reads it valid. Each pick is played twice. The judge reads every run by its trail, counts the trails the reader found and the trail pixels on the step itself, and prints the burst, which decides nothing. This round's codes and shapes: GPLROZ27UV CROSS side 1, fall 2; I29OYX5RKE CROSS side 1, fall 5; S86A6Y4UXN CROSS side 5, fall 2; OH8GFZERAZ CROSS side 5, fall 5; 9ELMUNEAA5 CURVE side 0, fall 2; EUEKX5L7ON CURVE side 0, fall 5; JCD62ILTZD CURVE side 3, fall 2; 9SZ588HU3I CURVE side 3, fall 5; S7GG3ZPQ8Q CURVE side 4, fall 2. (a) Expected for each pick: a white play button, and in both runs one trail read ending in the goal. Then the app plays that open side as the narrowed rule reads it: the pad sends no marble down the step. (b) A pale play button: the app refuses that layout. For that piece and side main's rule is right and the narrowed rule is wrong; the shape goes to Colby and must not read valid. (c) A trail seen ending outside a goal in clear view in both runs, or two trails from the one pad: a marble went down the step, or the route fails. The narrowed rule is wrong for that piece and side; the frames go to Colby. No rule is changed tonight. (d) The two runs of a pick differ: the lead reads the frames and counts trail pixels inside the goal's circle, plays it a third time, and says which reading the frames support. (f) A reading the judge cannot tell, or a play that did not load, is no result and is replayed once."
+  },
+  {
+    "name": "step-sides-2",
+    "probe": [
+      "AB64TRNL8O",
+      "N3GRHPSJPJ",
+      "7RXSDHZZP3",
+      "UCHWHSATEH",
+      "SOQX76OBC6",
+      "DA4FAK3GCU",
+      "W2Y7VERQP2",
+      "C6ZTR4SMOP",
+      "A824MX7G6P"
+    ],
+    "runs": 2,
+    "judge": "scripts.probe_step_sides --judge",
+    "declared": "Each code is one search course picked for one open side below a raised launch pad that no play has held. A shape is the lower piece, its own side turned to the pad, and the pad's fall onto it. The one-rail search holds 32 shapes, in 14,868 courses that main's checker refuses for the open side. The step sample played 12 of them. 18 are picked here, one course each. 2 have no pick: a GOAL_BASIN's side 2 at falls 2 and 5, where every course draws the basin under 62 px from the pad. Main's checker refuses each pick for the open side and for nothing else, and the narrowed rule on branch s59-t67 reads it valid. Each pick is played twice. The judge reads every run by its trail, counts the trails the reader found and the trail pixels on the step itself, and prints the burst, which decides nothing. This round's codes and shapes: AB64TRNL8O CURVE side 4, fall 5; N3GRHPSJPJ GOAL_BASIN side 0, fall 5; 7RXSDHZZP3 GOAL_BASIN side 4, fall 2; UCHWHSATEH SWITCH_LEFT side 0, fall 2; SOQX76OBC6 SWITCH_LEFT side 4, fall 5; DA4FAK3GCU SWITCH_RIGHT side 0, fall 2; W2Y7VERQP2 SWITCH_RIGHT side 4, fall 5; C6ZTR4SMOP THREEWAY side 1, fall 5; A824MX7G6P THREEWAY side 3, fall 2. (a) Expected for each pick: a white play button, and in both runs one trail read ending in the goal. Then the app plays that open side as the narrowed rule reads it: the pad sends no marble down the step. (b) A pale play button: the app refuses that layout. For that piece and side main's rule is right and the narrowed rule is wrong; the shape goes to Colby and must not read valid. (c) A trail seen ending outside a goal in clear view in both runs, or two trails from the one pad: a marble went down the step, or the route fails. The narrowed rule is wrong for that piece and side; the frames go to Colby. No rule is changed tonight. (d) The two runs of a pick differ: the lead reads the frames and counts trail pixels inside the goal's circle, plays it a third time, and says which reading the frames support. (f) A reading the judge cannot tell, or a play that did not load, is no result and is replayed once."
+  }
+]

@@ -18,16 +18,24 @@ from scripts import night_report
 from scripts.night import Stop, SwapCheck, SwapWait, read_deliver
 from traxgen.types import TileKind
 
-ROW_TILES = [["STARTER", [0, 0], 0], ["GOAL_RAIL", [0, 1], 3]]
+
+def own_tiles(code: str) -> list:
+    """A launch pad and a goal rail on a row of the board that is this code's alone, so
+    no two codes are one build unless a test gives them one (`builds`)."""
+    y = int(code, 36)
+    return [["STARTER", [y, 0], 0], ["GOAL_RAIL", [y, 1], 3]]
 
 
 def deliver_folder(
     root: Path, name: str, codes: list[str], unverified: tuple[str, ...] = (),
     goal_hidden: tuple[str, ...] = (), switch_one_marble: tuple[str, ...] = (),
+    builds: dict[str, dict] | None = None,
 ) -> Path:
+    """`builds` gives a code its row's `tiles` (and `rails`) in place of `own_tiles`."""
     folder = root / "deliver" / name
     folder.mkdir(parents=True)
-    rows = [{"name": f"c{i}", "code": c, "tiles": ROW_TILES} for i, c in enumerate(codes)]
+    rows = [{"name": f"c{i}", "code": c, "tiles": own_tiles(c)} | (builds or {}).get(c, {})
+            for i, c in enumerate(codes)]
     manifest = {"palette": "p", "grader": "ok", "rows": rows, "delivered": codes,
                 "unverified": list(unverified)}
     if goal_hidden:  # deliver writes the list from s59 on
@@ -196,6 +204,108 @@ def test_a_code_handed_out_by_two_rounds_is_flagged_under_the_codes_count(
         "AAAAAAAAAA  verified",
     ]
     assert [ln for ln in lines if ln.startswith("REPEAT")] == after_count[:2]
+
+
+# --- one build under two codes (s59-t75) ------------------------------------------------
+# deliver titles a course by its index in the round, so one route picked at two indexes
+# is two files and two share codes. The `REPEAT:` line above keys on the code and cannot
+# see it.
+
+TILES = [["STARTER", [-1, 4], 0], ["CURVE", [-3, 4], 0], ["GOAL_BASIN", [-3, 5], 1]]
+RAILS = [{"from": 0, "direction": 2, "drop": 0}]
+BUILD = {"tiles": TILES, "rails": RAILS}
+
+
+def two_rounds(tmp_path: Path, first: dict, second: dict) -> list[str]:
+    """Round 1 hands out AAAAAAAAAA as `first` and round 2 BBBBBBBBBB as `second`, each
+    beside a code on a build of its own."""
+    f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA", "CCCCCCCCCC"],
+                        builds={"AAAAAAAAAA": first})
+    f2 = deliver_folder(tmp_path, "r2", ["DDDDDDDDDD", "BBBBBBBBBB"],
+                        builds={"BBBBBBBBBB": second})
+    rounds = [
+        round_entry(1, "rails", f1, [("AAAAAAAAAA", "verified"), ("CCCCCCCCCC", "verified")]),
+        round_entry(2, "rails", f2, [("DDDDDDDDDD", "verified"), ("BBBBBBBBBB", "verified")]),
+    ]
+    return run(night_folder(tmp_path, rounds, STOP), tmp_path)
+
+
+def test_one_build_handed_out_under_two_codes_is_flagged_and_names_both(
+    tmp_path: Path,
+) -> None:
+    lines = two_rounds(tmp_path, BUILD, BUILD)
+    after_count = lines[lines.index("codes: 4 (4 verified, 0 unverified valid)") + 1:]
+    assert after_count[:2] == [
+        "REPEAT: the same tiles and rails under 2 codes: "
+        "AAAAAAAAAA (round 1), BBBBBBBBBB (round 2)",
+        "AAAAAAAAAA  verified",
+    ]
+    assert [ln for ln in lines if ln.startswith("REPEAT")] == after_count[:1]
+
+
+@pytest.mark.parametrize("other", [
+    {"tiles": [TILES[0], ["CURVE", [-3, 3], 0], TILES[2]], "rails": RAILS},  # a cell
+    {"tiles": [TILES[0], ["CURVE", [-3, 4], 1], TILES[2]], "rails": RAILS},  # a turn
+    {"tiles": TILES, "rails": [{"from": 1, "direction": 2, "drop": 0}]},  # the rail's piece
+    {"tiles": TILES, "rails": [{"from": 0, "direction": 3, "drop": 0}]},  # its direction
+    {"tiles": TILES, "rails": [{"from": 0, "direction": 2, "drop": 1}]},  # its drop
+    {"tiles": TILES},  # no rail
+], ids=["cell", "turn", "rail from", "rail direction", "rail drop", "no rail"])
+def test_two_builds_of_the_same_kinds_are_not_a_repeat(tmp_path: Path, other: dict) -> None:
+    """The same three kinds in the same order; one cell, one turn or one rail differs."""
+    lines = two_rounds(tmp_path, BUILD, other)
+    assert "codes: 4 (4 verified, 0 unverified valid)" in lines
+    assert not [ln for ln in lines if ln.startswith("REPEAT")]
+
+
+def test_a_repeated_code_and_a_repeated_build_each_get_their_line(tmp_path: Path) -> None:
+    """Round 2 hands out round 1's code again, and the same build under a third code: the
+    code's line stays as it was (s59-t28) and the build's line follows it. The repeated
+    code is one code, so it is no build repeat of itself."""
+    f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA"], builds={"AAAAAAAAAA": BUILD})
+    f2 = deliver_folder(tmp_path, "r2", ["AAAAAAAAAA", "BBBBBBBBBB"],
+                        builds={"AAAAAAAAAA": BUILD, "BBBBBBBBBB": BUILD})
+    rounds = [
+        round_entry(1, "rails", f1, [("AAAAAAAAAA", "verified")]),
+        round_entry(2, "rails", f2, [("AAAAAAAAAA", "verified"), ("BBBBBBBBBB", "verified")]),
+    ]
+    lines = run(night_folder(tmp_path, rounds, STOP), tmp_path)
+    assert [ln for ln in lines if ln.startswith("REPEAT")] == [
+        "REPEAT: AAAAAAAAAA handed out in rounds 1, 2",
+        "REPEAT: the same tiles and rails under 2 codes: "
+        "AAAAAAAAAA (rounds 1, 2), BBBBBBBBBB (round 2)",
+    ]
+
+
+def test_a_build_handed_out_before_the_night_is_flagged_with_its_folder(
+    tmp_path: Path,
+) -> None:
+    """A run outside the runner, added with `--also`, handed the build out first. It has
+    no round, so the line names its folder. Its code's own label and count are unchanged."""
+    f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA"], builds={"AAAAAAAAAA": BUILD})
+    also = deliver_folder(tmp_path, "pre", ["BBBBBBBBBB"], builds={"BBBBBBBBBB": BUILD})
+    rounds = [round_entry(1, "rails", f1, [("AAAAAAAAAA", "verified")])]
+    lines = run(night_folder(tmp_path, rounds, STOP), tmp_path, str(also))
+    assert "codes: 2 (2 verified, 0 unverified valid)" in lines
+    assert [ln for ln in lines if ln.startswith("REPEAT")] == [
+        "REPEAT: the same tiles and rails under 2 codes: "
+        "AAAAAAAAAA (round 1), BBBBBBBBBB (also pre)",
+    ]
+
+
+def test_a_row_played_and_not_handed_out_is_no_repeat(tmp_path: Path) -> None:
+    """A row can say `delivered: true` (its label may be handed out) and still be left
+    out of the file's top-level `delivered` list (beyond `--count`): it was played, not
+    handed out. s58's VJ4CM76ARU was such a row beside the handed-out TV7WBR7QUI."""
+    f1 = deliver_folder(tmp_path, "r1", ["AAAAAAAAAA"], builds={"AAAAAAAAAA": BUILD})
+    manifest = json.loads((f1 / "deliver.json").read_text())
+    manifest["rows"][0]["delivered"] = True
+    manifest["rows"].append({"name": "c9", "code": "BBBBBBBBBB", "delivered": True, **BUILD})
+    (f1 / "deliver.json").write_text(json.dumps(manifest))
+    rounds = [round_entry(1, "rails", f1, [("AAAAAAAAAA", "verified")])]
+    lines = run(night_folder(tmp_path, rounds, STOP), tmp_path)
+    assert "codes: 1 (1 verified, 0 unverified valid)" in lines
+    assert not [ln for ln in lines if ln.startswith("REPEAT")]
 
 
 def test_round_without_deliver_json_does_not_crash(tmp_path: Path) -> None:

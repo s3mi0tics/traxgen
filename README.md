@@ -24,23 +24,28 @@ s58-t19 name reports in
 checker (`traxgen.track_graph.check_course`) can follow from the launch pad to
 a goal. It uploads each course and plays it in the app on an Android emulator.
 Then it reads where the marble's trail ends on screen and gives the course one
-of three labels (D134):
+of these labels (D134):
 
 - **Verified.** The trail is seen to end in the goal, and the graph checker
   passes the course. The camera and the rules must agree (s59-t53).
 - **Unverified valid.** The graph checker passes the course, and the app's
   play button is active. The camera cannot see the ending. Either the goal is
   drawn under another piece, or the trail reader cannot follow the trail.
-- **Rejected.** Anything else, including a marble seen to miss, a pale play
-  button, and a finish seen on a course the graph checker does not pass.
+- **Rejected.** Any other course that played, including a marble seen to
+  miss, a finish seen on a course the graph checker does not pass, and a run
+  that had not ended by its last frame. A pale play button is rejected too:
+  the app refuses the layout.
+- **Not played.** The course never loaded, no frame came after play, or play
+  never started although the play button was not pale. Nothing was seen to
+  fail, so the course is not judged (s59-t26, s59-t34).
 
 The play button checks only that every piece is placed legally. It does not
 show that the marble finishes, so traxgen never counts it as a finish.
 
 `deliver` hands out verified codes first, then unverified-valid codes, marked
-as such. It never hands out a rejected course. An unverified-valid code rests
-on the graph checker's rules alone. A wrong rule could let a miss through
-under that label.
+as such. It never hands out a rejected course or one that was not played. An
+unverified-valid code rests on the graph checker's rules alone. A wrong rule
+could let a miss through under that label.
 
 Each emulator boot starts with a grader check. A control course must render to
 a known image, and a planted miss must be rejected. If either check fails,

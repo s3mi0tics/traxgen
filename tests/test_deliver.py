@@ -1,4 +1,4 @@
-"""deliver: a palette in, only share codes finished by trail out (s55-t7).
+"""deliver: a palette in, labelled share codes out, verified or unverified valid (s55-t7, D134).
 
 Path: traxgen/tests/test_deliver.py
 """
@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import time
 from pathlib import Path
 
@@ -1122,3 +1123,21 @@ def test_an_unreadable_play_record_keeps_its_place_as_a_failure_of_unknown_cause
     records = deliver.play_records(tmp_path)
     assert len(records) == 2
     assert night.first_failure_cause(records) == (night.Cause.UNKNOWN, None)
+
+
+# --- README.md names the labels the reader gives (s59-t75) ------------------------------
+# The README said "three labels" from s59-t26, when `not played` made four, to s59-t75.
+
+README = Path(__file__).resolve().parents[1] / "README.md"
+DELIVER_HEADING = "### `deliver` hands out labelled share codes"
+
+
+def readme_labels() -> list[str]:
+    """The labels README.md's deliver section lists: its bold bullets (`- **Name.**`),
+    lower case, in the order written. The section ends at the next heading."""
+    section = README.read_text().split(DELIVER_HEADING, 1)[1].split("\n#", 1)[0]
+    return [name.lower() for name in re.findall(r"^- \*\*(.+?)\.\*\*", section, re.MULTILINE)]
+
+
+def test_the_readme_lists_every_label_the_reader_gives_and_no_other() -> None:
+    assert readme_labels() == [label.value for label in trail_mod.FinishLabel]

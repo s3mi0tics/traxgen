@@ -770,3 +770,4 @@ TASK-OPEN s59-t74 base=83a6cdb scope=scripts/height_pieces.py,tests/test_height_
 TASK-OPEN s59-t75 base=6db91c3 scope=scripts/deliver.py,tests/test_deliver.py,scripts/night_report.py,tests/test_night_report.py,scripts/night_coverage.py,tests/test_night_coverage.py,scripts/label_corrections.py,tests/test_label_corrections.py,README.md
 TASK-OPEN s59-t76 base=df990e9 scope=traxgen/android.py,scripts/render_course.py,tests/test_render_finish.py,scripts/eval_hidden_miss.py,tests/test_eval_hidden_miss.py,scripts/score_trail_maps.py,tests/test_score_trail_maps.py
 TASK-CLOSED s59-t73 DONE
+TASK-CLOSED s59-t76 DONE

@@ -1,6 +1,8 @@
 # s59-t75 — the hand-out records and reports: one meaning per word, one home for the goal-hidden mark, a repeat seen by its build
 
-**Status:** open
+**Status:** DONE (on branch `s59-t75`, not merged; the ledger's closing line is the lead's)
+
+**In one paragraph:** All four defects are fixed, and no hand-out count moved. `scripts/deliver.py` now says, where deliver.json is written, that a row's `delivered` flag means "may be handed out" and that the file's top-level `delivered` list is the real hand-outs. Only comments and docstrings changed there. `night_report` prints a second `REPEAT:` line when two handed-out codes hold the same tiles and rails. The goal-hidden mark for a corrected code now comes from one function, `label_corrections.reported_marks`, which both readers call. The README lists all four labels and a test holds that list to the reader's. One thing the brief did not expect: the two pairs s59-t62 named are not two hand-outs each. In each pair one code was played and never handed out, which is the double meaning of part (a) again. So the new line does not print for them. Over the 19 saved nights the reports are the same before and after. The one build that really was handed out under two codes sits in two different runs, and the new line shows it when the earlier run is added with `--also`.
 
 ## Open (written before the work)
 
@@ -14,3 +16,71 @@
   4. *Reads:* scripts/deliver.py around where a row's delivered flag is set, where it is filtered and where the top-level list is written; scripts/night_report.py's repeat line; scripts/night_coverage.py's lines 20 to 30 and its goal-hidden mark; scripts/label_corrections.py; s59-t62's report for the two pairs; the saved nights under screenshots/night/ and screenshots/deliver/ (read-only)
   5. *Check:* the new tests pass with -n 0; uv run python -m scripts.affected_tests --run passes; night_report and night_coverage output over the saved nights diffed before and after, every changed line explained in the report; task_check says in scope
 - **Outcomes declared before any live run:** none, because there is no live run
+
+## Close
+
+- **What happened:**
+  - Before any edit I saved `night_report` for every folder under `screenshots/night/` that has a night.json (19 folders: 2 from s58, 17 from s59), `night_coverage` over every run and with `--since 20261218-000000`, and every field of every correction entry.
+  - **(d), one home for the mark.** `label_corrections.reported_marks(marks, fix)` returns a code's marks with the goal-hidden bucket added when its correction puts it there. `night_report.add_code` and `night_coverage.handed_out` both call it and no longer add the mark themselves. The bucket's key, the string `goal_hidden`, is now defined in `label_corrections`. `night_coverage` imports it, so `night_coverage.GOAL_HIDDEN` is the same name as before for `deliver`, `render_course` and `night_report`.
+  - **(b), a repeat seen by its build.** I wrote the tests first and saw three fail for the missing line. `night_report.same_build` groups the handed-out courses by their row's tiles (kind, cell, turn) and rails (the piece each leaves, direction, drop), read by `night_coverage.route_of`. Each group of two or more codes prints `REPEAT: the same tiles and rails under N codes: CODE (round 1), CODE (round 3)` under the `codes:` count, after the lines for repeated codes. Those lines are unchanged. A code from an `--also` folder says `also <folder>` in place of a round.
+  - The report tests' fixture gave every code the same two tiles, so every test with two codes would have printed the new line. Each code now stands on a row of the board that is its own, unless a test gives two codes one build.
+  - **(a), two meanings of `delivered`.** The module docstring of `scripts/deliver.py` now has a paragraph on it, and a comment or docstring says it at the three places the brief named: where a row's flag is set (`judge`), where it is filtered (`hand_out`) and where the top-level list is written (`main`). Nothing is renamed.
+  - **(c), the label words.** The README's deliver section lists Verified, Unverified valid, Rejected and Not played. It no longer says how many, so there is no count to go stale. `tests/test_deliver.py`'s first line now says labelled codes go out, verified or unverified valid. A new test reads the section's bold bullets and holds them to `trail.FinishLabel`'s values, in order.
+  - Then I ran everything again and compared with what I saved first.
+- **What changed:**
+  - `scripts/label_corrections.py`: `GOAL_HIDDEN`, `reported_marks`, the module docstring, the comment on `Correction.goal_hidden`. The `CORRECTIONS` table is untouched.
+  - `scripts/night_coverage.py`: imports `GOAL_HIDDEN` and `reported_marks`; `handed_out` calls `reported_marks`.
+  - `scripts/night_report.py`: `add_code` calls `reported_marks`; `add_codes` takes the deliver folder's name; new `same_build` and `same_build_line`; one line in `build`; the module docstring.
+  - `scripts/deliver.py`: comments and docstrings only.
+  - `README.md`: the label list and the sentence on what is never handed out.
+  - `tests/test_label_corrections.py` (7 new tests), `tests/test_night_report.py` (10 new tests, the fixture), `tests/test_deliver.py` (1 new test, the first line).
+  - `tests/test_night_coverage.py` is in scope and unchanged: its tests already fail when the mark is dropped.
+  - Four work commits, (d), (b), (a), (c), then the commit that finishes this report. That last commit also carries one docstring line of `scripts/night_report.py`.
+- **Evidence:** every figure below is measured unless it says otherwise.
+  - `task_check`: `s59-t75: in scope -- 11 files changed since open commit df990e9, all declared`
+  - The four in-scope test files with `-n 0`: 146 passed (`test_label_corrections` 22, `test_night_report` 31, `test_night_coverage` 29, `test_deliver` 64). Of these 18 are new (7, 10, 0 and 1) and none was removed.
+  - `uv run python -m scripts.affected_tests --run`: 23 test files, `973 passed in 89.56s`, exit 0. `ruff check` on the 8 changed files: `All checks passed!`
+  - **`scripts/deliver.py` is comments and docstrings only.** A scratch check parses the old and new file, removes every docstring from both syntax trees (comments are not in a tree) and compares what is left: `COMMENTS AND DOCSTRINGS ONLY: 4809 syntax tree lines equal`, against the branch's base `3e31499` and against `main` as it stood at `a88a9be`. The module docstring's first line, which argparse prints, is unchanged. The check was tried on seven planted changes first. It said code changed for a slice moved by one, a flipped membership test, a renamed key and a changed first docstring line. It said comments only for a changed comment. It refused a file with a syntax error and a missing file.
+  - **`night_report` over the saved nights, before and after.** Run back to back, the base commit's code and the branch's code write the same bytes for all 19 folders (`diff -r`, exit 0). So there is no changed line and no new repeat line in any saved night.
+    - My first comparison used the output saved about 40 minutes earlier, and 15 files differed in one line each: the token meter's `read 78 transcripts` became `read 80 transcripts`. That line counts the files in the live transcripts folder (`$CLAUDE_CONFIG_DIR/projects/...`), where agents working at the same time had added two. The message counts in each night's window were equal. The back-to-back run removes that difference, so the code did not cause it.
+  - **Hand-out counts.** Every folder's `codes:` line is the same before and after. The night of 2026-12-19 is 16 (`20261219-215728`) + 8 (`20261220-021158`) + 4 (`20261220-030310`) + 57 (`20261220-033440`) = 85, with the probe-only folders between them at 0. It stands.
+  - **`night_coverage`, before and after.** Over every run: same bytes, exit 0 both times (`230 handed-out course(s) from 59 deliver run(s)`, `coverage: MET`). With `--since 20261218-000000`: same bytes, exit 1 both times (138 courses from 39 runs, `coverage: 9 of 95 placements missing`).
+  - **The one new repeat line on real records.** `night_report screenshots/night/20261207-231939 --also screenshots/deliver/20261130-215706 screenshots/deliver/20261207-224309`, diffed against the same command before the change, adds exactly one line under `codes: 23 (...)`:
+
+    ```
+    REPEAT: the same tiles and rails under 2 codes: 3EFPHV79PV (round 1), OA59BR6E6Y (also 20261130-215706)
+    ```
+
+    Checked against the two courses without the new code: both rows hold `STARTER (-6,4) r0, CURVE (-6,5) r0, CURVE (-5,4) r1, CURVE (-5,3) r2, GOAL_RAIL (-4,3) r0` and no rail. Each file's sha256 is its row's. The two files differ (`8e6abd491909`, `52dbf7f014e6`), and the two parsed courses are equal once one's metadata is put on the other. The only metadata field that differs is the title, `traxgen-deliver-7` against `traxgen-deliver-1`. Both codes are in their file's top-level `delivered` list.
+  - **The two pairs s59-t62 named print no line, and that is right.** `VJ4CM76ARU` with `TV7WBR7QUI`, and `GMLEHTJNTT` with `XM353ZDJNJ`, are one build each: same tiles, same rail, courses equal but for the title. But `VJ4CM76ARU` and `GMLEHTJNTT` are rows c13 and c14 of `20261207-224309`, whose `--count` was 8. Their row flag is true and they are not in that file's top-level list. They were played and not handed out. s59-t54's report said the same. `test_a_row_played_and_not_handed_out_is_no_repeat` pins it.
+  - **How often it happens.** Across the 64 deliver.json files on disk, by the top-level list: 221 codes, 220 builds, 1 build under two codes (the pair above). By the row flag: 406 codes, 391 builds, 14 builds under two or more codes. Eight rows have no readable route.
+  - **Mutants of the build key**, each run against `tests/test_night_report.py` and then put back: kinds only, 8 tests fail; tiles without rails, 4 fail; kinds and cells without turns, 1 fails; kinds and turns without cells, 8 fail; never a repeat, 3 fail. So two builds that share their kinds and differ in a cell, a turn or a rail are not flagged.
+  - **The mutant that drops the mark** inside `reported_marks`: 10 tests fail, 2 in `test_night_report`, 3 in `test_night_coverage`, 5 in `test_label_corrections`. Each failure is the missing `goal_hidden`, for example `Extra items in the right set: 'goal_hidden'`.
+  - **The README test** failed before the README edit with `Right contains one more item: 'not played'`, and passes after it. No line of the README diff holds murmelbahn, Ravensburger, Apache or "affiliated".
+  - **The correction entries**: all 5 entries, every field, printed before and after: same bytes.
+- **Decisions made inside the task:**
+  - The shared function takes the correction that `reported_label` returned, so a reader calls the two side by side and neither looks the code up twice.
+  - The bucket's key moved to `label_corrections` because that module may not import a report, and a second copy of the string would be a duplicate with nothing holding the two together.
+  - A hand-out is a code in a file's top-level `delivered` list. A row with the flag set and cut by `--count` is not one, here as in `night_coverage`.
+  - A build is compared exactly: one cell, one turn or one rail apart is another build, even if a turned piece would look the same on the table.
+  - The new line says "the same tiles and rails", which is what was compared. A row does not hold where a level stands.
+  - The build check counts `--also` folders, though the check for a repeated code does not. The one real case on disk is between a round and a run outside any night.
+  - The README gives no count of labels. The list is the fact, and the test holds the list.
+  - `tests/test_night_coverage.py` got no new test, because three of its tests already fail on the mutant.
+  - The scratch tools are not committed. They are outside the declared scope. Each is described above closely enough to write again.
+- **For the record:**
+  - s59-t75: in deliver.json a row's `delivered` flag means "this label may be handed out", and the top-level `delivered` list is the hand-outs. `scripts/deliver.py` says so where the file is written. Count hand-outs from the list. A rename waits for Colby.
+  - s59-t75: `night_report` prints `REPEAT: the same tiles and rails under N codes: ...` for handed-out codes that share a build, `--also` folders included.
+  - Correction to s59-t62 and `knowledge/docs/s59-hidden-goal-twins.md`: "deliver handed out the same build twice" is wrong for both pairs. One code of each pair was played and not handed out. The builds are equal, as they say.
+  - Measured on 2026-12-22: one build has been handed out under two codes (`OA59BR6E6Y` on 2026-11-30, `3EFPHV79PV` on 2026-12-07). Fourteen builds have played and qualified (row flag true) under two or more codes.
+  - Named, not fixed: the cause. `deliver` titles a course `traxgen-deliver-<index>`, and nothing stops a round from picking a route an earlier run already played. Fixing it is a code change in `scripts/deliver.py`, which this task could not make.
+  - Named, not fixed: `night_report` reads one night. A build handed out on two nights is flagged only when the other run is added with `--also`. `night_coverage` reads every run and would be the place for an all-runs check.
+  - Named, not fixed: a deliver.json row does not hold where a level stands. Among the search's level routes with no middle piece, 1,548 of 5,904 sets of tiles and rails can stand their level at more than one centre, all of them fed by a rail (measured, scratch count over `route_search._candidates`). Two such courses would print the new line. None has been handed out.
+  - Named, not fixed: two of the five correction entries (`VJ4CM76ARU`, `GMLEHTJNTT`) are for codes that were never handed out, so no report shows them. s59-t54 said so and left them for Colby.
+  - Candidate observation: a report that reads a live folder cannot be compared across time. The token line changed between two runs of the same code because other agents were writing transcripts. Compare old and new code back to back.
+- **Friction:**
+  - The brief and the open half say "s59-t62 found two such pairs". By the files' own top-level lists neither pair is two hand-outs. I kept to the lists and say so above, so the done check's "each new repeat line" was met on the one real pair, and on fixtures.
+  - The done check says the reports "print the same lines as before except new repeat lines". The token line reads a live folder, so "same as before" needed old and new code run back to back.
+  - The brief says one process at a time, and names `affected_tests --run` for the wider check. That command runs pytest with the project's default of one worker per core. I ran it as named.
+  - `git diff main` lists other tasks' files once main moves. For what this branch changed, compare with its base, `3e31499`.
+- **Next:** the lead merges `s59-t75` (main has not touched any of its eight files since the base). Then two calls for Colby: whether to rename the row flag, and whether `deliver` should refuse a route that an earlier run already played.

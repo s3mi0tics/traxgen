@@ -136,7 +136,7 @@ def same_build(
     courses: Iterable[night_coverage.HandedOut],
 ) -> list[list[night_coverage.HandedOut]]:
     """The handed-out courses that are one build under two or more codes (s59-t75), in
-    the order first handed out.
+    the order the report reads them: the rounds, then the `--also` folders.
 
     deliver titles a course by its index in the round, so one route picked at two
     indexes is two files and two share codes, which the code's own `REPEAT:` line cannot

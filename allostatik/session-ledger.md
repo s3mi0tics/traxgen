@@ -771,3 +771,4 @@ TASK-OPEN s59-t75 base=6db91c3 scope=scripts/deliver.py,tests/test_deliver.py,sc
 TASK-OPEN s59-t76 base=df990e9 scope=traxgen/android.py,scripts/render_course.py,tests/test_render_finish.py,scripts/eval_hidden_miss.py,tests/test_eval_hidden_miss.py,scripts/score_trail_maps.py,tests/test_score_trail_maps.py
 TASK-CLOSED s59-t73 DONE
 TASK-CLOSED s59-t76 DONE
+TASK-OPEN s59-t77 base=2e07a33 scope=traxgen/track_graph.py,tests/test_track_graph.py,scripts/plan_unknowns.py,tests/test_plan_unknowns.py,scripts/probe_step_sides.py,tests/test_probe_step_sides.py,tests/test_probe_step_sample.py,allostatik/knowledge/docs/s60-unknowns.md

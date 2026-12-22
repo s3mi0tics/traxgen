@@ -777,3 +777,4 @@ TASK-OPEN s59-t79 base=667c778 scope=scripts/probe_ground_miss.py,tests/test_pro
 TASK-CLOSED s59-t74 DONE
 TASK-CLOSED s59-t75 DONE
 TASK-OPEN s59-t80 base=5ea5e44 scope=scripts/score_trail_maps.py,tests/test_score_trail_maps.py,scripts/measure_goal_points.py,tests/test_measure_goal_points.py,tests/conftest.py
+TASK-OPEN s59-t81 base=17ef1e1 scope=scripts/deliver.py,tests/test_deliver.py

@@ -1,17 +1,22 @@
 # Path: traxgen/tests/test_probe_step_turned.py
-"""Offline tests for scripts/probe_step_turned.py (s59-t66): no network, no emulator.
+"""Offline tests for scripts/probe_step_turned.py (s59-t66, s59-t73): no network, no emulator.
 
-Each test's first comment says what it would catch. Two ideas used here, for a reader new
+Each test's first comment says what it would catch. Three ideas used here, for a reader new
 to them. A *fake* stands in for something slow or outside the test's reach: `fake_reader`
 answers for the trail reader, and an upload is a function that only writes down what it was
 sent. *Injection* is how the fake gets in: the function under test takes the real thing as
 an argument with a default (`read=read_one`, `upload=None`), and the test passes its own.
+A *fixture* is setup that pytest runs for every test naming it as an argument: `sent` points
+the probe at a temporary folder and swaps in the fake upload, so a test that runs the whole
+command (`main`) cannot touch the saved manifest or the network. `monkeypatch` is pytest's
+own fixture for such a swap, and it undoes the swap when the test ends.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -165,6 +170,90 @@ def test_publish_uploads_each_course_once_and_never_a_refused_one(
     assert len(sent) == 2 and all(row["code"] is None and row["wrong"] for row in rows)
 
 
+LONG_AGO = 10**18  # 2001, in nanoseconds: a time no write in a test can stamp
+
+
+@pytest.fixture
+def sent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[bytes]:
+    """`main` pointed at an empty temporary folder, with an upload that only writes down what
+    it was sent and answers MADEUP001, MADEUP002 and so on. The list is what was sent."""
+    monkeypatch.setattr(pst, "OUT_DIR", tmp_path / "step_turned")
+    monkeypatch.setattr(pst, "MANIFEST", tmp_path / "step_turned" / "manifest.json")
+    sent: list[bytes] = []
+
+    def upload(data: bytes) -> tuple[str, int]:
+        sent.append(data)
+        return f"MADEUP{len(sent):03d}", 1
+
+    monkeypatch.setattr("traxgen.uploader.upload_course_with_retry", upload)
+    return sent
+
+
+def as_found(folder: Path) -> dict[str, tuple[str, int]]:
+    """Every file in `folder`: its bytes' sha256 and the time it was last written."""
+    return {path.name: (hashlib.sha256(path.read_bytes()).hexdigest(), path.stat().st_mtime_ns)
+            for path in sorted(folder.iterdir())}
+
+
+def aged(folder: Path) -> dict[str, tuple[str, int]]:
+    """`as_found`, after every file's time is set long ago: a file written again then shows a
+    new time, even when it is written with the bytes it already held."""
+    for path in folder.iterdir():
+        os.utime(path, ns=(LONG_AGO, LONG_AGO))
+    return as_found(folder)
+
+
+def test_upload_saves_each_new_code_and_a_run_with_nothing_to_upload_writes_nothing(
+    sent: list[bytes], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Catches a first upload that does not save its code, and a run that uploads nothing yet
+    # writes the manifest or a course file again, even with the bytes it already held.
+    assert pst.main(["--upload"]) == 0
+    rows = json.loads(pst.MANIFEST.read_text())["courses"]
+    assert [row["code"] for row in rows] == ["MADEUP001", "MADEUP002", "MADEUP003"]
+    assert [(pst.OUT_DIR / row["file"]).read_bytes() for row in rows] == sent
+    assert [row["sha256"] for row in rows] == [hashlib.sha256(d).hexdigest() for d in sent]
+
+    def refuse(data: bytes) -> tuple[str, int]:
+        raise AssertionError("every course has a code: nothing may be uploaded")
+
+    monkeypatch.setattr("traxgen.uploader.upload_course_with_retry", refuse)
+    before = aged(pst.OUT_DIR)
+    assert pst.main(["--upload"]) == 0 and pst.main([]) == 0
+    assert as_found(pst.OUT_DIR) == before
+
+
+def test_a_board_that_builds_other_bytes_keeps_its_stored_code_and_file(
+    sent: list[bytes], capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Catches a stored code or its uploaded file lost once the board builds other bytes, that
+    # board uploaded a second time, and a course with no code yet left without one.
+    assert pst.main(["--upload"]) == 0
+    held = json.loads(pst.MANIFEST.read_text())["courses"]
+    # The first course's stored upload is made one of other bytes than the board builds now.
+    was = b"the bytes that were uploaded"
+    held[0] = {**held[0], "sha256": hashlib.sha256(was).hexdigest(), "bytes": len(was)}
+    (pst.OUT_DIR / held[0]["file"]).write_bytes(was)
+    pst.MANIFEST.write_text(json.dumps({"courses": held}))
+    before = aged(pst.OUT_DIR)
+    capsys.readouterr()
+    refused = pst.main(["--upload"])
+    said = capsys.readouterr().out.splitlines()
+    assert len(sent) == 3 and as_found(pst.OUT_DIR) == before
+    assert said[0].startswith("valid-07-turn180: ") and said[0].endswith("; code None")
+    assert said[1].startswith("  board: the manifest holds code MADEUP001 for other bytes ")
+    assert held[0]["sha256"] in said[1] and held[0]["file"] in said[1]
+    assert refused == 2  # the exit code of a board the guard refuses
+    # A second course has no code yet: it alone is uploaded, and the first row still stands.
+    held[1] = {**held[1], "code": None}
+    pst.MANIFEST.write_text(json.dumps({"courses": held}))
+    assert pst.main(["--upload"]) == 2
+    assert sent[3:] == [(pst.OUT_DIR / held[1]["file"]).read_bytes()]
+    assert json.loads(pst.MANIFEST.read_text())["courses"] == [
+        held[0], {**held[1], "code": "MADEUP004"}, held[2]]
+    assert (pst.OUT_DIR / held[0]["file"]).read_bytes() == was
+
+
 def play(folder: Path, course: Course, reach: float, **meta: object) -> None:
     """A run on disk whose one trail runs from beside the pad `reach` of the way to the goal."""
     layout, _ = layout_and_hidden(course)
@@ -279,6 +368,24 @@ def test_the_turned_judge_prints_each_run_then_alike_then_the_outcomes(
     hidden = pst.judge_turned(rows, frames_root=frames, read=read)
     assert len(hidden) == 8 and hidden[3].startswith("(a)") and hidden[3].endswith(": none")
     assert hidden[0] == "valid-07-turn180: no board to read: goal drawn 20.6 px from its pad"
+
+
+def test_three_runs_that_differ_are_still_d_and_its_line_promises_no_deciding_play(
+    tmp_path: Path,
+) -> None:
+    # Catches a majority taken from three runs, and an outcome line that says a further play
+    # decides when the judge lets none decide. The runs are XTTLUL934M's as played: two read
+    # as misses, then one as a finish.
+    rows = [{**row, "code": f"TURNED000{n}"} for n, row in enumerate(pst.publish({})[0], 1)]
+    frames = tmp_path / "frames"
+    on_disk(frames, "TURNED0001", "TURNED0001/run_1", "TURNED0001/run_2")
+    read = fake_reader({"TURNED0001": M, "TURNED0001/run_1": M, "TURNED0001/run_2": F})
+    out = pst.judge_turned(rows, frames_root=frames, read=read)
+    assert out[3] == ("valid-07-turn180 TURNED0001: its runs DIFFER: TURNED0001 missed, "
+                      "run_1 missed, run_2 finished")
+    differ = next(line for line in out if line.startswith("(d) "))
+    assert differ.endswith(": valid-07-turn180 TURNED0001")
+    assert "Colby decides" in differ and "play decides" not in differ
 
 
 @pytest.mark.parametrize(("first", "later", "said"), [

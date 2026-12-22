@@ -34,8 +34,8 @@ Output:
     - a JSON sidecar, `<name>.json` beside the screenshot (s57-t5, plan item 16):
       the share code, the course file and its sha256, the app version, the
       play-button reading, the finish verdict with its trail ends and burst, the
-      label (verified / unverified valid / rejected, s57-t21) and its
-      goal-hidden and switch-one-marble marks (s59-t27), the menu arrivals,
+      label (verified / unverified valid / rejected, s57-t21; not played, s59-t26)
+      and its goal-hidden and switch-one-marble marks (s59-t27), the menu arrivals,
       every failed attempt, timestamps, the exit code and, on a failure, why.
       Every run with a well-formed code writes one, failures included, so a
       share code no longer lives only in terminal output (#52). Its path comes
@@ -172,7 +172,7 @@ def _trail_of(result: RenderResult, course: Course | None) -> TrailReading | Non
 
 
 def _label(result: RenderResult, course: Course | None) -> RunLabel | None:
-    """Verified, unverified valid or rejected (`trail.label_run`); None if not read."""
+    """Verified, unverified valid, rejected or not played (`trail.label_run`); None if not read."""
     if result.finish is None:
         return None
     rules = check_course(course) if course is not None else None

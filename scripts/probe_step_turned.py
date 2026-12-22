@@ -155,30 +155,45 @@ def figures(course: Course) -> str:
 # --- The manifest, and uploading -------------------------------------------------------------
 
 def publish(
-    known: Mapping[str, str], upload: Callable[[bytes], str] | None = None,
+    held: Sequence[Mapping[str, Any]], upload: Callable[[bytes], str] | None = None,
     save: Callable[[list[dict[str, Any]], dict[str, bytes]], None] = lambda rows, files: None,
 ) -> tuple[list[dict[str, Any]], dict[str, bytes]]:
-    """A manifest row per turned course, and each course file's bytes. A course whose bytes
-    `known` has a code for keeps it; with `upload`, one with no code and nothing wrong is
-    uploaded, and `save` is called after each, so a failed upload loses no earlier code."""
+    """A row per turned course as it builds now, and the bytes of each course file to write.
+    `held` is the stored manifest's rows. A course keeps its stored code while it builds the
+    stored bytes. Once it builds others, its stored row and file stand as they are, its row
+    here says so under `wrong`, and it is not uploaded again. With `upload`, a course with no
+    code and nothing wrong is uploaded, and `save` is called after each with the rows the
+    manifest then holds, so a failed upload loses no earlier code."""
+    # What `save` is handed, by name: `held`, then each row built here that is not stale.
+    manifest = {row["name"]: dict(row) for row in held}
     rows: list[dict[str, Any]] = []
     files: dict[str, bytes] = {}
     for t in TURNED:
         course, wrong = t.build()
         data = serialize_course(course)
         sha = hashlib.sha256(data).hexdigest()
-        files[f"{t.name}.course"] = data
-        rows.append({
-            "name": t.name, "code": known.get(sha), "file": f"{t.name}.course", "sha256": sha,
+        was = manifest.get(t.name, {})
+        code = was.get("code") if was.get("sha256") == sha else None
+        stale = bool(was.get("code")) and code is None
+        if stale:
+            wrong = [*wrong, f"the manifest holds code {was['code']} for other bytes (sha256 "
+                             f"{was['sha256']}): that code and {was['file']} are kept, and "
+                             "these bytes are not uploaded"]
+        row: dict[str, Any] = {
+            "name": t.name, "code": code, "file": f"{t.name}.course", "sha256": sha,
             "bytes": len(data), "original": t.code, "original_sha256": t.sha256,
             "turn": {"steps": 3, "shift": list(t.shift)},
             "tiles": [[kind, list(cell), rot] for kind, cell, rot in t.tiles],
             "rails": [list(t.rail)], "checker": check_course(course).status.value, "wrong": wrong,
-        })
+        }
+        rows.append(row)
+        if not stale:
+            manifest[t.name] = row
+            files[row["file"]] = data
     for row in rows:
         if upload is not None and row["code"] is None and not row["wrong"]:
             row["code"] = upload(files[row["file"]])
-            save(rows, files)
+            save(list(manifest.values()), files)
     return rows, files
 
 
@@ -260,12 +275,13 @@ def runs_of(folder: Path) -> list[Path]:
 
 # --- The judges -----------------------------------------------------------------------------
 
-# What each declared outcome's line says of the turned courses that came to it.
+# What each declared outcome's line says of the turned courses that came to it. (d) was
+# declared as "a third play decides", but `turned_outcome` takes no majority, so no play can.
 HEADS: Mapping[str, str] = {
     "a": "a white button and a trail read into the goal in both runs: the camera, not a miss",
     "b": "seen to miss in clear view in both runs: goes to Colby with its frames",
     "c": "a pale play button: the turn changed what the app accepts",
-    "d": "the runs differ: a third play decides",
+    "d": "the runs differ: the judge takes no majority; Colby decides from the frames",
     "f": "no result from two runs: replayed once",
 }
 
@@ -383,14 +399,12 @@ def main(argv: list[str] | None = None) -> int:
         drawn = json.loads(sample.MANIFEST.read_text())["courses"]
         print("\n".join(judge_second(drawn, first_plays())))
         return 0
-    known = {row["sha256"]: row["code"] for row in held if row["code"]}
     if args.upload:
         from traxgen.uploader import upload_course_with_retry
 
-        rows, files = publish(known, lambda data: upload_course_with_retry(data)[0], save)
-        save(rows, files)
+        rows, _ = publish(held, lambda data: upload_course_with_retry(data)[0], save)
     else:
-        rows, _ = publish(known)
+        rows, _ = publish(held)
     print("\n".join(report(rows)))
     return 2 if any(row["wrong"] for row in rows) else 0  # a board that was refused
 

@@ -106,9 +106,11 @@ MUTATIONS = [
         "expect": "survive",
     },
     {
-        "label": "pgrep matches the command line again (-f), so a shell that names qemu reads as an emulator (s59-t36)",
+        "label": "pgrep matches the command line again (-f), so a shell that names qemu "
+                 "reads as an emulator (s59-t36)",
         "file": EMULATOR,
         "old": 'result = run(["pgrep", QEMU_PATTERN], capture_output=True, text=True, check=False)',
-        "new": 'result = run(["pgrep", "-f", QEMU_PATTERN], capture_output=True, text=True, check=False)',
+        "new": 'result = run(["pgrep", "-f", QEMU_PATTERN], capture_output=True, text=True, '
+               'check=False)',
     },
 ]

@@ -77,6 +77,13 @@ RING_CENTROID = ReaderMap(
 # s55-t66's goal-rail square has the same shape within 1.0 px at every calibration cell.
 PIECE_CENTRE = ReaderMap(_basin_map(), 28.0, (0.07, -6.82))
 
+# The repo's root. The paths below are relative to it, and every read joins them to a
+# root, never to the working directory: run from another folder they matched nothing,
+# and the script found no labelled runs without saying so (s59-t4, s59-t76). They stay
+# relative because `occlusion_census.disk_runs` compares LEVEL_DELIVER_1 with a folder
+# under its own relative DELIVER.
+ROOT = Path(__file__).resolve().parents[1]
+
 DATASET = Path("screenshots/trail_cases/s54t7_dataset.json")
 DELIVER = Path("screenshots/deliver")
 # The suite's level and spiral sets (tests/test_trail.py), named here again because
@@ -126,36 +133,37 @@ def _newest(folder: Path) -> Path:
     return max(runs, key=lambda p: int(p.name[4:])) if runs else folder
 
 
-def suite_runs() -> Iterator[Run]:
-    """The suite's level and spiral runs on disk, with the suite's labels."""
-    if HEIGHT_CASES.exists():
-        for case in json.loads(HEIGHT_CASES.read_text()):
+def suite_runs(root: Path = ROOT) -> Iterator[Run]:
+    """The suite's level and spiral runs on disk under `root`, with the suite's labels."""
+    height_cases, level_1 = root / HEIGHT_CASES, root / LEVEL_DELIVER_1
+    if height_cases.exists():
+        for case in json.loads(height_cases.read_text()):
             if case["name"].startswith("cannon"):
                 continue
-            folder = _newest(FINISH_FRAMES / case["code"])
+            folder = _newest(root / FINISH_FRAMES / case["code"])
             last = _last_frame(folder)
             if last is not None and last.exists():
                 yield Run(
                     case["name"],
                     "height_pieces",
-                    HEIGHT_CASES.parent / case["file"],
+                    height_cases.parent / case["file"],
                     folder / "before.png",
                     last,
                     not case["name"].endswith("_rail"),
                 )
     for name, code in LEVEL_DELIVER_1_CODES.items():
-        folder = LEVEL_DELIVER_1 / code
+        folder = level_1 / code
         last = _last_frame(folder)
         if last is not None and last.exists():
             yield Run(
                 code,
-                LEVEL_DELIVER_1.name,
-                LEVEL_DELIVER_1 / f"{name}.course",
+                level_1.name,
+                level_1 / f"{name}.course",
                 folder / "before.png",
                 last,
                 True,
             )
-    for d in LEVEL_DELIVERS:
+    for d in (root / p for p in LEVEL_DELIVERS):
         if not (d / "deliver.json").exists():
             continue
         for row in json.loads((d / "deliver.json").read_text())["rows"]:
@@ -165,19 +173,21 @@ def suite_runs() -> Iterator[Run]:
                 yield Run(row["code"], d.name, d / row["file"], folder / "before.png", last, True)
 
 
-def labelled_runs() -> Iterator[Run]:
-    """Every labelled run on disk, once each; the suite's label wins over a manifest's."""
+def labelled_runs(root: Path = ROOT) -> Iterator[Run]:
+    """Every labelled run on disk under `root`, once each, whatever the working directory;
+    the suite's label wins over a manifest's."""
     seen: set[tuple[Path, Path]] = set()
-    for run in [*suite_runs(), *_dataset_and_deliver()]:
+    for run in [*suite_runs(root), *_dataset_and_deliver(root)]:
         key = (run.before.resolve(), run.last.resolve())
         if key not in seen:
             seen.add(key)
             yield run
 
 
-def _dataset_and_deliver() -> Iterator[Run]:
-    if DATASET.exists():
-        for e in json.loads(DATASET.read_text()):
+def _dataset_and_deliver(root: Path) -> Iterator[Run]:
+    dataset = root / DATASET
+    if dataset.exists():
+        for e in json.loads(dataset.read_text()):
             if Path(e["last"]).exists():
                 label = all(p["truth"] == "finished" for p in e["pads"])
                 yield Run(
@@ -188,7 +198,7 @@ def _dataset_and_deliver() -> Iterator[Run]:
                     Path(e["last"]),
                     label,
                 )
-    for manifest in sorted(DELIVER.glob("*/deliver.json")):
+    for manifest in sorted((root / DELIVER).glob("*/deliver.json")):
         for row in json.loads(manifest.read_text())["rows"]:
             folder = manifest.parent / row["code"]
             last = _last_frame(folder)

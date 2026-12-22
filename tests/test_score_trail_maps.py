@@ -2,10 +2,28 @@
 
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 
-from scripts.score_trail_maps import PIECE_CENTRE, RING_CENTROID, Run, Score, flips, summary
+import pytest
+
+from scripts.score_trail_maps import (
+    DATASET,
+    DELIVER,
+    FINISH_FRAMES,
+    HEIGHT_CASES,
+    LEVEL_DELIVER_1,
+    LEVEL_DELIVERS,
+    PIECE_CENTRE,
+    RING_CENTROID,
+    ROOT,
+    Run,
+    Score,
+    flips,
+    labelled_runs,
+    summary,
+)
 from traxgen.ring_board import STANDARD_SQUARE_SCREEN
 from traxgen.trail import IN_GOAL_PX, RAISE_PX, piece_point
 from traxgen.types import TileKind
@@ -56,3 +74,104 @@ def test_the_piece_centre_map_puts_each_cell_where_a_basin_is_drawn() -> None:
         px, py = piece_point(TileKind.GOAL_BASIN, (y, x))
         assert math.isclose(a * y + b * x + c, px, abs_tol=1e-9)
         assert math.isclose(d * y + e * x + f, py, abs_tol=1e-9)
+
+
+# --- The labelled runs are found from the root, not the working directory (s59-t76) ---
+
+
+def _played(folder: Path) -> None:
+    """A run's folder as `labelled_runs` needs it: one frame after play, and its count."""
+    folder.mkdir(parents=True)
+    (folder / "frames.json").write_text(json.dumps({"frames": 1}))
+    (folder / "after_00.png").write_bytes(b"")
+    (folder / "before.png").write_bytes(b"")
+
+
+def _checkout_with_one_run_per_source(root: Path) -> list[str]:
+    """Build one labelled run under each path the script reads; returns their names in
+    the order `labelled_runs` gives them."""
+    heights = root / HEIGHT_CASES
+    heights.parent.mkdir(parents=True)
+    case = {"name": "drop_side0", "code": "HEIGHT0001", "file": "h.course"}
+    heights.write_text(json.dumps([case]))
+    (heights.parent / "h.course").write_bytes(b"")
+    _played(root / FINISH_FRAMES / "HEIGHT0001")
+
+    _played(root / LEVEL_DELIVER_1 / "FTYBCZW3HO")
+    (root / LEVEL_DELIVER_1 / "c1.course").write_bytes(b"")
+
+    level = root / LEVEL_DELIVERS[0]
+    _played(level / "LEVEL00002")
+    (level / "l.course").write_bytes(b"")
+    (level / "deliver.json").write_text(
+        json.dumps({"rows": [{"code": "LEVEL00002", "file": "l.course"}]})
+    )
+
+    kept = root / "kept"  # the dataset names its files by absolute path, wherever they are
+    _played(kept)
+    (kept / "d.course").write_bytes(b"")
+    dataset = root / DATASET
+    dataset.parent.mkdir(parents=True)
+    dataset.write_text(
+        json.dumps(
+            [
+                {
+                    "code": "DATASET003",
+                    "course_path": str(kept / "d.course"),
+                    "before": str(kept / "before.png"),
+                    "last": str(kept / "after_00.png"),
+                    "pads": [{"truth": "finished"}],
+                }
+            ]
+        )
+    )
+
+    later = root / DELIVER / "20990101-000000"
+    _played(later / "DELIVER004")
+    (later / "m.course").write_bytes(b"")
+    (later / "deliver.json").write_text(
+        json.dumps(
+            {
+                "rows": [
+                    {
+                        "code": "DELIVER004",
+                        "file": "m.course",
+                        "verdict": "not finished",
+                        "source": "by trail: 1 of 1 trails end outside a goal",
+                    }
+                ]
+            }
+        )
+    )
+    return ["drop_side0", "FTYBCZW3HO", "LEVEL00002", "DATASET003", "DELIVER004"]
+
+
+def test_labelled_runs_are_read_from_the_root_whatever_the_working_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Until s59-t76 every path was relative to the working directory, so from another
+    folder the script found no runs and said nothing. One run under each path it reads:
+    all five are found from another folder, each with files that can be opened from there."""
+    root, elsewhere = tmp_path / "checkout", tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    names = _checkout_with_one_run_per_source(root)
+
+    monkeypatch.chdir(elsewhere)
+    runs = list(labelled_runs(root))
+    assert [r.name for r in runs] == names
+    assert [r.label for r in runs] == [True, True, True, True, False]
+    assert all(r.course.exists() and r.before.exists() and r.last.exists() for r in runs)
+
+    monkeypatch.chdir(root)
+    assert list(labelled_runs(root)) == runs
+
+
+@pytest.mark.skipif(not (ROOT / DATASET).exists(), reason="no labelled runs on this machine")
+def test_the_runs_on_this_machine_are_the_same_from_another_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no root given, the root is the checkout this script is in."""
+    monkeypatch.chdir(ROOT)
+    here = list(labelled_runs())
+    monkeypatch.chdir(tmp_path)
+    assert here and list(labelled_runs()) == here

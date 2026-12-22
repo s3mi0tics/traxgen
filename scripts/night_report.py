@@ -18,7 +18,9 @@ of Colby's buckets followed by `goal hidden` or `switch one marble`, s59, read f
 night.json when its round's folder is gone; a stored label `label_corrections` corrects
 is reported corrected and says so, s59-t54), under the codes count a `REPEAT:` line
 for each code two or more of the night's rounds handed out (s59-t28; `--also` folders
-are not rounds), coverage of the placements the search can make, uploads, boots, each
+are not rounds) and one for each build handed out under two or more codes (s59-t75,
+`same_build`; `--also` folders count here), coverage of the placements the search can
+make, uploads, boots, each
 swap wait after three dead boots (s59), the stop reason, and the night's tokens
 (`night_tokens`, from the window's transcripts).
 
@@ -31,13 +33,13 @@ import argparse
 import contextlib
 import json
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 from scripts import night_coverage, night_tokens
-from scripts.label_corrections import Correction, reported_label
+from scripts.label_corrections import Correction, reported_label, reported_marks
 from scripts.night import BOOTED, Outcome, count_uploads, gb, power_words, resolve_path
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 
@@ -99,7 +101,7 @@ def add_code(report: Report, code: str, stored: str, marks: frozenset[str]) -> N
     """One code's label and marks, with its correction applied (s59-t54)."""
     label, fix = reported_label(code, stored)
     report.codes[code] = label
-    report.marks[code] = (marks | {GOAL_HIDDEN}) if fix and fix.goal_hidden else marks
+    report.marks[code] = reported_marks(marks, fix)
     if fix:
         report.corrected[code] = fix
 
@@ -111,9 +113,9 @@ def code_line(report: Report, code: str, label: str) -> str:
     return f"{code}  {label}{night_coverage.mark_words(report.marks[code])}{note}"
 
 
-def add_codes(report: Report, manifest: dict) -> None:
-    """The folder's handed-out codes, each once; a code's label and marks are its first
-    sighting's."""
+def add_codes(report: Report, manifest: dict, stamp: str) -> None:
+    """The handed-out codes of the deliver folder named `stamp`, each once; a code's
+    label and marks are its first sighting's."""
     unverified = set(manifest.get("unverified", []))
     marked = night_coverage.mark_lists(manifest)
     rows = {r.get("code"): r for r in manifest.get("rows", [])}
@@ -126,8 +128,43 @@ def add_codes(report: Report, manifest: dict) -> None:
             # A row whose route cannot be read still counts as a code.
             with contextlib.suppress(KeyError, ValueError, TypeError):
                 report.courses.append(night_coverage.HandedOut(
-                    code, "", manifest.get("palette"), night_coverage.route_of(rows[code]),
+                    code, stamp, manifest.get("palette"), night_coverage.route_of(rows[code]),
                     report.codes[code], report.marks[code]))
+
+
+def same_build(
+    courses: Iterable[night_coverage.HandedOut],
+) -> list[list[night_coverage.HandedOut]]:
+    """The handed-out courses that are one build under two or more codes (s59-t75), in
+    the order the report reads them: the rounds, then the `--also` folders.
+
+    deliver titles a course by its index in the round, so one route picked at two
+    indexes is two files and two share codes, which the code's own `REPEAT:` line cannot
+    see. A build here is what a deliver.json row holds of the course: its tiles (kind,
+    cell, turn) and its rails (the piece each leaves, direction, drop), as
+    `night_coverage.route_of` reads them, compared exactly: one cell, turn or rail apart
+    is another build. A row does not hold where a level stands, and a rail-fed level can
+    stand at more than one centre under the same tiles and rails, so two such courses
+    read as one build. A code whose row cannot be read has no build and is never flagged.
+    """
+    by_build: dict[tuple[object, object], list[night_coverage.HandedOut]] = {}
+    for course in courses:
+        by_build.setdefault((course.route.tiles, course.route.rails), []).append(course)
+    return [twins for twins in by_build.values() if len(twins) > 1]
+
+
+def same_build_line(
+    twins: list[night_coverage.HandedOut], rounds_of: Mapping[str, set[int]],
+) -> str:
+    """`REPEAT: the same tiles and rails under N codes: CODE (round 1), CODE (round 3)`.
+    A code from an `--also` folder has no round and says `also <folder>`."""
+    def where(course: night_coverage.HandedOut) -> str:
+        rounds = sorted(rounds_of.get(course.code, ()))
+        if not rounds:
+            return f"also {course.stamp}"
+        return ("rounds " if len(rounds) > 1 else "round ") + ", ".join(map(str, rounds))
+    return (f"REPEAT: the same tiles and rails under {len(twins)} codes: "
+            + ", ".join(f"{c.code} ({where(c)})" for c in twins))
 
 
 def why(r: dict) -> str:
@@ -251,7 +288,7 @@ def build(night_folder: Path, also: list[Path], *, wanted: Callable[[], set] | N
         rep.boots += folder.booted
     for folder in folders:
         if folder.manifest is not None:
-            add_codes(rep, folder.manifest)
+            add_codes(rep, folder.manifest, folder.path.name)
     # A round's folder that is gone still has its codes, and since s59 their marks, in
     # night.json.
     for h in night.get("handed_out", []):
@@ -268,6 +305,7 @@ def build(night_folder: Path, also: list[Path], *, wanted: Callable[[], set] | N
                + (f"; {len(rep.corrected)} corrected" if rep.corrected else "") + ")")
     out += [f"REPEAT: {code} handed out in rounds {', '.join(map(str, sorted(rounds)))}"
             for code, rounds in rounds_of.items() if len(rounds) > 1]
+    out += [same_build_line(twins, rounds_of) for twins in same_build(rep.courses)]
     out += [code_line(rep, code, lab) for code, lab in ordered]
     out.append(coverage_line(rep.courses, wanted))
     out.append(f"uploads: {rep.uploads} (cap {night.get('upload_cap', '?')})")

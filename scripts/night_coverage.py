@@ -57,7 +57,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from scripts.label_corrections import Correction, reported_label
+from scripts.label_corrections import GOAL_HIDDEN, Correction, reported_label, reported_marks
 from traxgen.__main__ import SETS
 from traxgen.boards import STANDARD_SQUARE
 from traxgen.hex import HexVector
@@ -78,7 +78,8 @@ UNVERIFIED = FinishLabel.UNVERIFIED_VALID.value
 # goal (s59-t3). `switch_one_marble`: the checker's mark on a course its narrowed switch
 # guard let back in (`TrackVerdict.switch_one_marble`, s59-t5). A file written before a
 # mark existed lacks its key, which reads as unmarked. The value is what a report prints.
-GOAL_HIDDEN = "goal_hidden"
+# `GOAL_HIDDEN`'s key is defined in `label_corrections` (s59-t75), whose `reported_marks`
+# adds it to a corrected code; it is imported above and read from here as before.
 SWITCH_ONE_MARBLE = "switch_one_marble"
 MARKS = {GOAL_HIDDEN: "goal hidden", SWITCH_ONE_MARBLE: "switch one marble"}
 
@@ -173,16 +174,13 @@ def handed_out(root: Path, since: str | None = None) -> Iterator[HandedOut]:
         for row in manifest.get("rows", []):
             if row.get("code") in codes:
                 label, fix = reported_label(row["code"], row.get("label", VERIFIED))
-                marks = marks_of(row)
-                if fix is not None and fix.goal_hidden:
-                    marks |= {GOAL_HIDDEN}
                 yield HandedOut(
                     row["code"],
                     stamp,
                     manifest.get("palette"),
                     route_of(row),
                     label,
-                    marks,
+                    reported_marks(marks_of(row), fix),
                     fix,
                 )
 

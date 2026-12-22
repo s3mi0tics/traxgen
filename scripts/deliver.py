@@ -66,6 +66,20 @@ by its label and its marks, as `CODE unverified valid, goal hidden` or
 least `--count` were delivered, 3 when fewer, 5 when the grader failed its own check
 (nothing delivered).
 
+In deliver.json the word `delivered` means two things (s59-t75; nothing is renamed):
+
+- a row's `delivered` is true when the course may be handed out: its label is verified
+  or unverified valid, and its boot's grader did not fail. It says the course
+  qualified. A planted check's record under the grader carries the same flag, and
+  there it must be false;
+- the file's top-level `delivered` list holds the codes that were handed out: the
+  qualifying rows, verified first, cut at `--count`. It is empty when the grader failed.
+
+A row can be true and missing from the list: played, qualified and not handed out. So
+count hand-outs from the list, never from the rows. `night`, `night_report` and
+`night_coverage` read the list. The `unverified` list and each mark's list hold
+handed-out codes only, as the top-level `delivered` list does.
+
 Path: traxgen/scripts/deliver.py
 """
 
@@ -401,6 +415,9 @@ def judge(candidate: Candidate, folder: Path, record: dict[str, object]) -> dict
         "label_burst": labelled.burst,
         GOAL_HIDDEN: labelled.goal_hidden,
         SWITCH_ONE_MARBLE: rules.switch_one_marble,
+        # The row's flag, not a hand-out: true means this label may be handed out.
+        # `hand_out` picks among the true rows, and only the codes it picks go into
+        # deliver.json's top-level `delivered` list (the module docstring, s59-t75).
         "delivered": labelled.label in HANDED_OUT,
     }
 
@@ -512,7 +529,13 @@ def play_and_judge(
 
 
 def hand_out(rows: Sequence[dict[str, object]], count: int) -> list[dict[str, object]]:
-    """The rows to hand out: every delivered row, verified ones first, at most `count`."""
+    """The rows to hand out: every delivered row, verified ones first, at most `count`.
+
+    "Delivered row" is the row's own flag: its label may be handed out. The rows
+    returned are the ones that are handed out, and `main` writes their codes as
+    deliver.json's top-level `delivered` list. A flagged row cut by `count` keeps its
+    flag and is in no list (s59-t75).
+    """
     rank = {label.value: i for i, label in enumerate(HANDED_OUT)}
     picked = [r for r in rows if r["delivered"]]
     return sorted(picked, key=lambda r: rank.get(str(r.get("label")), 0))[:count]
@@ -693,6 +716,9 @@ def main(
                                   play_all=play_all or play_in_one_boot,
                                   controls=not args.no_controls)
     failed = str(grader["grader"]).startswith("failed")
+    # These are the hand-outs, and their codes are the file's top-level `delivered` list
+    # below. It is not the rows whose own `delivered` flag is true: those qualified, and
+    # `hand_out` cut them at `--count`. Readers count hand-outs from this list (s59-t75).
     delivered = [] if failed else hand_out(rows, args.count)
     (out / "deliver.json").write_text(json.dumps(
         {"palette": inventory.name, "count": args.count, **grader, "rows": rows,

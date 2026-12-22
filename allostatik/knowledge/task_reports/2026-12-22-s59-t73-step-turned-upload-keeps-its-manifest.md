@@ -29,7 +29,7 @@
   - Time: about 25 of the 60 minutes (open commit 08:00, fix commit 08:18, then this report).
 - **What changed:** `scripts/probe_step_turned.py` (`publish`, `main`'s `--upload` branch, `HEADS["d"]` and the comment above it) and `tests/test_probe_step_turned.py` (three new tests, one fixture, two helpers, and the existing calls of `publish` moved to its new first argument). Commits `cb826f4` (the failing tests), `e84139c` (the fix), and the commit that adds this close.
 - **Evidence:** every line here is measured unless it says otherwise.
-  - `task_check`: `s59-t73: in scope -- 6 files changed since open commit 83a6cdb, all declared`.
+  - `task_check`: `s59-t73: in scope -- 7 files changed since open commit 83a6cdb, all declared`. The 7 are the 2 files in scope, this report, the ledger, and the open halves of s59-t74 to t76, which sit on this branch's base.
   - `tests/test_probe_step_turned.py` with `-n 0`: 46 passed before the work. With the three new tests and no fix: 3 failed, 46 passed. With the fix: 49 passed.
   - The three failures before the fix, by their assertion:
     - nothing-to-upload run: each of the 4 files had the same sha256 and a new write time, where the test had set the time to 2001.

@@ -1,0 +1,1 @@
+1. **Integration canaries catch what synthetic unit tests miss.** Validating a real parsed fixture (GDZJZA3J3T, unlimited inventory) on every validator-rule commit has caught two real rule bugs that per-rule unit tests passed. Baseline expectation: any new rule ships with the canary green.

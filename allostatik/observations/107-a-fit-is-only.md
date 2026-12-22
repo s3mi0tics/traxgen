@@ -1,0 +1,1 @@
+107. **A fit is only as good as its weakest "drawn".** (candidate, s58) s58-t21 counted two corpus rails as drawn because the app's editor had placed them, and those two set its CELL; they were the two rails the next live board refused (s58-t43, t47).

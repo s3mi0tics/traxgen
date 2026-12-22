@@ -1,0 +1,1 @@
+102. **A check designed on one kind of board needs its counter-case before it ships.** (candidate, s57) On the compact height boards the whole route lies inside one goal's circle, so "the trail head reached the goal" proves nothing there (s57-t21); and on hidden-goal height boards the last frame read 8 of 10 finishes as misses and all 3 misses as finishes. Related to #26 and #87.

@@ -1,0 +1,1 @@
+3. **App-built oracle fixtures are the ground truth of last resort.** Building a course in the real app and fetching its bytes via murmelbahn's `/api/course/{code}/raw` resolves format questions definitively — used for GDZJZA3J3T, 4YCV8JHLX7, and X3WEQ6F296; the last of these broke the rail-model question wide open.

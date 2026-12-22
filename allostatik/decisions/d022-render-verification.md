@@ -1,0 +1,1 @@
+| Render verification | Automated harness + play-button oracle only; manual verification carries no evidentiary weight | Silent Mac→iPhone clipboard failure invalidated a session of manual observations (promoted from the pattern now in `observations.md`) |

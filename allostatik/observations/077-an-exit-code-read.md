@@ -1,0 +1,1 @@
+77. **An exit code read through a pipe is the pipe's.** (candidate, s52) `render_course ... | tail` reported exit 0 on two failed renders and nearly sent a needless fix; the script returns 3, and the s52-t17 report still says 0 (closed reports are not edited). *How to apply:* capture to a file and `echo $?`, or `set -o pipefail`, before believing a status.

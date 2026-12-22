@@ -1,0 +1,16 @@
+# s59-t74 — three probe tools read and record as the rest of the harness does
+
+**Status:** open
+
+## Open (written before the work)
+
+- **Goal:** Three small harness defects named by the audit of 2026-12-22 (rows 2, 3, 4). (a) scripts/height_pieces.py --judge reads a run with pads and goals only, with no relays, drop pieces or hidden-goal test, so on its level boards it calls labelled misses finished (s59-t46). (b) scripts/finish_record.py keeps its own two-tries loop: a bare error string, no notes, no failed_attempts, and keep_evidence gets no exception, so its evidence files lack the error lines boot_cause reads. (c) scripts/measure_goal_points.py measures every goal's trail end from trail.screen_point, so a GOAL_BASIN is measured from the ring point and not from where the basin is drawn. Fix each by calling what the harness already has; change no grader code.
+- **Scope:** `scripts/height_pieces.py`, `tests/test_height_pieces.py`, `scripts/finish_record.py`, `tests/test_finish_record.py`, `scripts/measure_goal_points.py`, `tests/test_measure_goal_points.py`
+- **Budget:** 90 minutes; saved frames only; no emulator, no uploads, no network; one niced process at a time
+- **Done check:**
+  1. *Step:* change only the three scripts and their three test files: height_pieces --judge builds its reading from the course the way scripts/deliver.py and the probe judges do (relays, drop pieces, the hidden-goal test), finish_record retries and records a failed try the way the shared render path does (failed_attempts with the error's type, notes, the exception handed to keep_evidence), measure_goal_points measures a basin from the point the reader uses for a basin
+  2. *True after:* a drawn run on a level board whose only trail ends in a drop piece's column reads no finished verdict from height_pieces --judge; a fake render that fails once and then plays leaves one failed_attempts entry carrying the error's type in finish_record's record, and keep_evidence received the exception; a basin end drawn at the basin's own point measures an offset near 0 in measure_goal_points; every verdict height_pieces --judge gave on its saved non-level boards is unchanged
+  3. *Miss cases:* a test that pins main's trail reader where branch s59-t68's reader differs (that branch is waiting to merge: write the tests so they hold under both, and say in the report how you checked); traxgen/trail.py or traxgen/android.py edited to make a script's job easier; height_pieces' judge output changed on a board with no level; a retry count or a sleep changed in finish_record; a saved record under screenshots/ rewritten
+  4. *Reads:* the three scripts and their tests; how scripts/deliver.py, scripts/probe_step_turned.py and scripts/render_course.py build a reading and record a failed try; traxgen/trail.py's public names (read, not changed); s59-t46's report for the level boards; the saved runs under screenshots/ that height_pieces judges (read-only)
+  5. *Check:* the new tests pass with -n 0; uv run python -m scripts.affected_tests --run passes; height_pieces --judge output on its saved boards diffed before and after, every changed line explained in the report; task_check says in scope
+- **Outcomes declared before any live run:** none, because there is no live run

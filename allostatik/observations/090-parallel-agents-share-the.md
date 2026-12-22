@@ -1,0 +1,1 @@
+90. **Parallel agents share the scratchpad.** (candidate, s55) Another task overwrote s55-t40's scratch `patch.py` mid-run. *How to apply:* every agent's scratch file carries its task id (adopted from the third wave on).

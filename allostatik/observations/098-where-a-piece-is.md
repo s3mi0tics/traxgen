@@ -1,0 +1,1 @@
+98. **Where a piece is drawn is not where a marble stops on it.** (candidate, s57) A goal rail at rotation 1 is drawn about (-3, +14) px from its piece-centre point, while finishes on it end near (0, -13) (s57-t1). A map fitted to drawn pieces locates cells, not finishes. Related to #91.

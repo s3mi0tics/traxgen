@@ -765,3 +765,4 @@ TASK-OPEN s59-t71 base=93249d1 scope=scripts/probe_step_sides.py,tests/test_prob
 TASK-CLOSED s59-t71 DONE
 TASK-OPEN s59-t72 base=db5d5b4 scope=scripts/mutation_specs/s30_emulator_lifecycle.py
 TASK-CLOSED s59-t72 DONE
+TASK-OPEN s59-t73 base=f571035 scope=scripts/probe_step_turned.py,tests/test_probe_step_turned.py

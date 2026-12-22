@@ -6,9 +6,14 @@ Path: traxgen/tests/test_finish_record.py
 from __future__ import annotations
 
 import hashlib
+from pathlib import Path
+from typing import Any
 
-from scripts.finish_record import build_cell_course, checked_bytes, live_cells
-from traxgen.android import FINISH_BURST_MIN_PIXELS
+import pytest
+
+import scripts.probe_finish_frames as probe
+from scripts.finish_record import build_cell_course, checked_bytes, live_cells, render_entry
+from traxgen.android import FINISH_BURST_MIN_PIXELS, AdbCommandFailedError
 from traxgen.generator import generate_minimal
 from traxgen.graph import MEASURED_FINISHES, MEASURED_RUNS, ConnectionStatus, start_goal_status
 from traxgen.plates import half_hole_cells
@@ -87,3 +92,41 @@ def test_the_misses_are_exactly_the_goals_on_an_uncompleted_half_hole() -> None:
         plate, local = _goal_local(build_cell_course(cells[(entry.run, entry.direction)]))
         on_half_hole = plate == 0 and len(entry.run.plate_offsets) == 1 and local in halves
         assert entry.finished is not on_half_hole, (entry.share_code, local)
+
+
+# --- rendering one cell: two tries, recorded as the shared play path records them (s59-t74)
+
+
+def test_a_cell_that_plays_on_its_second_try_keeps_the_failed_try(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The failed try is in `failed_attempts` with its error's type and notes, and its
+    exception reaches `keep_evidence`, which writes the header lines `boot_cause` reads.
+    Before s59-t74 the record kept a recovered failure's evidence path and nothing else."""
+    saved: list[tuple[str, BaseException | None]] = []
+
+    def keep(_ctx: object, reason: str, error: BaseException | None = None) -> str:
+        saved.append((reason, error))
+        return f"/evidence/{len(saved)}.txt"
+
+    monkeypatch.setattr(probe, "keep_evidence", keep)
+    error = AdbCommandFailedError(cmd=["/a/adb", "shell", "monkey"], returncode=-1,
+                                  stderr="timeout")
+    error.add_note("the app was not in front")
+    outcomes: list[Exception | None] = [error, None]
+
+    def render(_ctx: object, _code: str, _folder: Path) -> dict[str, object]:
+        outcome = outcomes.pop(0)
+        if outcome is not None:
+            raise outcome
+        return {"placement": "active", "finish": "finished"}
+
+    entry: dict[str, Any] = {"code": "KN6F459ZR3"}
+    render_entry(object(), "control_first", entry, render)  # type: ignore[arg-type]
+
+    assert (entry["attempt"], entry["finish"], "error" in entry) == (2, "finished", False)
+    failed = entry.get("failed_attempts", [])
+    assert [(f["attempt"], f["type"], f["notes"], f["evidence"]) for f in failed] == [
+        (1, "AdbCommandFailedError", ["the app was not in front"], "/evidence/1.txt")
+    ]
+    assert saved == [(f"control_first attempt 1: AdbCommandFailedError: {error}", error)]

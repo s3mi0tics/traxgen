@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -125,6 +126,24 @@ def render_one(ctx: AdbContext, code: str, folder: Path) -> dict[str, object]:
     }
 
 
+def render_entry(
+    ctx: AdbContext, label: str, entry: dict[str, object],
+    render: Callable[[AdbContext, str, Path], dict[str, object]] = render_one,
+) -> None:
+    """Render `entry`'s code into `entry`, with a second try in the same boot (#21)."""
+    from scripts.probe_finish_frames import keep_evidence
+
+    for attempt in (1, 2):
+        try:
+            entry.update(attempt=attempt, **render(ctx, str(entry["code"]), OUT))
+            entry.pop("error", None)
+            break
+        except Exception as exc:  # one bad cell must not cost the others
+            error = f"{type(exc).__name__}: {exc}"
+            reason = f"{label} attempt {attempt}: {error}"
+            entry.update(attempt=attempt, error=error, evidence=keep_evidence(ctx, reason))
+
+
 def main(argv: list[str]) -> int:
     cells = live_cells()
     payloads = {c.label: checked_bytes(c) for c in cells}  # every build checked before any upload
@@ -133,7 +152,6 @@ def main(argv: list[str]) -> int:
         return 0
 
     from scripts.emulator import session
-    from scripts.probe_finish_frames import keep_evidence
     from traxgen.uploader import upload_course_with_retry
 
     OUT.mkdir(parents=True, exist_ok=True)
@@ -150,15 +168,7 @@ def main(argv: list[str]) -> int:
         version = read_app_version(ctx)
         for label, entry in results.items():
             entry["app_version"] = version
-            for attempt in (1, 2):  # a second try in the same boot (#21)
-                try:
-                    entry.update(attempt=attempt, **render_one(ctx, str(entry["code"]), OUT))
-                    entry.pop("error", None)
-                    break
-                except Exception as exc:  # one bad cell must not cost the others
-                    error = f"{type(exc).__name__}: {exc}"
-                    reason = f"{label} attempt {attempt}: {error}"
-                    entry.update(attempt=attempt, error=error, evidence=keep_evidence(ctx, reason))
+            render_entry(ctx, label, entry)
             keys = ("code", "placement", "finish", "finish_sparkles", "finish_peak", "error")
             print(f"{label}: {json.dumps({k: entry.get(k) for k in keys})}", file=sys.stderr)
             out_file.write_text(json.dumps(results, indent=2))

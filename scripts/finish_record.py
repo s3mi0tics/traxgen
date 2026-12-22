@@ -130,18 +130,14 @@ def render_entry(
     ctx: AdbContext, label: str, entry: dict[str, object],
     render: Callable[[AdbContext, str, Path], dict[str, object]] = render_one,
 ) -> None:
-    """Render `entry`'s code into `entry`, with a second try in the same boot (#21)."""
-    from scripts.probe_finish_frames import keep_evidence
+    """Render `entry`'s code into `entry`: two tries in this boot (#21), recorded as the
+    shared play path records them (`probe_finish_frames.two_tries`, s59-t74). Each failed
+    try is in `failed_attempts` with its error's fields and its evidence file, and the
+    error goes into that file's header, where `boot_cause` reads why the try failed."""
+    from scripts.probe_finish_frames import two_tries
 
-    for attempt in (1, 2):
-        try:
-            entry.update(attempt=attempt, **render(ctx, str(entry["code"]), OUT))
-            entry.pop("error", None)
-            break
-        except Exception as exc:  # one bad cell must not cost the others
-            error = f"{type(exc).__name__}: {exc}"
-            reason = f"{label} attempt {attempt}: {error}"
-            entry.update(attempt=attempt, error=error, evidence=keep_evidence(ctx, reason))
+    code = str(entry["code"])
+    entry.update(two_tries(ctx, label, lambda attempt: render(ctx, code, OUT)))
 
 
 def main(argv: list[str]) -> int:

@@ -54,13 +54,16 @@ OPEN_SIDE_PLAYED = {
     "old": "UNMEASURED", "old_reason": "pieces side by side at heights 5 and 0: unmeasured",
     "new": "VALID", "new_reason": "every route ends in a goal",
 }
-# The second row with its first CURVE turned, by hand, so the pad's marble has no way into
-# it: the pad's only other neighbour is the basin below, so no marble loads. The search
-# builds no such course; it stands in for a course the rule turns INVALID.
+# The second row changed by hand into a refused board's form (`G8N55XYU7J`): the first CURVE
+# moved off the pad's port, so the basin below is the pad's only neighbour, and the basin
+# turned so its side 2 faces the pad. No marble loads. The search builds no such course; it
+# stands in for a course the rule turns INVALID. (Until s59-t77 the CURVE stayed at the
+# port, turned to a wall. No play held that pad form, and it now reads UNMEASURED.)
 NEWLY_INVALID = {
     **OPEN_SIDE_PLAYED,
-    "tiles": [["STARTER", [1, 4], 0], ["CURVE", [2, 3], 0], ["CURVE", [0, 3], 2],
-              ["GOAL_BASIN", [0, 4], 1]],
+    "tiles": [["STARTER", [1, 4], 0], ["CURVE", [2, 1], 1], ["CURVE", [0, 3], 2],
+              ["GOAL_BASIN", [0, 4], 3]],
+    "rails": [[1, 1, 5]],
     "new": "INVALID", "new_reason": "no valid connection to the starter: no marble loads",
 }
 # A flat course no step rule touches: a pad and a goal rail beside it.

@@ -445,11 +445,14 @@ def test_a_finish_run_writes_the_verdict_trail_ends_and_burst_to_its_sidecar(
 def test_an_unjudged_run_with_no_trail_writes_null_trail(
     monkeypatch: pytest.MonkeyPatch, sidecars_in_tmp: Path
 ) -> None:
-    """No course file and a run that never played: the burst's word, and no trail."""
+    """No course file and a run that never played: the burst's word, no trail, and the
+    label `not played`. The reading is the one `judge_finish` returns for it (s59-t34)."""
     import json
 
     def render(code: str, **kwargs: object) -> RenderResult:
-        reading = FinishReading(FinishStatus.UNJUDGED, 0, 5, "the stop square never showed")
+        reading = FinishReading(
+            FinishStatus.UNJUDGED, 0, 5, "the stop square never showed", started=False
+        )
         return RenderResult(Path("s.png"), "active", reading)
 
     monkeypatch.setattr(script, "resolve_context", lambda: object())
@@ -459,6 +462,8 @@ def test_an_unjudged_run_with_no_trail_writes_null_trail(
     assert finish["status"] == "unjudged"
     assert finish["source"] == "run not judged: the stop square never showed"
     assert finish["trail"] is None and finish["burst_disagrees"] is False
+    assert finish["label"] == "not played"
+    assert finish["label_reason"] == "play never started: the stop square never showed"
 
 
 def test_the_cli_stops_before_boot_on_a_course_file_it_cannot_read(

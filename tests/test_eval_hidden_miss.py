@@ -177,6 +177,21 @@ def test_under_cannot_tell_the_rules_decide_a_hidden_miss(seen, rules, want) -> 
     assert trail.label_run(reading, BURST, placement="active", rules=rules).label is want
 
 
+# --- The table ------------------------------------------------------------------------
+
+
+def test_a_table_row_holds_one_count_per_label_in_the_enums_order() -> None:
+    """`not played` (s59-t26) made the row four counts while its type still said three.
+    The row follows `trail.FinishLabel`: one count per label, so a new label widens it."""
+    table = ehm.Table()
+    for n, label in enumerate(trail.FinishLabel, start=1):
+        table.counts[(Rule.TODAY, True, label.value)] = n
+    row = table.row(Rule.TODAY, True)
+    assert len(row) == len(trail.FinishLabel)
+    assert row == tuple(range(1, len(trail.FinishLabel) + 1))
+    assert table.row(Rule.TODAY, False) == (0,) * len(trail.FinishLabel)
+
+
 # --- The search -----------------------------------------------------------------------
 
 

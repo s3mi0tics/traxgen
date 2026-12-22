@@ -37,7 +37,7 @@ from datetime import datetime
 from pathlib import Path
 
 from scripts import night_coverage, night_tokens
-from scripts.label_corrections import Correction, reported_label
+from scripts.label_corrections import Correction, reported_label, reported_marks
 from scripts.night import BOOTED, Outcome, count_uploads, gb, power_words, resolve_path
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 
@@ -99,7 +99,7 @@ def add_code(report: Report, code: str, stored: str, marks: frozenset[str]) -> N
     """One code's label and marks, with its correction applied (s59-t54)."""
     label, fix = reported_label(code, stored)
     report.codes[code] = label
-    report.marks[code] = (marks | {GOAL_HIDDEN}) if fix and fix.goal_hidden else marks
+    report.marks[code] = reported_marks(marks, fix)
     if fix:
         report.corrected[code] = fix
 

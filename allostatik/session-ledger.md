@@ -766,3 +766,4 @@ TASK-CLOSED s59-t71 DONE
 TASK-OPEN s59-t72 base=db5d5b4 scope=scripts/mutation_specs/s30_emulator_lifecycle.py
 TASK-CLOSED s59-t72 DONE
 TASK-OPEN s59-t73 base=f571035 scope=scripts/probe_step_turned.py,tests/test_probe_step_turned.py
+TASK-OPEN s59-t74 base=83a6cdb scope=scripts/height_pieces.py,tests/test_height_pieces.py,scripts/finish_record.py,tests/test_finish_record.py,scripts/measure_goal_points.py,tests/test_measure_goal_points.py

@@ -769,3 +769,4 @@ TASK-OPEN s59-t73 base=f571035 scope=scripts/probe_step_turned.py,tests/test_pro
 TASK-OPEN s59-t74 base=83a6cdb scope=scripts/height_pieces.py,tests/test_height_pieces.py,scripts/finish_record.py,tests/test_finish_record.py,scripts/measure_goal_points.py,tests/test_measure_goal_points.py
 TASK-OPEN s59-t75 base=6db91c3 scope=scripts/deliver.py,tests/test_deliver.py,scripts/night_report.py,tests/test_night_report.py,scripts/night_coverage.py,tests/test_night_coverage.py,scripts/label_corrections.py,tests/test_label_corrections.py,README.md
 TASK-OPEN s59-t76 base=df990e9 scope=traxgen/android.py,scripts/render_course.py,tests/test_render_finish.py,scripts/eval_hidden_miss.py,tests/test_eval_hidden_miss.py,scripts/score_trail_maps.py,tests/test_score_trail_maps.py
+TASK-CLOSED s59-t73 DONE

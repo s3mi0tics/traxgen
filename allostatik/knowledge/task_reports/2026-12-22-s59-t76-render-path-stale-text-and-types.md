@@ -1,0 +1,16 @@
+# s59-t76 — stale text, a wrong type and working-directory paths on the render path, with no behaviour change
+
+**Status:** open
+
+## Open (written before the work)
+
+- **Goal:** Small broken windows named by the audit of 2026-12-22 (rows 8, 9, 10, 13, 18, 19), none of which changes what any tool decides. (a) tests/test_render_finish.py builds a never-started reading without started=False, so the fixture no longer matches what judge_finish returns (s59-t34). (b) scripts/eval_hidden_miss.py's Table.row is typed as three ints behind a type-ignore and returns four counts. (c) scripts/render_course.py's text still says three labels; there are four. (d) traxgen/android.py: load_course's docstring still lists an error the stillness wait now rules out; SETTLE_SECONDS is used by nothing and its comment says the campaigns still sleep it; one comment says the AVD renders in software. (e) scripts/score_trail_maps.py reads its paths relative to the working directory, so a run from a worktree counts fewer labelled runs without saying so (s59-t4).
+- **Scope:** `traxgen/android.py`, `scripts/render_course.py`, `tests/test_render_finish.py`, `scripts/eval_hidden_miss.py`, `tests/test_eval_hidden_miss.py`, `scripts/score_trail_maps.py`, `tests/test_score_trail_maps.py`
+- **Budget:** 60 minutes; no emulator, no uploads, no network; one niced process at a time
+- **Done check:**
+  1. *Step:* traxgen/android.py changes in comments and docstrings only, plus the removal of SETTLE_SECONDS if and only if a search of the whole repo (tests, scripts, mutation specs) shows no code reads it; scripts/render_course.py changes one line of text; the fixture carries started=False; Table.row's type says what it returns and the type-ignore is gone; score_trail_maps finds its files from the repo's root whatever the working directory
+  2. *True after:* the full affected-tests list passes; every mutation spec under scripts/mutation_specs/ that names a line of traxgen/android.py still finds its line (run the specs' own test); score_trail_maps' labelled_runs() gives the same count from the repo root and from another working directory; len(row) equals the number of trail.FinishLabel values in a test; the removed constant, if removed, has no reader left, and the tests that assert the sweeps do not import it still pass
+  3. *Miss cases:* a code line of traxgen/android.py changed other than the unused constant (judge_finish, the waits and the taps are the grader's and the harness's measured parts); a timing, a tolerance or a signature touched; a mutation spec left pointing at a line that no longer exists; score_trail_maps' labels changed (four are known false by eye and wait on Colby's call on branch s59-t68; leave them)
+  4. *Reads:* traxgen/android.py lines 95 to 135, 1700 to 1775 and 2030 to 2040; scripts/render_course.py near line 175; tests/test_render_finish.py near line 452; scripts/eval_hidden_miss.py lines 190 to 205; scripts/score_trail_maps.py lines 70 to 90; scripts/mutation_specs/
+  5. *Check:* uv run python -m scripts.affected_tests --run passes; ruff check . passes; git diff on traxgen/android.py read line by line in the report as comment, docstring or the one constant; task_check says in scope
+- **Outcomes declared before any live run:** none, because there is no live run

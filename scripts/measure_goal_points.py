@@ -77,7 +77,8 @@ DRAWN_PAIRS = (
 
 @dataclass(frozen=True)
 class GoalEnd:
-    """One trail end and the goal nearest it, as an offset from that goal's cell point."""
+    """One trail end and the goal nearest it, as an offset from the point the reader
+    measures that goal from (`TrailLayout.goal_point`: a basin where it is drawn)."""
 
     run: str
     label: bool  # the run's label: True, finished
@@ -183,7 +184,6 @@ def collect(runs: Iterable[Run], m: ReaderMap = PIECE_CENTRE) -> dict[str, list[
             for t in placed_tiles(course)
             if t.kind in trail.GOALS
         }
-        high = dict(layout.heights)
         catch = dict(layout.catches)
         columns = [trail.drop_column(c, h) for c, h in layout.drops]
         reading = trail.judge_trail(run.before.read_bytes(), run.last.read_bytes(), layout)
@@ -194,7 +194,7 @@ def collect(runs: Iterable[Run], m: ReaderMap = PIECE_CENTRE) -> dict[str, list[
         for e in reading.ends:
             if e.end is None or e.goal is None:
                 continue
-            gx, gy = trail.screen_point(e.goal, high.get(e.goal, 0))
+            gx, gy = layout.goal_point(e.goal)
             ends.append(
                 GoalEnd(
                     name,

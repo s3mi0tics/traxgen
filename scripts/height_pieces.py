@@ -32,6 +32,7 @@ from scripts.probe_rails import PLATES, raised
 from traxgen.android import DEFAULT_SCREENSHOT_DIR, placement_of
 from traxgen.domain import (
     CellConstructionData,
+    Course,
     LayerConstructionData,
     PillarConstructionData,
     RailConstructionData,
@@ -270,28 +271,49 @@ GENEROUS = replace(
 )
 
 
-def judge_run(course, run: Path) -> tuple[bool | None, str]:
-    """Finished when the launch pad's trail ends in the GOAL_BASIN; None when no trail."""
+def judge_run(course: Course, run: Path) -> tuple[bool | None, str]:
+    """The verdict on one saved run, and the words `--judge` prints for it.
+
+    A board with a level is read from its course, as a played course is (`trail.read_run`,
+    s59-t74): the CATCH is a second origin, a trail ending in the drop piece's column is
+    handed on, and a goal the camera cannot see is no verdict. By pads and basins alone
+    the three labelled misses read finished (s59-t46): a bounced trail ends at the drop
+    piece, which is drawn inside the basin's reach.
+
+    A board with no level keeps the pads-and-basins reading: finished when the launch
+    pad's trail ends in the GOAL_BASIN, None when no trail. The reader refuses a CATCH fed
+    from beside, so the two `catch_*` boards have no other reading.
+    """
     from PIL import Image
 
     from traxgen.heights import tile_heights
-    from traxgen.trail import read
+    from traxgen.trail import LEVEL_RADIUS, read, read_run
 
     meta = json.loads((run / "frames.json").read_text())
     if "error" in meta or not meta.get("frames"):
-        return None, f"no run ({meta.get('error', 'no frames')})"
+        return None, f"no trail (no run ({meta.get('error', 'no frames')}))"
+    frames = int(meta["frames"])
+    placement = f"placement {placement_of(meta)}"
+    if any(layer.layer_kind in LEVEL_RADIUS for layer in course.layer_construction_data):
+        shots = [(run / f"after_{i:02d}.png").read_bytes() for i in range(frames)]
+        reading = read_run((run / "before.png").read_bytes(), shots, course)
+        where = "; ".join(f"{e.pad} {e.distance_px}px from {e.goal}"
+                          for e in reading.ends if e.end is not None) or "no trail"
+        word = {None: "unread", True: "finished", False: "not finished"}[reading.finished]
+        return reading.finished, f"{word} ({placement}, {reading.reason}; {where})"
     found = list(tile_heights(course))
     pads = [(f"pad {c[0]},{c[1]}", c) for k, c, _ in found if k is K.STARTER]
     goals = [c for k, c, _ in found if k is K.GOAL_BASIN]
     heights = [(c, h) for k, c, h in found if k in (K.STARTER, K.GOAL_BASIN) and h]
     ends = read(Image.open(run / "before.png"),
-                Image.open(run / f"after_{int(meta['frames']) - 1:02d}.png"), pads, goals, heights,
+                Image.open(run / f"after_{frames - 1:02d}.png"), pads, goals, heights,
                 basins=goals)
     seen = [e for e in ends if e.end is not None]
     where = "; ".join(f"{e.distance_px}px from {e.goal}" for e in seen) or "no trail"
     if not seen:
-        return None, f"placement {placement_of(meta)}, {where}"
-    return all(e.in_goal for e in seen), f"placement {placement_of(meta)}, {where}"
+        return None, f"no trail ({placement}, {where})"
+    finished = all(e.in_goal for e in seen)
+    return finished, f"{'finished' if finished else 'not finished'} ({placement}, {where})"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -310,9 +332,8 @@ def main(argv: list[str] | None = None) -> int:
             if run is None:
                 print(f"{row['name']} {row.get('code')}: no saved run")
                 continue
-            verdict, where = judge_run(parse(data), run)
-            word = {None: "no trail", True: "finished", False: "not finished"}[verdict]
-            print(f"{row['name']} {row['code']}: {word} ({where}); declared {row['declared']}")
+            _, said = judge_run(parse(data), run)
+            print(f"{row['name']} {row['code']}: {said}; declared {row['declared']}")
         return 0
     known = {r["sha256"]: r["code"] for r in (json.loads(manifest.read_text())
              if manifest.exists() else []) if r.get("code")}

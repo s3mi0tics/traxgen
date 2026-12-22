@@ -6,10 +6,10 @@ to them. A *fake* stands in for something slow or outside the test's reach: `fak
 answers for the trail reader, and an upload is a function that only writes down what it was
 sent. *Injection* is how the fake gets in: the function under test takes the real thing as
 an argument with a default (`read=read_one`, `upload=None`), and the test passes its own.
-A *fixture* is setup that pytest runs for every test naming it as an argument: `sent` points
-the probe at a temporary folder and swaps in the fake upload, so a test that runs the whole
-command (`main`) cannot touch the saved manifest or the network. `monkeypatch` is pytest's
-own fixture for such a swap, and it undoes the swap when the test ends.
+A *fixture* is setup that pytest runs for every test naming it as an argument: `uploaded`
+points the probe at a temporary folder and swaps in the fake upload, so a test that runs the
+whole command (`main`) cannot touch the saved manifest or the network. `monkeypatch` is
+pytest's own fixture for such a swap, and it undoes the swap when the test ends.
 """
 
 from __future__ import annotations
@@ -155,18 +155,19 @@ def test_publish_uploads_each_course_once_and_never_a_refused_one(
         sent.append(data)
         return f"NEWCODE{len(sent):03d}"
 
-    dry, files = pst.publish({})
+    dry, files = pst.publish([])
     assert sent == [] and [row["code"] for row in dry] == [None, None, None]
     assert all(not row["wrong"] and row["checker"] in ("valid", "invalid") for row in dry)
-    rows, _ = pst.publish({dry[0]["sha256"]: "KEPTCODE01"}, upload,
+    rows, _ = pst.publish([{**dry[0], "code": "KEPTCODE01"}], upload,
                           lambda rows, files: saves.append([r["code"] for r in rows]))
     assert [row["code"] for row in rows] == ["KEPTCODE01", "NEWCODE001", "NEWCODE002"]
-    assert sent == [files[dry[1]["file"]], files[dry[2]["file"]]] and len(saves) == 2
+    assert sent == [files[dry[1]["file"]], files[dry[2]["file"]]]
+    assert saves == [["KEPTCODE01", "NEWCODE001", None], ["KEPTCODE01", "NEWCODE001", "NEWCODE002"]]
     assert all(b"traxgen" not in data for data in files.values())  # no project name goes out
-    rows, _ = pst.publish({row["sha256"]: row["code"] for row in rows}, upload)
+    rows, _ = pst.publish(rows, upload)
     assert len(sent) == 2
     monkeypatch.setattr(pst, "crowded", lambda course: ["a goal under its pad"])
-    rows, _ = pst.publish({}, upload)
+    rows, _ = pst.publish([], upload)
     assert len(sent) == 2 and all(row["code"] is None and row["wrong"] for row in rows)
 
 
@@ -174,9 +175,9 @@ LONG_AGO = 10**18  # 2001, in nanoseconds: a time no write in a test can stamp
 
 
 @pytest.fixture
-def sent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[bytes]:
+def uploaded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[bytes]:
     """`main` pointed at an empty temporary folder, with an upload that only writes down what
-    it was sent and answers MADEUP001, MADEUP002 and so on. The list is what was sent."""
+    it was sent and answers MADEUP001, MADEUP002 and so on. The list is what it was sent."""
     monkeypatch.setattr(pst, "OUT_DIR", tmp_path / "step_turned")
     monkeypatch.setattr(pst, "MANIFEST", tmp_path / "step_turned" / "manifest.json")
     sent: list[bytes] = []
@@ -204,15 +205,15 @@ def aged(folder: Path) -> dict[str, tuple[str, int]]:
 
 
 def test_upload_saves_each_new_code_and_a_run_with_nothing_to_upload_writes_nothing(
-    sent: list[bytes], monkeypatch: pytest.MonkeyPatch
+    uploaded: list[bytes], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Catches a first upload that does not save its code, and a run that uploads nothing yet
     # writes the manifest or a course file again, even with the bytes it already held.
     assert pst.main(["--upload"]) == 0
     rows = json.loads(pst.MANIFEST.read_text())["courses"]
     assert [row["code"] for row in rows] == ["MADEUP001", "MADEUP002", "MADEUP003"]
-    assert [(pst.OUT_DIR / row["file"]).read_bytes() for row in rows] == sent
-    assert [row["sha256"] for row in rows] == [hashlib.sha256(d).hexdigest() for d in sent]
+    assert [(pst.OUT_DIR / row["file"]).read_bytes() for row in rows] == uploaded
+    assert [row["sha256"] for row in rows] == [hashlib.sha256(d).hexdigest() for d in uploaded]
 
     def refuse(data: bytes) -> tuple[str, int]:
         raise AssertionError("every course has a code: nothing may be uploaded")
@@ -224,7 +225,7 @@ def test_upload_saves_each_new_code_and_a_run_with_nothing_to_upload_writes_noth
 
 
 def test_a_board_that_builds_other_bytes_keeps_its_stored_code_and_file(
-    sent: list[bytes], capsys: pytest.CaptureFixture[str]
+    uploaded: list[bytes], capsys: pytest.CaptureFixture[str]
 ) -> None:
     # Catches a stored code or its uploaded file lost once the board builds other bytes, that
     # board uploaded a second time, and a course with no code yet left without one.
@@ -239,7 +240,7 @@ def test_a_board_that_builds_other_bytes_keeps_its_stored_code_and_file(
     capsys.readouterr()
     refused = pst.main(["--upload"])
     said = capsys.readouterr().out.splitlines()
-    assert len(sent) == 3 and as_found(pst.OUT_DIR) == before
+    assert len(uploaded) == 3 and as_found(pst.OUT_DIR) == before
     assert said[0].startswith("valid-07-turn180: ") and said[0].endswith("; code None")
     assert said[1].startswith("  board: the manifest holds code MADEUP001 for other bytes ")
     assert held[0]["sha256"] in said[1] and held[0]["file"] in said[1]
@@ -248,7 +249,7 @@ def test_a_board_that_builds_other_bytes_keeps_its_stored_code_and_file(
     held[1] = {**held[1], "code": None}
     pst.MANIFEST.write_text(json.dumps({"courses": held}))
     assert pst.main(["--upload"]) == 2
-    assert sent[3:] == [(pst.OUT_DIR / held[1]["file"]).read_bytes()]
+    assert uploaded[3:] == [(pst.OUT_DIR / held[1]["file"]).read_bytes()]
     assert json.loads(pst.MANIFEST.read_text())["courses"] == [
         held[0], {**held[1], "code": "MADEUP004"}, held[2]]
     assert (pst.OUT_DIR / held[0]["file"]).read_bytes() == was
@@ -342,7 +343,7 @@ def test_the_turned_judge_prints_each_run_then_alike_then_the_outcomes(
     # Catches runs reported alike without both being read, a missing outcome line, and a
     # board whose goal is hidden counted as a reading.
     rows = [{**row, "code": code} for row, code in
-            zip(pst.publish({})[0], ("TURNED0001", "TURNED0002", "TURNED0003"), strict=True)]
+            zip(pst.publish([])[0], ("TURNED0001", "TURNED0002", "TURNED0003"), strict=True)]
     frames = tmp_path / "frames"
     on_disk(frames, "TURNED0001/run_1", "TURNED0001/run_2", "TURNED0002/run_1",
             "TURNED0002/run_2", "TURNED0003/run_1")
@@ -376,7 +377,7 @@ def test_three_runs_that_differ_are_still_d_and_its_line_promises_no_deciding_pl
     # Catches a majority taken from three runs, and an outcome line that says a further play
     # decides when the judge lets none decide. The runs are XTTLUL934M's as played: two read
     # as misses, then one as a finish.
-    rows = [{**row, "code": f"TURNED000{n}"} for n, row in enumerate(pst.publish({})[0], 1)]
+    rows = [{**row, "code": f"TURNED000{n}"} for n, row in enumerate(pst.publish([])[0], 1)]
     frames = tmp_path / "frames"
     on_disk(frames, "TURNED0001", "TURNED0001/run_1", "TURNED0001/run_2")
     read = fake_reader({"TURNED0001": M, "TURNED0001/run_1": M, "TURNED0001/run_2": F})
@@ -468,7 +469,7 @@ def test_the_plan_names_only_codes_in_the_two_manifests() -> None:
     turned = json.loads(pst.MANIFEST.read_text())["courses"]
     drawn = json.loads(sample.MANIFEST.read_text())["courses"]
     assert list(rounds[0].probe) == [row["code"] for row in turned]
-    assert [row["sha256"] for row in turned] == [row["sha256"] for row in pst.publish({})[0]]
+    assert [row["sha256"] for row in turned] == [row["sha256"] for row in pst.publish([])[0]]
     assert [code for r in rounds[1:] for code in r.probe] == [row["code"] for row in drawn]
 
 

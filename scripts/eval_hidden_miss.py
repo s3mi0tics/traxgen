@@ -195,10 +195,9 @@ class Table:
         for r in RULES:
             self.counts[(r, s.case.label, s.labels[r].label.value)] += 1
 
-    def row(self, rule: Rule, truth: bool) -> tuple[int, int, int]:
-        return tuple(
-            self.counts[(rule, truth, lab.value)] for lab in trail.FinishLabel
-        )  # type: ignore[return-value]
+    def row(self, rule: Rule, truth: bool) -> tuple[int, ...]:
+        """One count per `trail.FinishLabel`, in the enum's order."""
+        return tuple(self.counts[(rule, truth, lab.value)] for lab in trail.FinishLabel)
 
     def misses_out(self, rule: Rule) -> int:
         return sum(self.counts[(rule, False, v)] for v in HANDED)

@@ -104,33 +104,13 @@ WAITS = {
 # a row. The screenshot from 2026-09-14 settled why: nine of the share code's
 # ten characters were already in the field when the command was killed, so
 # injection was running at roughly a character a second and had simply not
-# finished. That rate is a property of a slow device -- this AVD renders in
-# software -- not of anything here, so the bound is set generously rather than
-# tuned to the measurement. The asymmetry is the argument: overshooting costs a
-# slower failure, undershooting costs the entire run, which it did three times.
+# finished. That rate was a property of a slow device -- the AVD rendered in
+# software then; since s36 the boot passes `-gpu host` and refuses a software
+# renderer (D081) -- not of anything here, so the bound is set generously rather
+# than tuned to the measurement. The asymmetry is the argument: overshooting
+# costs a slower failure, undershooting costs the entire run, which it did three
+# times.
 TEXT_ENTRY_TIMEOUT = 60.0
-
-# How long the Unity app needs after a force-stop-and-relaunch before it will
-# drive. Measured during the 2026-08-10 queue work; a cold splash needs real
-# time and 8s was demonstrably not enough (2026-08-07).
-#
-# Defined in `scripts/run_sweep_queue.py` from 2026-08-10, and imported from
-# there by `scripts/probe_plate_membership.py` as of ba41b2f (s21, 2026-08-21).
-# That put a fact about the *app* inside a script, and left the library-level
-# `reset_first` below unable to reach it without traxgen importing from scripts
-# -- the dependency arrow backwards. Moved here 2026-08-23 (s23); both scripts
-# now import it from the library.
-#
-# 2026-09-07 (s32): SUPERSEDED on the reset path. On a cold boot of app 2.8 the
-# splash cleared between 40s and 50s after launch -- measured, one frame every
-# 10s -- so 35s put every tap of a render onto the splash and the *later* taps
-# onto the main menu at coordinates meant for other screens, which is how a
-# render ends on the build tutorial (the 2026-08-25 refused screen, and again
-# 2026-09-06). `reset_to_main_menu` now waits for the menu to be *recognised*
-# (`wait_for_main_menu` below) instead of sleeping a number. The constant stays
-# because the campaign scripts still sleep it after their own reset; those
-# sleeps are now redundant and retire with the harness extraction.
-SETTLE_SECONDS = 35.0
 
 # Ceiling and cadence for `wait_for_main_menu`. 90s is twice the slowest
 # arrival measured (50s, cold boot, app 2.8); 2s polls cost one screencap each.
@@ -1708,9 +1688,10 @@ def load_course(
     - `UiConditionTimeout` when a poll runs out (s58-t12): the share link's
       dialog never appeared, or the course never held still on a frame that
       is not near-white. Each names its step and saves its last frame beside
-      `out_path`, and nothing is written to `out_path` (s58-t63);
-    - `OracleFrameError` on a mostly near-white frame (a splash or loading
-      screen, 2026-08-07), whether or not the caller wants a placement reading;
+      `out_path`, and nothing is written to `out_path` (s58-t63). A splash or
+      loading screen that never clears (2026-08-07) fails here, whether or not
+      the caller wants a placement reading: the poll counts no mostly
+      near-white frame as still;
     - `RefusedScreenError` on a known dead screen: the build tutorial
       (2026-08-25), or a "Load track" or "Track not found" dialog still up
       after the load (s41-t3, s57-t6). Only the captured frame is checked,
@@ -1719,6 +1700,9 @@ def load_course(
       is still open and the caller cleans up. After a dialog no editor opened,
       so cleanup's taps land on the dialog or the menu, untested live; reset
       to the main menu before a retry.
+
+    `OracleFrameError` is not raised from here since s58-t63: the frame kept is
+    one the poll had already held to the near-white limit.
 
     Each failure leaves the frame on disk for diagnosis. An unknown dead screen
     passes all three: these recognise known ones (see the refused-screens section).
@@ -1766,6 +1750,9 @@ def load_course(
     # taken. It is not proof of what the frame contains, and nothing here can be.
     assert_app_in_foreground(ctx)
 
+    # A backstop only, since s58-t63: the wait above wrote `out_path` itself, from
+    # a frame it had already held to this same limit, so this re-reads those bytes
+    # and cannot raise unless the file changed in between.
     assert_not_near_white(out_path)
 
     # Checked before any reading, because on a refused screen a reading is
@@ -2031,7 +2018,8 @@ def reset_to_main_menu(
     """Force-stop and relaunch the app, then wait until the main menu is on screen.
 
     Returns what the wait measured, so a caller can log how long the app took
-    to come up -- the number that `SETTLE_SECONDS` used to guess.
+    to come up -- the number the fixed 35s settle used to guess (`SETTLE_SECONDS`,
+    which nothing has slept since s57-t19; removed in s59-t76).
     """
     ctx = ctx or resolve_context()
     force_stop(ctx)

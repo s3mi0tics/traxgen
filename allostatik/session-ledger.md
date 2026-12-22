@@ -775,3 +775,4 @@ TASK-OPEN s59-t77 base=2e07a33 scope=traxgen/track_graph.py,tests/test_track_gra
 TASK-OPEN s59-t78 base=d2542fc scope=traxgen/trail.py,tests/test_trail.py,tests/test_probe_twins.py,allostatik/knowledge/docs/s59-hidden-goal-twins.md
 TASK-OPEN s59-t79 base=667c778 scope=scripts/probe_ground_miss.py,tests/test_probe_ground_miss.py,scripts/night_plans/s59-ground-miss.json
 TASK-CLOSED s59-t74 DONE
+TASK-CLOSED s59-t75 DONE

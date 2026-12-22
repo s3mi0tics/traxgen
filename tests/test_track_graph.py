@@ -1354,15 +1354,20 @@ def test_a_played_open_side_course_turned_on_the_board_still_reads_valid() -> No
     assert turned >= 30 * 3
 
 
-def pad_above(low: TileKind, side: int, up: int, *, way_out: str, low_up: int = 0) -> Course:
+def pad_above(
+    low: TileKind, side: int, up: int, *, way_out: str, low_up: int = 0,
+    third: tuple[TileKind, int, int] | None = None,
+) -> Course:
     """A launch pad `up` small stackers up with a `low` piece `low_up` up at its NW port,
     turned so its side `side` faces the pad. `way_out` is how the pad's marble leaves.
     "piece": into a CURVE at the pad's height to its E, then down a rail into a GOAL_BASIN,
-    as in the 12 played open-side courses. "rail": by a rail from the pad itself, E into a
+    as in the 30 played open-side courses. "rail": by a rail from the pad itself, E into a
     GOAL_BASIN, as on the closed step boards. "none": nothing else stands beside the pad, as
     on the 9 refused boards. "closed": a CURVE at the pad's height to its E, its closed side
-    to the pad, so the pad has a piece at another port and still no way out."""
-    from scripts.height_pieces import NW, SE, E, W, build, off, rot_for, starter_rot
+    to the pad, so the pad has a piece at another port and still no way out. `third` puts a
+    piece at the pad's last port, SW: its kind, its own side to the pad, its height. No
+    played open-side course has one there (s59-t77)."""
+    from scripts.height_pieces import NE, NW, SE, SW, E, W, build, off, rot_for, starter_rot
     from scripts.height_pieces import Test as Layout
     from traxgen.route_search import basin_rotation
     from traxgen.track_graph import RAIL_MAX_DROP
@@ -1370,6 +1375,9 @@ def pad_above(low: TileKind, side: int, up: int, *, way_out: str, low_up: int = 
     length = min(n for n, drop in RAIL_MAX_DROP.items() if drop >= up)
     tiles = [(TileKind.STARTER, (0, 0), starter_rot(E), up),
              (low, off(NW), rot_for(side, SE), low_up)]
+    if third is not None:
+        kind, third_side, third_up = third
+        tiles.append((kind, off(SW), rot_for(third_side, NE), third_up))
     rails: tuple[tuple[object, ...], ...] = ()
     if way_out == "piece":
         goal = off(E, *(SE,) * length)
@@ -1441,17 +1449,175 @@ def test_the_played_and_unplayed_open_sides_are_every_open_side_of_the_six_kinds
 def test_inside_the_played_shapes_an_open_side_below_the_pad_is_no_connection(
     low: TileKind, side: int, up: int
 ) -> None:
-    """A made-up course in each of the 30 played shapes (s59-t64, s59-t69): the lower piece
-    on the plate, one of its played sides to the pad, the pad 2 or 5 above it, the pad's
-    marble leaving into a piece at its height. No marble steps down. With nothing else beside
-    the pad no marble loads at all, as on the 9 refused boards."""
+    """A made-up course in each of the 30 played shapes (s59-t64, s59-t69), in the pad form
+    every one of those plays had: the lower piece on the plate, one of its played sides to
+    the pad, the pad 2 or 5 above it, one piece at the pad's height taking its marble, the
+    pad's last port empty. No marble steps down. The pad standing alone above the piece is
+    `test_alone_below_the_pad_only_a_refused_board_s_shape_loads_no_marble` (s59-t77)."""
     course = pad_above(low, side, up, way_out="piece")
     (step,) = plan_unknowns.step_shapes(course)
     assert step.opens and step_key(step) == (low, side, up)
+    assert pad_ports(course) == PLAYED_PAD_FORM
     played = check_course(course)
     assert played.status is TrackStatus.VALID, played
+
+
+# What stands at a launch pad's three ports, sorted: the pad form (s59-t77).
+PadForm = tuple[str, ...]
+EMPTY, RAIL = "empty", "a rail"
+# The one form all 30 plays of an open side below a pad had, from their uploaded bytes
+# (`test_the_played_pad_form_is_the_30_uploaded_courses_own`).
+PLAYED_PAD_FORM: PadForm = ("at its height, takes the marble", "empty", "lower, takes the marble")
+ALONE_PAD_FORM: PadForm = ("empty", "empty", "lower, takes the marble")
+
+
+def pad_ports(course: Course) -> PadForm:
+    """The pad form of `course`, read from the course and each piece's own rule, not from
+    the step rule: per port a rail, nothing, or the piece beside it by its height against
+    the pad's and whether its side to the pad takes a marble in (and it is on its plate)."""
+    from traxgen.plates import is_on_plate
+
+    ((walk, pad),) = plan_unknowns.launched(course)
+    here = (pad.world_pos.y, pad.world_pos.x)
+    form = []
+    for port in sorted(walk.rules[pad.kind](pad, None, walk.board).exits):
+        cell = pad.world_pos.neighbor(port)
+        piece = walk._beside(pad, (cell.y, cell.x))
+        if (here, port) in walk.rails:
+            form.append(RAIL)
+        elif piece is None:
+            form.append(EMPTY)
+        else:
+            rise = walk._height(piece) - walk._height(pad)
+            takes = (is_on_plate(piece.layer_kind, piece.local_pos)
+                     and walk.rules[piece.kind](piece, (port + 3) % 6, walk.board).accepts)
+            form.append(("at its height" if rise == 0 else "higher" if rise > 0 else "lower")
+                        + (", takes the marble" if takes else ", takes none"))
+    return tuple(sorted(form))
+
+
+# A piece at the pad's last port, by what it makes of the pad form: its kind, its own side
+# to the pad, and its height as "low" (on the plate), "level" (the pad's) or "high".
+CROWDS: dict[str, tuple[TileKind, int, str]] = {
+    "a second lower piece, its side closed": (TileKind.GOAL_BASIN, 1, "low"),
+    "a second lower piece, its open side a played one": (TileKind.CROSS, 4, "low"),
+    "a second lower piece, its open side an unplayed one": (TileKind.CROSS, 2, "low"),
+    "a wall at the pad's height": (TileKind.CURVE, 1, "level"),
+    "a second way out at the pad's height": (TileKind.GOAL_BASIN, 0, "level"),
+    "a higher piece, its side closed": (TileKind.CURVE, 1, "high"),
+    "a higher piece, its side open": (TileKind.GOAL_BASIN, 0, "high"),
+}
+
+
+def crowd(name: str, up: int) -> tuple[TileKind, int, int]:
+    kind, side, where = CROWDS[name]
+    return kind, side, {"low": 0, "level": up, "high": up + 2}[where]
+
+
+@SAMPLE_HERE
+@SIDES_HERE
+def test_the_played_pad_form_is_the_30_uploaded_courses_own() -> None:
+    """PLAYED_PAD_FORM, from the bytes that were played (s59-t77): each of the 30 courses
+    PAD_STEP_OPEN_PLAYED cites has the lower piece at one port of the pad, one piece at the
+    pad's height taking the marble at another, the third port empty, and no rail at the pad.
+    The piece at the pad's height was a CURVE, a THREEWAY or a SWITCH_LEFT; the rule does not
+    ask its kind."""
+    cited = set(PAD_STEP_OPEN_PLAYED.values())
+    forms = {row["code"]: pad_ports(course)
+             for row, course in [*uploaded(STEP_SAMPLE), *uploaded(STEP_SIDES)]
+             if row["code"] in cited}
+    assert set(forms) == cited and len(forms) == 30
+    assert set(forms.values()) == {PLAYED_PAD_FORM}, {
+        code: form for code, form in forms.items() if form != PLAYED_PAD_FORM}
+
+
+@pytest.mark.parametrize(("low", "side", "up"), PLAYED_SHAPES, ids=shape_id)
+def test_a_played_shape_is_no_connection_exactly_in_the_played_pad_form(
+    low: TileKind, side: int, up: int
+) -> None:
+    """The guard held to the evidence (s59-t77): over every piece this file can put at the
+    pad's other two ports, the step is read as no connection where the pad form is the one
+    the 30 plays had, and nowhere else. Alone, it is read so only for a refused board's
+    shape. Any other form is an unmeasured step: no play held it."""
+    for way_out in ("piece", "closed", "none"):
+        for name in (None, *CROWDS):
+            third = None if name is None else crowd(name, up)
+            course = pad_above(low, side, up, way_out=way_out, third=third)
+            form, verdict = pad_ports(course), check_course(course)
+            got = (verdict.status, verdict.reason)
+            if form == PLAYED_PAD_FORM:
+                assert verdict.status is TrackStatus.VALID, (way_out, name, verdict)
+            elif form == ALONE_PAD_FORM and (low, side, up) in PAD_STEP_OPEN_REFUSED:
+                assert got == (TrackStatus.INVALID, NO_CONNECTION), (way_out, name, verdict)
+            else:
+                assert got == step_unmeasured(up, 0), (way_out, name, form, verdict)
+
+
+@pytest.mark.parametrize("name", CROWDS)
+@pytest.mark.parametrize(("low", "side", "up"), PLAYED_SHAPES, ids=shape_id)
+def test_a_played_shape_with_a_third_piece_at_the_pad_is_an_unmeasured_step(
+    low: TileKind, side: int, up: int, name: str
+) -> None:
+    """The edges by the pad form (s59-t77), one a test: with the pad's marble leaving into a
+    piece at its height as played, a piece at the pad's last port makes a form no play held.
+    A second lower piece, closed or open; a wall at the pad's height; a second way out; a
+    higher piece. A rule that reads the played table whatever else stands at the pad reads
+    these VALID, and fails here."""
+    course = pad_above(low, side, up, way_out="piece", third=crowd(name, up))
+    assert pad_ports(course) != PLAYED_PAD_FORM
+    verdict = check_course(course)
+    assert (verdict.status, verdict.reason) == step_unmeasured(up, 0), verdict
+
+
+@pytest.mark.parametrize(("low", "side", "up"), PLAYED_SHAPES, ids=shape_id)
+def test_alone_below_the_pad_only_a_refused_board_s_shape_loads_no_marble(
+    low: TileKind, side: int, up: int
+) -> None:
+    """The lower piece the pad's only neighbour (s59-t77). The app refused 9 such boards,
+    which hold 7 of the 30 played shapes: there no marble loads. The other 23 were never
+    played so, and read unmeasured."""
     alone = check_course(pad_above(low, side, up, way_out="none"))
-    assert (alone.status, alone.reason) == (TrackStatus.INVALID, NO_CONNECTION), alone
+    if (low, side, up) in PAD_STEP_OPEN_REFUSED:
+        assert (alone.status, alone.reason) == (TrackStatus.INVALID, NO_CONNECTION), alone
+    else:
+        assert (alone.status, alone.reason) == step_unmeasured(up, 0), alone
+
+
+def test_seven_of_the_played_shapes_are_also_a_refused_board_s() -> None:
+    assert len(set(PAD_STEP_OPEN_PLAYED) & set(PAD_STEP_OPEN_REFUSED)) == 7
+    assert len(set(PAD_STEP_OPEN_PLAYED) - set(PAD_STEP_OPEN_REFUSED)) == 23
+
+
+@pytest.mark.parametrize("name", [n for n in CROWDS if "way out" not in n])
+@pytest.mark.parametrize(
+    ("low", "side", "up"), sorted(PAD_STEP_OPEN_REFUSED, key=lambda s: (s[0].name, s[1], s[2])),
+    ids=shape_id)
+def test_a_refused_board_s_shape_is_read_only_where_the_pad_stands_alone(
+    low: TileKind, side: int, up: int, name: str
+) -> None:
+    """The refused table's edge (s59-t77): on the 9 refused boards nothing else stood at the
+    pad's ports. With any piece at another port and still no way out for the marble (a lower
+    piece, a higher one, a wall at the pad's height) the step is unmeasured. A rule that
+    asks only whether a piece stands at the pad's height reads a lower or a higher neighbour
+    as the refused board, and fails here."""
+    verdict = check_course(pad_above(low, side, up, way_out="none", third=crowd(name, up)))
+    assert (verdict.status, verdict.reason) == step_unmeasured(up, 0), verdict
+
+
+@pytest.mark.parametrize(("up", "low_up"), [(0, 2), (2, 4), (2, 5), (5, 7)])
+@pytest.mark.parametrize("low", OPEN_SIDES, ids=lambda k: k.name)
+def test_a_pad_below_its_neighbour_is_an_unmeasured_step_closed_side_or_open(
+    low: TileKind, up: int, low_up: int
+) -> None:
+    """The step rule is for a pad above its neighbour only (s59-t77): every played step had
+    the pad the higher. A piece standing above the pad's port is unmeasured, whichever side
+    it turns to the pad, with another way out for the pad's marble or none. A rule that reads
+    a pad below its neighbour like a pad above it reads a closed side here as no connection."""
+    for side in range(6):
+        for way_out in ("piece", "none"):
+            verdict = check_course(pad_above(low, side, up, way_out=way_out, low_up=low_up))
+            assert (verdict.status, verdict.reason) == step_unmeasured(up, low_up), (
+                side, way_out, verdict)
 
 
 @pytest.mark.parametrize("up", [2, 5])

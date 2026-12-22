@@ -142,16 +142,31 @@ def test_pad_steps_read_each_step_test_as_its_shape_and_each_control_as_none() -
 
 
 def test_pad_steps_read_every_port_not_only_where_the_walk_stopped() -> None:
-    """A pad 2 up with an open CURVE side at its E port and a closed basin side at its NW
-    port: neither is a connection, so no marble loads (s59-t64), and both are read."""
-    course = build(Layout("two-steps", ((K.STARTER, (0, 0), starter_rot(E), 2),
-                                        (K.CURVE, off(E), rot_for(2, W), 0),
-                                        (K.GOAL_BASIN, off(NW), rot_for(3, SE), 0))))[1]
-    verdict = check_course(course)
+    """A pad 2 up with a closed CURVE side at its E port and a closed basin side at its NW
+    port: neither is a connection, so no marble loads (s59-t64), and both are read.
+
+    With the CURVE's open side 2 to the pad, the pad has a second lower piece at its ports.
+    No play held that pad form, so the open step is unmeasured (s59-t77): the rule reads the
+    closed step alone, and `step_shapes`, which is geometry, still lists both."""
+    def two_steps(curve_side: int) -> Course:
+        return build(Layout("two-steps", ((K.STARTER, (0, 0), starter_rot(E), 2),
+                                          (K.CURVE, off(E), rot_for(curve_side, W), 0),
+                                          (K.GOAL_BASIN, off(NW), rot_for(3, SE), 0))))[1]
+
+    basin = pu.Step(K.STARTER, 2, K.GOAL_BASIN, 0, 3, False)
+    closed = two_steps(1)
+    verdict = check_course(closed)
     assert verdict.status is TrackStatus.INVALID
     assert verdict.reason == "no valid connection to the starter: no marble loads"
-    assert pu.pad_steps(course) == (pu.Step(K.STARTER, 2, K.CURVE, 0, 2, True),
-                                    pu.Step(K.STARTER, 2, K.GOAL_BASIN, 0, 3, False))
+    assert pu.pad_steps(closed) == (pu.Step(K.STARTER, 2, K.CURVE, 0, 1, False), basin)
+
+    mixed = two_steps(2)
+    verdict = check_course(mixed)
+    assert verdict.status is TrackStatus.UNMEASURED
+    assert verdict.reason == "pieces side by side at heights 2 and 0: unmeasured"
+    assert pu.pad_steps(mixed) == (basin,)
+    assert [(s.low, s.opens) for s in pu.step_shapes(mixed)] == [
+        (K.CURVE, True), (K.GOAL_BASIN, False)]
 
 
 def test_each_shape_is_held_by_one_test_and_the_generalize_boards_add_only_new_ones() -> None:

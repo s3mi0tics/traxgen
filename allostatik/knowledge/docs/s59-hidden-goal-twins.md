@@ -587,7 +587,7 @@ A second reviewer read branch `s59-t68` cold. Its four findings held when measur
 - The limit of 62.5 px told no saved miss from a saved finish.
 - This note called the two-marble hole older than the change. Half of it is not.
 
-The reader changed in three places. No saved reading moved (measured). SCAN-SENTENCE Two holes stay open, each pinned by a test whose name starts `test_open_hole`. And one thing no saved run can show: a marble that dropped and then missed on the ground.
+The reader changed in three places. No saved reading moved (measured). Over the 860 saved runs that all three readers read, this reader and `s59-t68`'s differ in no reading, and this reader and main's differ in the same seven. Two holes stay open, each pinned by a test whose name starts `test_open_hole`. And one thing no saved run can show: a marble that dropped and then missed on the ground.
 
 ### What changed in the reader
 
@@ -600,6 +600,8 @@ The reader changed in three places. No saved reading moved (measured). SCAN-SENT
   - Farther: 109.4 px (`AMZOSGFDGO`), 14.4 px outside. Then 110.7 to 218.9 px (76 courses).
   - Why 95. A pad's own trail has started up to 63.8 px from the pad's point on the saved runs (measured: one run of the planted miss `9SJW2ZA42P`; every other within 50.3 px). The CATCH's cell reaches 31.2 px from its point. So a pad up to 95.0 px from a CATCH can start its own trail inside the CATCH's cell.
   - Why not higher. `AMZOSGFDGO`'s pad is 109.4 px from its CATCH, and that twin needs the first rule to read finished.
+  - How much the exact number matters. For a pad 6 to 8 small stackers up and within three cells of the drop piece, the screen map draws it 23.1 to 86.4 px from the CATCH, or 103.7 px and more, and nothing between (computed from the reader's screen map). Any cut in that gap parts the same layouts. A pad on taller stacks can fall in the gap: one 14 up is drawn 95.3 px away.
+- *What it does to the names.* Where a pad is drawn over its CATCH the reader names every trail as main's reader does, because the rename is all the first rule does (inferred from the code, and measured on the ten saved runs it had renamed).
   - The reviewer's own patch cut at 31.2 px. Any cut from 24.4 to 109.4 px gives the same saved readings and names (measured by the reviewer for 31.2 px, here for 95 px). 95 px also covers the 13 saved courses at 74.6 to 86.4 px, should a pad's trail there ever start nearer the CATCH than it has.
 
 **2. The pad's one trail must have gone into the drop piece** (the second rule). When a trail leaves the CATCH and one trail leaves the pads, the rule hands the pad's trail on. It now asks two things of that trail, where it asked one.
@@ -609,7 +611,39 @@ The reader changed in three places. No saved reading moved (measured). SCAN-SENT
 - Neither number is a measured boundary. Both are chosen between saved numbers.
 - Both conditions only take trails away from the rule. So against `s59-t68` this change can turn a finish into a miss, never a miss into a finish (inferred from the code: the new terms are joined to the old one by *and*).
 
-ENDS-TABLE
+**Every saved launch-pad trail that ends 31.2 to 70 px from a drop piece's column** (measured: 28 ends on the 159 saved level runs with a readable layout). Nearer than 31.2 px a trail ends inside the column's band and is handed on by the older rule. "Comes within" is the nearest any pixel of the whole trail comes to the column.
+
+| Run | Ends, px from the column | Comes within, px | What the run is | The second rule |
+|---|---|---|---|---|
+| `K2VFHAFPEO` | 31.5 | 3.7 | Finish. A trail leaves the CATCH. | Hands the trail on |
+| `MH33G5AEOQ` | 31.6 | 5.2 | The same | Hands it on |
+| `3OF3VHZCM5` | 35.3 | 0.0 | The same | Hands it on |
+| `YT4A9TV4UK` | 36.2 | 0.0 | The same | Hands it on |
+| `T4345FD3PA` | 36.8 | 0.0 | The same | Hands it on |
+| `NXES54XAFM` | 41.6 | 0.0 | The same | Hands it on |
+| `OFCZ3TSZ3I` | 32.6 | 32.6 | Miss: the marble bounced back. No trail leaves the CATCH. | Not asked. It would refuse: the trail never came near the column. |
+| `OCAU7YPZEU` | 35.4 | 30.9 | The same | The same |
+| `EPDEPL3OVW` | 42.6 | 42.6 | Miss on a height board, its goal hidden. No trail leaves the CATCH. | The same |
+| `ZIA4EWLDNG` | 45.6 | 45.4 | The same | The same |
+| `OCZBOT8AJ9` | 49.5 | 49.1 | The same | The same |
+| `KYDMT9PMV7`, `9BSC9K42AV`, `8SFIY9OLFT`, `7JOAGFVDRQ`, `E9DENXBUH4`, `HXWKNEYZMK`, `MZUAK96LU6` | 33.4 to 38.3 | 0.0 | Cannot tell, goal hidden. No trail leaves the CATCH. | Not asked |
+| `I4TPQYCJZO` | 48.2 | 0.0 | Finish: one trail from the pad to the goal, and its end is in the goal | Not asked |
+| *The limit, 50 px* | | | | |
+| `VPV5546NC4` | 56.0 | 0.0 | Miss: the trail ran through the drop piece and on. No trail leaves the CATCH. | Not asked. It would refuse: the trail ends too far out. |
+| `JQAOFUC5K8`, two runs | 59.4 and 61.7 | 0.0 | Finish: one trail from the pad to the goal | Not asked |
+| `AE9JFGXT6M`, `FJ3Q3YSONC` | 60.9 and 61.6 | 0.0 | Cannot tell, goal hidden | Not asked |
+| `UYKOZ983K9` | 61.8 | 6.7 | Miss as read (the cannon, above). Two pad trails. | Not asked |
+| `E6YBPSFZ9B` | 62.4 | 7.4 | Cannot tell, goal hidden. Two pad trails. | Not asked |
+| `YR55HFT2AX`, `EASUO3IQKQ` | 65.2 and 69.3 | 0.1 and 7.4 | Finish: one trail from the pad to the goal | Not asked |
+
+What the table says (measured):
+
+- Where a trail *ends* tells no saved miss from a saved finish. Five misses end 32.6 to 49.5 px out, among the six finishes at 31.5 to 41.6 px. No limit on the end can part them.
+- How near the trail *comes* does part them. The six finishes come within 5.2 px, and those five misses no nearer than 30.9 px.
+- The sixth miss, `VPV5546NC4`, went through its drop piece, so only the end's distance can refuse it. It ends 56.0 px out. That is inside the old limit of 62.5 px and outside the new one.
+- Six more ends sit 59.4 to 62.4 px out. 62.5 px is the distance between two cells, so a trail that ends in the next cell ends there. The old limit sat on that cluster.
+- What kept every one of these misses judged, before and now, is that no trail leaves their CATCH. The second rule was never asked about them. The two numbers matter only for a run no one has saved yet: a miss on top with something at the CATCH that reads as a trail.
+- For six of the runs the reader reads the end from part of the trail (the older s55-t70 rule), and the `column_px` it stores is of that part, 31.2 px or more. The table gives the whole trail.
 
 ### What it closes
 
@@ -662,7 +696,21 @@ So c5 with the marble stopping 35 px back rests on the 20 px condition alone. Th
 
 ### What the scan says
 
-SCAN-TABLE
+Every run folder under `screenshots` was read by three readers: main's, `s59-t68`'s and this one (measured). The list of folders was fixed first, so the three read one set: 1012 folders. 860 were read. 113 have no course bytes on disk and 39 have no frames after play. Of the 860, 163 are level runs, over 118 courses, and 697 are flat runs, over 500 courses.
+
+| 860 runs | Main | `s59-t68` | `s59-t78` |
+|---|---|---|---|
+| Reads finished | 623 | 630 | 630 |
+| Reads cannot tell | 157 | 157 | 157 |
+| Reads missed | 80 | 73 | 73 |
+| Goal hidden | 26 | 26 | 26 |
+
+- **Against `s59-t68`'s reader:** no reading differs, no reason text, no frame number, no goal-hidden mark and no end point. Ten runs differ in owner names only. They are the ten above with the pad drawn over its CATCH, and each now reads exactly as main reads it.
+- **Against main's reader:** seven readings differ, each from "1 of 2 trails end outside a goal" to "1 of 1 trails end in a goal". They are the same seven: `AMZOSGFDGO`, `YT4A9TV4UK`, `NXES54XAFM`, `T4345FD3PA`, `K2VFHAFPEO`, `3OF3VHZCM5`, `MH33G5AEOQ`. `label_run` says rejected for each under main's reader and verified under the other two. Seven more runs differ in owner names only: the seven listed under *The reader fix* where the trail on the ground starts at the CATCH, the pad stands clear, and the CATCH now owns it. `AMZOSGFDGO` differs in one end point, as before.
+- **The flat runs:** all 697 read the same under the three readers, in every field.
+- **The planted misses:** 89 runs with frames, 48 of `NEJM79WSO7` and 41 of `9SJW2ZA42P`. All 89 read the same under the three readers, in every field: 48 cannot tell and 41 missed.
+
+These totals are larger than the 773 runs of the earlier scans. This scan takes every run folder and finds the course bytes of more of them, with the second reviewer's finder.
 
 ### The tests
 
@@ -670,4 +718,9 @@ MUTANT-TABLE
 
 ### How to check this
 
-CHECK-LIST
+- The change: `git diff s59-t68 s59-t78 -- traxgen/trail.py`.
+- The drawn cases and the edges: `uv run pytest -n 0 tests/test_trail.py -k "case_a or drawn_over or names_the_catch_only or came_near or ends_near or patch_at or open_hole or ends_in_the_column or below_a_drop or catchs_cell_ends or second_pads or two_trails_out"`.
+- Case A on the saved course and frame: `uv run pytest -n 0 tests/test_trail.py -k played_courses_own_bytes`. It skips on a machine without `screenshots/deliver/20261218-142035`.
+- The three open holes: `uv run pytest -n 0 tests/test_trail.py -k open_hole`. Each passes while the hole is open. A reader that closes one fails its test, and that is the cue to pin the new reading.
+- The saved runs that moved: the commands under *The reader fix* still hold.
+- This task's scripts and their output are in `/private/tmp/claude-501/s/526551741206/scratchpad/t78/`. That folder is temporary. `scan3.py` reads every run with one reader, and `diff3.py` compares the three; `diff3.txt` is its output. `approach.py` walks every trail on the level runs, and `approach_report.txt` and `ends_table.txt` hold the distances quoted here. `repro_before_fix.txt` and `repro_after_fix.txt` are the drawn cases under the three readers. `ablate.txt` is each change switched off alone. `mutants.txt` is the wrong versions. The second reviewer's own scripts are in `/private/tmp/claude-501/s/526551741206/scratchpad/panel-t68-design/`.

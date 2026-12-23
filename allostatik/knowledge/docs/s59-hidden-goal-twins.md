@@ -8,6 +8,8 @@ Update 2026-12-20 (s59-t63): the two reader rules proposed in *What the plan sho
 
 Update 2026-12-21 (s59-t68): a reviewer read that branch and found the second rule too wide. The rule now has a limit, on branch `s59-t68`, not merged. The last section, *What a reviewer found, and the guard*, says what it is, what it costs and what stays open. Three sentences of *The reader fix* are corrected in place and marked, and one edge is added to it.
 
+Update 2026-12-23 (s59-t78): a second reviewer read branch `s59-t68` and found a drawn miss the guard still read finished, and four false or stale statements in this note. The reader changed in three places on branch `s59-t78`, not merged. The last section, *What a second reviewer found*, says what closed, what stays open and what no saved run can show. The sentences it corrects in the two sections before it are marked in place.
+
 Each claim carries a label. *Measured* means a command printed it today. *Inferred* means it follows from the code or from a measured fact. *Guess* means neither.
 
 ## In one paragraph
@@ -328,8 +330,8 @@ A fifth rejected course, `UYKOZ983K9`, also looks like a false miss. The fix doe
 
 A level course draws its marble's path in two stretches. One is on top of the level, from the launch pad into the drop piece. The other is on the ground, from the CATCH to the goal. Only the second says where the marble ended.
 
-1. **Who owns a trail.** A trail that starts at the CATCH belongs to the CATCH, even when a launch pad stands close by. "At the CATCH" means within 31.2 px of where the CATCH is drawn. The reader already uses that measure for "inside a piece's cell". Before, a pad within 140 px took the trail. The CATCH then had no trail, and an older rule (s55-t70, for a pad standing beside its CATCH) read the stretch on top backwards.
-2. **What is handed on.** When a trail leaves the CATCH and exactly one trail leaves the launch pads, the pad's trail is the stretch on top. It is not judged, wherever on the drop piece it ends. Before, it had to end within 31.2 px of the drop piece's column. The reason is that a marble that left the CATCH came down the drop piece. With two or more pad trails on screen the rule does nothing, so a second pad trail is always judged. (Corrected in s59-t68. This said a second marble's trail is always judged. That is false when two marbles' trails are drawn as one. And "wherever it ends" now has a limit. See the last section.)
+1. **Who owns a trail.** A trail that starts at the CATCH belongs to the CATCH, even when a launch pad stands close by. "At the CATCH" means within 31.2 px of where the CATCH is drawn. The reader already uses that measure for "inside a piece's cell". Before, a pad within 140 px took the trail. The CATCH then had no trail, and an older rule (s55-t70, for a pad standing beside its CATCH) read the stretch on top backwards. (Corrected in s59-t78: this holds only where no launch pad is drawn over the CATCH. Where one is, the pad's own trail starts at the CATCH too, and the pad keeps the trail. See the last section.)
+2. **What is handed on.** When a trail leaves the CATCH and exactly one trail leaves the launch pads, the pad's trail is the stretch on top. It is not judged, wherever on the drop piece it ends. Before, it had to end within 31.2 px of the drop piece's column. The reason is that a marble that left the CATCH came down the drop piece. With two or more pad trails on screen the rule does nothing, so a second pad trail is always judged. (Corrected in s59-t68. This said a second marble's trail is always judged. That is false when two marbles' trails are drawn as one. And "wherever it ends" now has a limit. See the section on the guard. Corrected again in s59-t78: the limit is 50 px, and the trail must also have come within 20 px of the column. And "the rule does nothing" does not mean every pad trail is judged: one that ends inside the column's 31.2 px band is still handed on, by the older rule. See the last section.)
 
 No distance was added or changed (measured: `git diff 51de336 s59-t63 -- traxgen/trail.py` touches no constant). The change is 1 line of code in `trail.read` and 5 in `trail.judge_trail`, with their comments.
 
@@ -373,7 +375,7 @@ Three of the four are the better evidence. `K2VFHAFPEO`, `3OF3VHZCM5` and `MH33G
 17 more runs changed only the name of the origin that owns a trail (measured). Their readings, end points and labels are the same. They are of two kinds.
 
 - **7 runs: the name is now right.** The trail on the ground starts at the CATCH and the pad stands 99 to 116 px away. The CATCH now owns it (seen for `EATCBT7X7G`; inferred for the other six from the same numbers). `OQHA62UO8K`, `AQNBHFD6BM`, `EATCBT7X7G`, `EBR8M8C8LL`, `L8QWW8JVYF`, `WDME4JSK3N`, `XM4SVIB2YN`.
-- **10 runs: the launch pad is drawn over its CATCH.** In `C4ATDCL6V2` the pad's raised top is 24 px from the CATCH's point on screen. The pad's own trail then starts inside the CATCH's cell (18 to 29 px from the CATCH, 32 to 50 px from the pad), and the reader now calls it the CATCH's. In three of them it is one trail from pad to goal, so the name matters little (seen for `C4ATDCL6V2`): `C4ATDCL6V2`, `I4TPQYCJZO`, `WWJ8OBU9EK`. In the other seven it is the stretch on top. It ends in the column and is handed on as before, so the name is wrong and the reading is the same: `5G54M37F4X`, `WRHWR4OWJN`, `ASIDD278PF`, `E8ZP22PJBI`, `NNWMTSWNJV`, `B2KXH9WIXV`, `6357KV53OY`.
+- **10 runs: the launch pad is drawn over its CATCH.** In `C4ATDCL6V2` the pad's raised top is 24 px from the CATCH's point on screen. The pad's own trail then starts inside the CATCH's cell (18 to 29 px from the CATCH, 32 to 50 px from the pad), and the reader now calls it the CATCH's. In three of them it is one trail from pad to goal, so the name matters little (seen for `C4ATDCL6V2`): `C4ATDCL6V2`, `I4TPQYCJZO`, `WWJ8OBU9EK`. In the other seven it is the stretch on top. It ends in the column and is handed on as before, so the name is wrong and the reading is the same: `5G54M37F4X`, `WRHWR4OWJN`, `ASIDD278PF`, `E8ZP22PJBI`, `NNWMTSWNJV`, `B2KXH9WIXV`, `6357KV53OY`. (Changed in s59-t78: the reader no longer gives a trail to a CATCH that a pad is drawn over. All ten runs read as main reads them again, names and end points included (measured). The wrong names were not harmless: see the last section.)
 
 **Known misses** (measured). 113 of the runs are runs of a known miss.
 
@@ -417,8 +419,8 @@ This is the weaker proof, as the proposal above said. The fix was made with thes
 - **`UYKOZ983K9`: a second cause, not fixed.** Deliver rejected it as "1 of 2 trails end outside a goal", and it reads the same with the fix (measured). It is a DROP beside its pad, then a CANNON, then a goal rail. A cannon holds a marble of its own. The pad's marble stops in the cannon, and the cannon's marble goes on to the goal (seen: a marble sits at the cannon in `before`, and one sits at the goal rail's closed end in frame 00). So this course has two marbles and two trails by design. The cannon stands where the level's plate ends. The first marble's trail is drawn faint under the plate, and the reader loses it 39 px short of where the second trail starts. It joins pieces up to 12 px apart. So it walks two trails and judges the first one's end, 105.4 px from the goal, as a miss. Neither rule applies: no trail starts at the CATCH, and two trails leave the pad. Inferred: the course finished, and this is a fifth false miss. A fix would be a different rule, about a trail that ends at a cannon. That is a new task. A test now pins this run's reading as it is.
 - **Nothing was played.** The rules were chosen on saved frames, `T4345FD3PA`'s and the twins' among them. The seven runs that moved are the only ones on disk where the fix changes a reading.
 - **No control has a level fed by a rail.** `YT4A9TV4UK` and `NXES54XAFM` are the only rail-fed level twins, and they are one build.
-- **A second marble from the launch pad.** All 98 level course files under `screenshots` have one launch pad, one CATCH and one goal (measured). The reviewer counts 122 level courses with a saved run, the twins among them, and finds no pad with two connected ports in any (measured by the reviewer; this sentence said "98 level courses on disk", corrected in s59-t68). Two pad trails switch the second rule off, and a test on drawn frames holds that. Not shown: a pad with two connected ports whose first marble's two stretches are drawn as one trail. Inferred: the second marble's trail would then be the only pad trail, and it would be handed on. If that marble missed, the trail reading could say finished. `label_run` would still need the rules to call the course VALID.
-- **A launch pad drawn over its CATCH**, the 10 runs above. Inferred: there the two names can be the wrong way round, the stretch on top called the CATCH's and the trail on the ground called the pad's. If the stretch on top ended at the bowl's far rim, it would be judged and read missed, as today, so the fix does not help that shape. For it to read finished wrongly, the stretch on top would have to end inside a goal's circle, with the goal about 63 to 87 px from the drop piece, and the marble would then have to miss on the ground. No run on disk has that.
+- **A second marble from the launch pad.** All 98 level course files under `screenshots` have one launch pad, one CATCH and one goal (measured). The reviewer counts 122 level courses with a saved run, the twins among them, and finds no pad with two connected ports in any (measured by the reviewer; this sentence said "98 level courses on disk", corrected in s59-t68). Two pad trails switch the second rule off, and a test on drawn frames holds that. Not shown: a pad with two connected ports whose first marble's two stretches are drawn as one trail. Inferred: the second marble's trail would then be the only pad trail, and it would be handed on. If that marble missed, the trail reading could say finished. `label_run` would still need the rules to call the course VALID. (Corrected in s59-t78: that is no protection. The rules call a course whose pad has two connected ports VALID when each route ends in a goal, and nothing at the label counts marbles. See the last section.)
+- **A launch pad drawn over its CATCH**, the 10 runs above. Inferred: there the two names can be the wrong way round, the stretch on top called the CATCH's and the trail on the ground called the pad's. If the stretch on top ended at the bowl's far rim, it would be judged and read missed, as today, so the fix does not help that shape. For it to read finished wrongly, the stretch on top would have to end inside a goal's circle, with the goal about 63 to 87 px from the drop piece, and the marble would then have to miss on the ground. No run on disk has that. (Corrected in s59-t78: no saved run has it, but the shape is not far-fetched. A second reviewer drew it on the layout of a course deliver played, `JQAOFUC5K8`, and the reader of `s59-t68` read it finished. The reader no longer renames a trail there. See the last section.)
 - **The stretch on top still read backwards.** With no trail leaving the CATCH, the s55-t70 rule fires as before. `YAKZK3KVA9` and `F5WFRCWE6I` still read missed only through it, by 0.04 and 0.48 px. `WWJ8OBU9EK` still passes with its trail's pieces 12.0 px apart against a 12 px joining gap. This task changed none of that.
 - **Edges of the two rules** (measured, over the 163 level runs). The first rule adds one edge, the CATCH's cell at 31.2 px. The trail starts inside it are at most 28.6 px from the CATCH, and the nearest start outside is 40.8 px away. The second rule takes an edge away. Where a trail leaves the CATCH, the 31.2 px band no longer decides. Four runs that read finished with the pad's trail 28.4 to 29.0 px from the column no longer depend on it: `EATCBT7X7G`, `AQNBHFD6BM`, `J3SD8BBGEF`, `VH7HQDYHX7`. A fifth, `XTXHVSYP2F` at 28.1 px, reads cannot tell either way, its goal hidden (corrected in s59-t68: this counted it as a finish). One more edge, found by the reviewer: `3OF3VHZCM5`'s trail on the ground starts 143.4 px from the pad, against the pad's 140 px reach. Under 140 px the pad would claim it, two pad trails would be on screen, the second rule would do nothing, and the course would read missed as before. That is the safe side.
 
@@ -454,6 +456,8 @@ Written 2026-12-21 (s59-t68). On branch `s59-t68`, which is branch `s59-t63` and
 
 A second agent read branch `s59-t63` cold and tried to break it. It confirmed the scan and the seven runs. It found the second rule too wide. The rule handed the launch pad's one trail on wherever that trail ended, and on four drawn pictures that turned a miss into a finish. The rule now has a limit: the pad's trail is handed on only when it ends within one cell step, 62.5 px, of the drop piece's column. The limit changes no saved reading and closes the four pictures. One hole stays open, and it is older than this fix. The reader does not count marbles.
 
+(Corrected in s59-t78. Three things in that paragraph are wrong or out of date. The limit closed c3 and c5 only as they were drawn, with the marble stopping far from the column: drawn nearer, both read finished. The open hole is only half older than the fix. And the limit is now 50 px, with a second condition beside it. See the last section, *What a second reviewer found*.)
+
 ### What the reviewer confirmed
 
 Measured by the reviewer, with its own scan.
@@ -479,19 +483,19 @@ c2real rests on a real state: under the `s59-t63` reader five saved runs have a 
 
 **Known misses said nothing about the second rule.** No known miss can set it off. Each has one trail and no trail from the CATCH. The rule decides six saved runs, all finishes: the seven less `AMZOSGFDGO`, whose pad trail ends inside the column's band (measured by the reviewer).
 
-**What limited the damage before the guard.** A course is labelled verified only when the rules also call it VALID. The checker refuses more than one launch pad, and no level course with a saved run has a pad with two connected ports. But three places use the bare reading with no rules beside it: `render_course`'s finish line, deliver's check of its grader, and the probe judges (the reviewer's reading of the code).
+**What limited the damage before the guard.** A course is labelled verified only when the rules also call it VALID. The checker refuses more than one launch pad, and no level course with a saved run has a pad with two connected ports. But three places use the bare reading with no rules beside it: `render_course`'s finish line, deliver's check of its grader, and the probe judges (the reviewer's reading of the code). (Corrected in s59-t78, from a search of the code for every caller. There are more than three, and the checker is no guard against two marbles. The bare reading also feeds `traxgen.android`'s `_read_trail`, which is the `finish` a render reports, and the `verdict` deliver stores in each row of `deliver.json` beside the label. The checker refuses a second launch pad, but it passes one pad with two connected ports when each route ends in a goal.)
 
 **Two wrong versions of the rules passed every test**, and three more were caught only by tests that need the saved frames. They are in the table under *The tests* below.
 
 ### The guard
 
-When a trail leaves the CATCH and exactly one trail leaves the launch pads, the pad's trail is handed on only if it ends within 62.5 px of a drop piece's column. Farther off, it is judged where it ends. 62.5 px is one cell step on screen, the yardstick the reader already uses for the column's height and for a hidden goal. It is in `traxgen/trail.py` as `ON_DROP_PX`.
+When a trail leaves the CATCH and exactly one trail leaves the launch pads, the pad's trail is handed on only if it ends within 62.5 px of a drop piece's column. Farther off, it is judged where it ends. 62.5 px is one cell step on screen, the yardstick the reader already uses for the column's height and for a hidden goal. It is in `traxgen/trail.py` as `ON_DROP_PX`. (Changed in s59-t78: `ON_DROP_PX` is 50 px, and the trail must also have come within 20 px of the column, `INTO_DROP_PX`. One cell step is also the distance between two cells, so real trails end right at it. The numbers in this section are for the 62.5 px limit as it stood.)
 
 It is not a measured boundary. This is what it rests on (measured, over the 163 saved level runs).
 
 - **The side it must keep.** On 17 runs the second rule's condition holds. Their pad trails end 2.1 to 41.6 px from the column. The largest is `NXES54XAFM`, at a SPIRAL's far rim. The limit is 20.9 px beyond it. The seven that moved: `AMZOSGFDGO` 14.0, `K2VFHAFPEO` 31.5, `MH33G5AEOQ` 31.6, `3OF3VHZCM5` 35.3, `YT4A9TV4UK` 36.2, `T4345FD3PA` 36.8, `NXES54XAFM` 41.6 px.
 - **The side it must refuse.** No saved run is on that side: the guard changes no saved reading. It rests on drawn pictures. A pad trail drawn 69 px from the column is judged, and one drawn 56 px from it is handed on (two tests). In c5 the marble stops 103 px from the column. In c2, c2real and c3 the trail that must be judged ends more than 150 px from it. The nearest saved thing is the planted level miss `9SJW2ZA42P`, a marble that stops on the level: over 41 runs its trail ends 102.9 to 118.8 px from the column. No trail leaves its CATCH, so the rule never meets it.
-- **What the distance cannot tell.** A marble can miss at the drop piece itself. Three saved misses end inside the limit: `OFCZ3TSZ3I` at 32.6 px and `OCAU7YPZEU` at 35.4 px, where the marble bounces back off a rising rail, and `VPV5546NC4` at 56.0 px. In none does a trail leave the CATCH, and that is what keeps them judged. The limit is not what protects them.
+- **What the distance cannot tell.** A marble can miss at the drop piece itself. Three saved misses end inside the limit: `OFCZ3TSZ3I` at 32.6 px and `OCAU7YPZEU` at 35.4 px, where the marble bounces back off a rising rail, and `VPV5546NC4` at 56.0 px. In none does a trail leave the CATCH, and that is what keeps them judged. The limit is not what protects them. (Corrected in s59-t78: six saved misses end inside 62.5 px, not three. The three left out are the height-board rail misses `EPDEPL3OVW` at 42.6 px, `ZIA4EWLDNG` at 45.6 px and `OCZBOT8AJ9` at 49.5 px, their goals hidden. Six more pad trails of other runs end 59.4 to 62.4 px out. The full list is in the last section.)
 
 **What it costs: nothing on the saved runs** (measured). The scan of `s59-t63` was run again with the guarded reader over the same 773 runs with course bytes, 736 of them with frames.
 
@@ -507,16 +511,16 @@ It is not a measured boundary. This is what it rests on (measured, over the 163 
 
 Against the old reader the same seven runs differ, and no other: `AMZOSGFDGO`, `YT4A9TV4UK`, `NXES54XAFM`, `T4345FD3PA`, `K2VFHAFPEO`, `3OF3VHZCM5`, `MH33G5AEOQ`. Against the `s59-t63` reader no run differs, in reading, frame, goal-hidden mark, end points, owner names or label.
 
-**What it closes:** c2, c2real, c3 and c5. Each reads missed again.
+**What it closes:** c2, c2real, c3 and c5. Each reads missed again. (Corrected in s59-t78: c3 and c5 only as drawn here. With the marble stopping 59 px from the column in c3, or 35 or 56 px back from the drop piece in c5, the guarded reader read finished (drawn, measured). Both are closed in s59-t78 by other means.)
 
 ### What stays open
 
 **The reader does not count marbles.** It reads trails, and two marbles from one launch pad whose trails touch are drawn to it as one trail. In c1a it takes the second marble's end for that trail's start and never judges it. So a reader verdict of "finished" says that every trail it could tell apart ends in a goal. It does not say that every marble did. A launch pad that launches two marbles is outside what this reader can vouch for.
 
-- The hole is older than the fix. c1c reads finished under the old reader too.
+- The hole is older than the fix. c1c reads finished under the old reader too. (Corrected in s59-t78: half of this is false. c1c, where marble 1's stretch ends inside the column's band, reads finished under the old reader. c1a, where it ends beside the band, reads *missed* under the old reader and finished under this branch (drawn, measured). So the second rule widens the hole, from a stretch that ends within 31.2 px of the column to one that ends within the rule's limit.)
 - The guard does not close it. In c1a the pad's one trail ends 37 px from the column, well inside the limit.
-- What stands in front of it today is the rules, not the reader. Deliver labels a course verified only when the checker calls it VALID, and no level course played so far has a pad with two connected ports.
-- A test now pins c1a and c1c as they read, under a name that says *open hole*. A reader that reads them missed fails it, and that is the cue.
+- What stands in front of it today is the rules, not the reader. Deliver labels a course verified only when the checker calls it VALID, and no level course played so far has a pad with two connected ports. (Corrected in s59-t78: the rules do not stand in front of it. The checker calls a course whose pad has two connected ports VALID when each route ends in a goal, and nothing at the label counts marbles. What is true is narrower: no *level* course with a saved run has such a pad.)
+- A test now pins c1a and c1c as they read, under a name that says *open hole*. A reader that reads them missed fails it, and that is the cue. (s59-t78: it is two tests now, one for each case, and each says which reader opened it.)
 - One way to close it, not built: the app draws each marble's trail in its own colour, and `scripts/probe_second_marble.py`'s judge already reads by colour (s59-t59). The trail reader looks only at what changed, not at its colour.
 
 **The other things under *What is still not shown* in the section above** stand as written: nothing was played, no control has a level fed by a rail, and `UYKOZ983K9`'s cannon is its own task.
@@ -529,7 +533,7 @@ Specified here, not built. Nothing was uploaded.
   - Port one faces a DROP on the level, over a CATCH on the ground. The CATCH leads through a CURVE to a goal rail. The goal stands clear of the raised route and of the level's plate, so the camera sees it. This is `T4345FD3PA`'s shape with a DROP for the SPIRAL and a CURVE for the switch.
   - Port two faces a CURVE on the level whose other side faces an empty cell. That marble has nowhere to go: a dead end.
   - The third port faces an empty cell.
-- **Two boards.** On one the two used ports are next to each other, so the trails leave the pad's top touching, as in c1a. On the other they are on opposite sides, so the trails are apart.
+- **Two boards.** On one the two used ports are next to each other, so the trails leave the pad's top touching, as in c1a. On the other they are on opposite sides, so the trails are apart. (Corrected in s59-t78: no such pair of ports exists. A launch pad's ports are its sides 0, 2 and 4, turned with the pad, so any two are 120 degrees apart on the board. What can differ is the angle on screen, because the screen squashes the board: two ports are drawn 99, 118 or 143 degrees apart, by which pair is used (computed from the reader's screen map). So the two boards are the pair drawn 99 degrees apart, the nearest the trails can leave the pad's top, and the pair drawn 143 degrees apart. Read "the touching board" below as the first of these.)
 - **Controls in the same round:** `T4345FD3PA`, one marble that finishes, and the planted level miss `9SJW2ZA42P`.
 - **Declared before play.** Both marbles launch together (D106). Marble one comes to rest in the goal. Marble two stops on the level. The rules call both boards INVALID, a dead end, so no label is at stake: the question is the bare reading.
 - **What each reading would mean.** Missed on both boards: the reader told the two marbles apart on a played run, and c1a is a drawing only. Finished on the touching board: the hole is real, and the reader must count marbles before any course with a two-port pad is read without the rules. A pale play button or no second marble: the app does not play this shape, and the board says nothing.
@@ -546,6 +550,8 @@ The guard does not change the answer either way. All four read finished with it,
 ### The tests
 
 Every test named here is drawn. None needs the saved frames.
+
+(s59-t78: this table is as it stood on branch `s59-t68`. Three of its tests have new names, the limit's two cases moved from 56 and 69 px to 47 and 53 px, and every wrong version was run again with more beside them. The table that matches the code is in the last section.)
 
 | Wrong version | The test that fails |
 |---|---|
@@ -565,5 +571,103 @@ Every test named here is drawn. None needs the saved frames.
 ### How to check this
 
 - The guard: `git diff s59-t63 s59-t68 -- traxgen/trail.py`.
-- The drawn cases and the edges: `uv run pytest -n 0 tests/test_trail.py -k "cell_step or second_pads or patch_at or wrong_way_round or ends_in_the_column or two_trails_out or catchs_cell_ends or below_a_drop or open_hole"`.
+- The drawn cases and the edges: `uv run pytest -n 0 tests/test_trail.py -k "cell_step or second_pads or patch_at or wrong_way_round or ends_in_the_column or two_trails_out or catchs_cell_ends or below_a_drop or open_hole"`. (On branch `s59-t78` two of these names are gone. Use the command in the last section.)
 - The reviewer's pictures and scripts are in `/private/tmp/claude-501/s/526551741206/scratchpad/review-t63/`, and this task's scan, comparison and mutant runs in `/private/tmp/claude-501/s/526551741206/scratchpad/t68/`. Both folders are temporary. `scan_guarded.json` is the scan, `diff_old.txt` and `diff_t63.txt` the two comparisons, `mutants.txt` the wrong versions, `synth.txt` the drawn cases under the three readers.
+
+## What a second reviewer found (s59-t78)
+
+Written 2026-12-23 (s59-t78). On branch `s59-t78`, which is branch `s59-t68` and this. Not merged. The labels are the same as above. *Drawn* means a made-up picture put through the reader, not a saved run. Nothing in this section was played.
+
+### In short
+
+A second reviewer read branch `s59-t68` cold. Its four findings held when measured again here.
+
+- The guard did not close the drawn miss c3 when the marble stops near the drop piece.
+- The drawn miss c5 stayed open near the drop piece too.
+- The limit of 62.5 px told no saved miss from a saved finish.
+- This note called the two-marble hole older than the change. Half of it is not.
+
+The reader changed in three places. No saved reading moved (measured). SCAN-SENTENCE Two holes stay open, each pinned by a test whose name starts `test_open_hole`. And one thing no saved run can show: a marble that dropped and then missed on the ground.
+
+### What changed in the reader
+
+**1. A launch pad drawn over its CATCH keeps its own trail** (the first rule).
+
+- *What went wrong.* On 24 of the 114 saved level courses the pad's raised top is drawn 24.4 px from the CATCH's point (measured). The pad stands on the level beside the drop piece, and the screen puts it over the CATCH below. The marble's stretch on top then starts inside the CATCH's cell, and the first rule called it the CATCH's trail. The marble's trail on the ground was left as the pad's one trail, and the second rule handed it on if it ended near the column. The run then read finished whenever the stretch on top ended inside a goal's circle.
+- *The change.* Where a launch pad is drawn within 95 px of a CATCH, a trail that starts in that CATCH's cell stays with the pad. There the start cannot say which piece the trail left.
+- *The cut, 95 px* (`PAD_OVER_CATCH_PX`). It is chosen from the saved courses. It is not a measured boundary.
+  - Nearer than the cut: 24.4 px (24 courses), 74.6 px (5), 80.4 px (4) and 86.4 px (4). The last is 8.6 px inside.
+  - Farther: 109.4 px (`AMZOSGFDGO`), 14.4 px outside. Then 110.7 to 218.9 px (76 courses).
+  - Why 95. A pad's own trail has started up to 63.8 px from the pad's point on the saved runs (measured: one run of the planted miss `9SJW2ZA42P`; every other within 50.3 px). The CATCH's cell reaches 31.2 px from its point. So a pad up to 95.0 px from a CATCH can start its own trail inside the CATCH's cell.
+  - Why not higher. `AMZOSGFDGO`'s pad is 109.4 px from its CATCH, and that twin needs the first rule to read finished.
+  - The reviewer's own patch cut at 31.2 px. Any cut from 24.4 to 109.4 px gives the same saved readings and names (measured by the reviewer for 31.2 px, here for 95 px). 95 px also covers the 13 saved courses at 74.6 to 86.4 px, should a pad's trail there ever start nearer the CATCH than it has.
+
+**2. The pad's one trail must have gone into the drop piece** (the second rule). When a trail leaves the CATCH and one trail leaves the pads, the rule hands the pad's trail on. It now asks two things of that trail, where it asked one.
+
+- *It comes within 20 px of the drop piece's column somewhere along it* (`INTO_DROP_PX`, new). On the 17 saved runs where the rule's condition holds, the trail comes within 0.0 to 10.1 px of the column (`AQNBHFD6BM`), 9.9 px inside. A marble that bounces back off the drop piece comes no nearer than 30.9 px (`OCAU7YPZEU`), 10.9 px outside.
+- *It ends within 50 px of the column* (`ON_DROP_PX`, was 62.5 px). On those 17 runs it ends 2.1 to 41.6 px out (`NXES54XAFM`), 8.4 px inside. The nearest saved trail that ran through a drop piece and ended beyond is a miss, `VPV5546NC4`, 56.0 px out, 6.0 px outside.
+- Neither number is a measured boundary. Both are chosen between saved numbers.
+- Both conditions only take trails away from the rule. So against `s59-t68` this change can turn a finish into a miss, never a miss into a finish (inferred from the code: the new terms are joined to the old one by *and*).
+
+ENDS-TABLE
+
+### What it closes
+
+Each row is a drawn picture, read by main's reader, by `s59-t68`'s and by this one (measured).
+
+| Case | The picture | Main | `s59-t68` | `s59-t78` |
+|---|---|---|---|---|
+| A | On the course bytes and saved `before.png` of `JQAOFUC5K8`, a course deliver played, with two drawn trails. The pad is over its CATCH. The stretch on top ends at the bowl's rim, inside the basin's circle. The marble stops on the ground one step out of the CATCH, 56 px from the column. The rules call the course VALID. | Missed, label rejected | Finished, label verified | Missed, label rejected |
+| c3 near | As c3 above, with the marble stopping 59 px from the column | Missed | Finished | Missed |
+| c3 nearer | The same, 42 px from the column | Missed | Finished | Missed |
+| c5 near | As c5 above, with the marble stopping 56 px back from the drop piece | Missed | Finished | Missed |
+| c5 nearer | The same, 35 px back | Missed | Finished | Missed |
+
+Case A is also drawn on a blank frame with that course's layout, so that its test runs on a machine without the saved frames. It reads the same there.
+
+Four of the five are closed more than once (measured, by switching each change off on the loaded reader and reading the pictures again).
+
+| Left switched on | A | c3 near | c3 nearer | c5 near | c5 nearer |
+|---|---|---|---|---|---|
+| The first rule's change alone | Missed | Missed | Missed | Finished | Finished |
+| The 50 px limit alone | Missed | Missed | Finished | Missed | Finished |
+| The 20 px condition alone | Missed | Missed | Missed | Missed | Missed |
+| None, which is `s59-t68`'s reader | Finished | Finished | Finished | Finished | Finished |
+
+So c5 with the marble stopping 35 px back rests on the 20 px condition alone. The first rule's change moves no reading in these pictures while the 20 px condition is on. It is kept because it puts the owner names right, and the second rule should not be handed a wrongly named pair to judge.
+
+### What stays open
+
+**1. Two marbles from one launch pad, drawn as one trail** (c1a and c1c). The reader reads trails, not marbles. Where two marbles' trails touch at the pad it walks them as one trail, takes the second marble's end for that trail's start, and never judges it.
+
+- *Which reader opened it.* Half is older than these branches. With marble 1's stretch ending inside the column's band (c1c), main reads finished too. Half is this branch's. With the stretch ending beside the band (c1a, 37 px from the column), main reads missed and this branch reads finished (drawn, measured). The second rule widens the hole, from a stretch that ends within 31.2 px of the column to one that ends within 50 px of it. On `s59-t68` it was 62.5 px.
+- *The rules do not stand in front of it.* The checker passes a course whose pad has two connected ports when each route ends in a goal (read from `track_graph`, and measured on the course below). `label_run` counts no marbles. One saved row shows it. `PVILXO5GEU`, a flat course in deliver round `20261220-042016`, has a pad with two connected ports. The rules call it VALID, and its stored label is verified, on the reading "1 of 1 trails end in a goal" (measured). It was not handed out: the round's hand-out list holds one other code (measured). Whether its second marble finished is not known here.
+- No level course with a saved run has a pad with two connected ports (measured by the reviewer, 122 courses).
+- Two tests pin it, one for each half. Each says which reader opened it.
+- The board that would test it is specified in the section above, with its ports corrected. It is not built.
+
+**2. A marble that reaches the drop piece, stays up, and stops beside it, while a changed patch at the CATCH reaches a goal** (what is left of c5). The pad's trail comes within 20 px of the column and ends within 50 px of it. The second rule takes it for the stretch on top of a marble that dropped, and hands it on. The patch is read as the CATCH's trail, in the goal. The run reads finished (drawn, measured). Main reads it missed.
+
+- *What it takes.* A marble that does on top what a dropped marble does, and something else that changes the picture from the CATCH's cell into a goal's circle. On a course with one marble nothing else moves (inferred). A second marble, a cannon's marble or a lever could do it (guess).
+- *A lead, measured and not built.* Such a patch is small. On the saved runs a real trail out of a CATCH has 719 pixels or more and is at least 68 px long. The one saved patch read as a CATCH trail has 55 pixels and is 15 px long (`XTXHVSYP2F`; its goal is hidden, so it reads cannot tell). A rule that asked for a trail one cell step long, 62.5 px, would have 5.5 px to spare on the saved side. That is too little to adopt without a played control.
+- One test pins it.
+
+**3. The older hand-off is as it was.** A trail that ends inside the column's 31.2 px band is handed on, whoever owns it and however it got there. This task did not change it. The two new conditions apply only to the second rule.
+
+### What no saved run can show
+
+- **A marble that dropped and then missed on the ground.** No saved run has one (measured: this reader reads 51 saved level runs missed, over 11 courses, and in none does a trail leave the CATCH). So every miss the second rule has been shown to judge is drawn. A played control for this is being built in another task, s59-t79. It is owed. Its result is not known here, and nothing in this section rests on it.
+- **Two marbles on a level.** No saved level course has a pad with two connected ports (above).
+- **Whether the three numbers are right.** 95 px, 20 px and 50 px were chosen with the saved runs in view, so the saved runs cannot test them (inferred). Each is on the side that reads a doubtful run as a miss.
+
+### What the scan says
+
+SCAN-TABLE
+
+### The tests
+
+MUTANT-TABLE
+
+### How to check this
+
+CHECK-LIST

@@ -45,7 +45,7 @@ from scripts import probe_step_sample as sample
 from scripts import probe_step_turned as turned
 from scripts.probe_level_miss import hidden
 from traxgen.android import DEFAULT_SCREENSHOT_DIR
-from traxgen.domain import CellConstructionData, Course
+from traxgen.domain import CellConstructionData, Course, LayerConstructionData
 from traxgen.graph import PlacedTile, placed_tiles
 from traxgen.heights import tile_heights
 from traxgen.hex import HexVector
@@ -108,24 +108,22 @@ def move_goal(course: Course, to: HexVector, *, title: str) -> Course:
     if owner is None:
         raise ValueError(f"no plate owns world cell ({to.y}, {to.x})")
     home = plates[owner[0]].layer_id
-    layers = []
-    for layer in course.layer_construction_data:
-        if layer.layer_kind in BASEPLATE_LAYER_KINDS:
-            cells = list(layer.cell_construction_datas)
-            if layer.layer_id == was.layer_id:
-                [lifted] = [c for c in cells if c.local_hex_position == was.local_pos]
-                cells.remove(lifted)
-                node = lifted.tree_node_data
-            layer = replace(layer, cell_construction_datas=tuple(cells))
-        layers.append(layer)
+    [lifted] = [c for la in plates if la.layer_id == was.layer_id
+                for c in la.cell_construction_datas if c.local_hex_position == was.local_pos]
+
+    def cells(layer: LayerConstructionData) -> tuple[CellConstructionData, ...]:
+        kept = tuple(c for c in layer.cell_construction_datas if c is not lifted)
+        if layer.layer_id != home:
+            return kept
+        return (*kept, CellConstructionData(owner[1], lifted.tree_node_data))
+
     return replace(
         course,
-        # The title travels in the upload, so it names no project.
         meta_data=replace(course.meta_data, title=title),
         layer_construction_data=tuple(
-            replace(la, cell_construction_datas=(*la.cell_construction_datas,
-                                                 CellConstructionData(owner[1], node)))
-            if la.layer_id == home else la for la in layers),
+            replace(la, cell_construction_datas=cells(la))
+            if la.layer_kind in BASEPLATE_LAYER_KINDS else la
+            for la in course.layer_construction_data),
     )
 
 
@@ -165,7 +163,7 @@ class Twin:
     name: str
     code: str  # the original's share code
     sha256: str
-    goal_to: Cell  # (y, x): three cells or more from every cell the marble runs off over
+    goal_to: Cell  # (y, x), clear of the marble's way off the track (CLEAR_CELLS)
     packed: str
 
     def original(self) -> Course:
@@ -179,8 +177,9 @@ class Twin:
         must refuse it for a dead end on the cell the goal stood on, it must pass the set
         check, the reader must see its goal (`probe_step_sample.unseen`), and the first
         cell the marble runs off over, and every piece but the CATCH, must be in view."""
-        was = self.original()
-        course = move_goal(was, HexVector(*self.goal_to), title=f"ground-miss-{self.name}")
+        was, to = self.original(), HexVector(*self.goal_to)
+        # The title travels in the upload, so it names no project.
+        course = move_goal(was, to, title=f"ground-miss-{self.name}")
         verdict, stood = check_course(course), ground_goal(was).world_pos
         wrong = []
         if verdict.status is TrackStatus.VALID or verdict.at is None or verdict.at.cell != stood:
@@ -192,16 +191,15 @@ class Twin:
         if (unseen := sample.unseen(course)) is not None:
             wrong.append(unseen)
         wrong += crowded(course)
-        to = HexVector(*self.goal_to)
         wrong += [f"the goal stands {to.distance_to(c)} cells from ({c.y}, {c.x}), in the "
                   f"marble's way off the track: under {CLEAR_CELLS}"
                   for c in run_off(course, REACH_CELLS) if to.distance_to(c) < CLEAR_CELLS]
         first = run_off(course)[:1]
         wrong += [f"the marble runs off over ({c.y}, {c.x}), drawn under the toolbar"
                   for c in first if under_toolbar(c)]
-        wrong += [f"the marble runs off over ({y}, {x}), drawn under {', '.join(what)}"
-                  for (y, x), what in hidden(course, first).items()
-                  if (y, x) in {(c.y, c.x) for c in first}]
+        # `hidden` looks at the goal and at the first cell the marble runs off over.
+        wrong += [f"({y}, {x}) is drawn under {', '.join(what)}"
+                  for (y, x), what in hidden(course, first).items()]
         return course, wrong
 
 

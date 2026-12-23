@@ -36,7 +36,7 @@ from traxgen.parser import parse_course
 from traxgen.plates import BASEPLATE_LAYER_KINDS
 from traxgen.serializer import Writer, serialize_course, serialize_layer
 from traxgen.track_graph import TrackStatus, check_course
-from traxgen.trail import DROPS, drop_column, piece_point, screen_point
+from traxgen.trail import COLUMN_PX, DROPS, drop_column, piece_point, screen_point
 from traxgen.types import TileKind
 
 REPO = Path(pgm.__file__).resolve().parents[1]
@@ -333,9 +333,19 @@ def test_a_drawn_drop_and_ground_miss_reads_missed_on_each_board(
         r"(pad|catch) -?\d+,-?\d+: ends at \(\d+, \d+\), \d+\.\d px from goal "
         rf"\({t.goal_to[0]}, {t.goal_to[1]}\), \d+\.\d px from the drop piece's column", line)
         for line in kept)
-    # The trail on the ground ends where it was drawn to, 250 px or more from the goal.
-    far = max(float(re.search(r", (\d+\.\d) px from goal", line).group(1)) for line in kept)
-    assert far > 250
+    # The trail on the ground ends where it was drawn to, the second cell past the track:
+    # 250 px or more from the goal, and as far from the drop piece's column as that cell is.
+    # The column is restated here: the drop piece's point, and one cell step up the screen.
+    figures = [tuple(float(n) for n in re.search(
+        r", (\d+\.\d) px from goal .*, (\d+\.\d) px from the drop", line).groups())
+        for line in kept]
+    [(x, y)] = [screen_point(cell, h) for kind, cell, h in tile_heights(course) if kind in DROPS]
+    second = pgm.run_off(course)[1]
+    (ex, ey), (ux, uy) = screen_point((second.y, second.x)), COLUMN_PX
+    up = max(0.0, min(1.0, ((ex - x) * ux + (ey - y) * uy) / (ux * ux + uy * uy)))
+    to_column = ((ex - x - up * ux) ** 2 + (ey - y - up * uy) ** 2) ** 0.5
+    assert max(goal for goal, _ in figures) > 250
+    assert min(abs(column - to_column) for _, column in figures) < 6
 
 
 def test_each_declared_outcome_from_a_drawn_run(tmp_path: Path) -> None:

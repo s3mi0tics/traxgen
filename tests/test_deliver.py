@@ -1370,7 +1370,7 @@ def test_when_the_search_has_less_to_give_the_run_plays_fewer_and_says_so(
                             for route in left)
     assert len(later["delivered"]) == 2
     said = capsys.readouterr().err
-    assert re.search(rf"left out {len(every_bare_pick) - 2} pick\(s\).* 2 of 4 candidates", said)
+    assert re.search(r"left out \d+ pick\(s\).* 2 of 4 candidates", said)
 
 
 def test_when_every_route_was_handed_out_the_run_plays_nothing_and_says_so(

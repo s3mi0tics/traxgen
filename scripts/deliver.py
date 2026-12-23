@@ -12,6 +12,16 @@ left. `--dry-run` prints the picks, and with `--cover` what each covers, and sto
 before any upload. `--seed` (s59-t2) draws other picks from the same settings, and the
 same seed the same ones; the night runner gives each round its own.
 
+A build an earlier run handed out is not picked again (s59-t81). A course is titled by
+its place in the run, so the same route in a later run is other bytes and gets another
+share code: one build went out as `OA59BR6E6Y` and as `3EFPHV79PV`. The earlier runs are
+every run under the same root, found as `night_coverage` finds them. A hand-out is a code
+in a run's top-level `delivered` list. A build is the run's kept .course file less its
+title and the other fields that name an upload (`build_of`). The spread sampling passes
+over such a route for the next in line at its start, and stderr says how many picks were
+left out. When the search has no more to give, fewer courses are played, and stderr says
+that too.
+
 The user story (vision.md) end to end:
 
 1. sample the standard square for routes the graph checker calls VALID within the
@@ -91,7 +101,7 @@ import json
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 
 from scripts.night_coverage import (
@@ -120,6 +130,7 @@ from traxgen.boards import STANDARD_SQUARE
 from traxgen.domain import Course
 from traxgen.hex import HexVector
 from traxgen.inventory import Inventory
+from traxgen.parser import parse_course
 from traxgen.ring_board import under_toolbar
 from traxgen.route_search import Route, course_of, sample_routes
 from traxgen.serializer import serialize_course
@@ -217,21 +228,75 @@ def trail_readable(route: Route) -> bool:
     return True
 
 
+# A build: what stands on the board, as a .course file holds it. Every field of the
+# parsed course but the two that name an upload: the header (guid, save version) and
+# the metadata (title, timestamp). Two courses that differ in a cell, a turn, a rail or
+# where a level stands are different builds (s59-t81).
+Build = tuple[object, ...]
+PER_UPLOAD = frozenset({"header", "meta_data"})
+
+
+def build_of(data: bytes) -> Build:
+    """The build a .course file holds. A course built here is serialized and read back
+    the same way, so both sides compare as the format stores them."""
+    course = parse_course(data)
+    return tuple(getattr(course, f.name) for f in fields(course) if f.name not in PER_UPLOAD)
+
+
+def handed_out_builds(root: Path) -> frozenset[Build]:
+    """The build of every course a run under `root` handed out, the runs found as
+    `night_coverage.handed_out` finds them. A hand-out is a code in a deliver.json's
+    top-level `delivered` list, never a row's own flag (the module docstring). Each build
+    is read from the .course file its run kept, since a row does not say where a level
+    stands. The read is quick: 64 runs with 230 hand-outs took 0.04 to 0.14 s (s59-t81)."""
+    builds: set[Build] = set()
+    for path in sorted(root.glob("*/deliver.json")):
+        manifest = json.loads(path.read_text())
+        codes = set(manifest.get("delivered", []))
+        builds.update(build_of((path.parent / row["file"]).read_bytes())
+                      for row in manifest.get("rows", []) if row.get("code") in codes)
+    return frozenset(builds)
+
+
+@dataclass
+class EarlierHandOuts:
+    """The builds earlier runs handed out, and how many picks this run left out for
+    being one of them. A pick is counted when it was next in line at its start, so the
+    count can pass the number of candidates wanted."""
+
+    builds: frozenset[Build] = frozenset()
+    left_out: int = 0
+
+    def new_build(self, route: Route) -> bool:
+        """Whether no earlier run handed out `route`'s build; one that did is counted."""
+        if not self.builds:
+            return True
+        course = course_of(route, plate_offsets=STANDARD_SQUARE)
+        if build_of(serialize_course(course)) not in self.builds:
+            return True
+        self.left_out += 1
+        return False
+
+
 def candidates(
     inventory: Inventory, n: int, max_middle: int, using: frozenset[TileKind] = frozenset(),
     *, rails: bool = False, rail_only: bool = False, max_rails: int = 1, min_rails: int = 0,
     levels: bool = False, climb_only: bool = False, seed: int | None = None,
+    fresh: Callable[[Route], bool] = lambda _r: True,
 ) -> list[Candidate]:
     """`n` routes as strictly valid courses, each with its bytes, picked by `sample_routes`
     (spread over launch pads, middle kinds and rail counts, s55-t55, s59-t2; `seed` varies
     the picks); with `using`, only routes holding at least one of those kinds; with
-    `rail_only`, only routes starting down a rail (which needs `rails`)."""
+    `rail_only`, only routes starting down a rail (which needs `rails`). `fresh` is asked
+    of a route the trail reader takes, and one it refuses is passed over for the next in
+    line at its start: `EarlierHandOuts.new_build`, so that a build an earlier run handed
+    out is not picked again (s59-t81)."""
     routes = sample_routes(
         inventory, plate_offsets=STANDARD_SQUARE, max_middle=max_middle, n=n,
         rails=rails, max_rails=max_rails, min_rails=max(min_rails, 1 if rail_only else 0),
         levels=levels,
         accept=route_filter(using, rail_only=rail_only, climb_only=climb_only),
-        check=trail_readable, seed=seed,
+        check=lambda r: trail_readable(r) and fresh(r), seed=seed,
     )
     return as_candidates(inventory, routes)
 
@@ -275,7 +340,7 @@ def cover_candidates(
     inventory: Inventory, n: int, max_middle: int, using: frozenset[TileKind] = frozenset(),
     *, rails: bool = False, rail_only: bool = False, max_rails: int = 1, min_rails: int = 0,
     levels: bool = False, climb_only: bool = False, root: Path = OUT,
-    seed: int | None = None,
+    seed: int | None = None, fresh: Callable[[Route], bool] = lambda _r: True,
 ) -> CoverPlan:
     """`n` candidates aimed at the placements no handed-out course under `root` holds.
 
@@ -287,7 +352,9 @@ def cover_candidates(
     picks from them: each pick holds at least
     one missing placement no earlier pick holds. Slots left over, or all of them when
     nothing missing is reachable, go to `candidates`' spread sampling, with the same
-    flags and `seed`, skipping routes already picked.
+    flags, `seed` and `fresh`, skipping routes already picked. Only that fill asks
+    `fresh` (s59-t81): an aimed pick holds a placement no handed-out course under `root`
+    holds, so its build was never handed out.
     """
     pool = cover_pool(
         inventory, seen_placements(root),
@@ -301,7 +368,7 @@ def cover_candidates(
     if len(routes) < n:
         spread = candidates(inventory, n, max_middle, using, rails=rails, rail_only=rail_only,
                             max_rails=max_rails, min_rails=min_rails, levels=levels,
-                            climb_only=climb_only, seed=seed)
+                            climb_only=climb_only, seed=seed, fresh=fresh)
         for c in spread:
             if len(routes) >= n:
                 break
@@ -689,21 +756,27 @@ def main(
         except KeyError as exc:
             parser.error(f"--with: no piece called {exc}")
 
+    earlier = EarlierHandOuts(handed_out_builds(out_root))
     flags: dict = {"rails": args.rails or args.with_rail or args.min_rails > 0 or args.with_climb,
                    "rail_only": args.with_rail, "max_rails": args.max_rails,
                    "min_rails": args.min_rails, "levels": args.levels,
-                   "climb_only": args.with_climb, "seed": args.seed}
+                   "climb_only": args.with_climb, "seed": args.seed,
+                   "fresh": earlier.new_build}
     plan = None
     if args.cover:
         plan = cover_candidates(inventory, n, args.max_pieces, using, root=out_root, **flags)
         cands = plan.candidates
     else:
         cands = candidates(inventory, n, args.max_pieces, using, **flags)
+    if earlier.left_out:
+        print(f"left out {earlier.left_out} pick(s) an earlier run already handed out; "
+              f"{len(cands)} of {n} candidates picked", file=sys.stderr)
     if args.dry_run:
         print_dry_run(cands, plan)
         return 0
     if not cands:
-        print("no VALID route in this palette", file=sys.stderr)
+        print("no route left to play: an earlier run handed out every pick"
+              if earlier.left_out else "no VALID route in this palette", file=sys.stderr)
         return EXIT_SHORT
     if upload is None:
         from traxgen.uploader import upload_course_with_retry

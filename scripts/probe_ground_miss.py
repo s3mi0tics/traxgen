@@ -15,9 +15,10 @@ drops and runs the track as it did, then runs off the track's end over the cell 
 goal stood.
 
 The goal is moved, not removed: the reader refuses a course with no goal. So no reader can
-call a twin finished unless a trail ends within 45 px of a goal that stands 190 px or more
-from the track. What a twin can show is a reader that loses the miss (cannot tell), and how
-far from the column a real ground miss ends.
+call a twin finished unless a trail ends within 45 px of a goal that stands 250 px or more
+from every other piece and from the cells the marble runs off over. What a twin can show
+is a reader that loses the miss (cannot tell), and how far from the column a real ground
+miss ends.
 
 The judge reads every run on disk with `probe_step_turned.read_one`: the burst is printed
 last and never decides, and a pale play button reads refused, never missed. It uses only
@@ -79,6 +80,12 @@ Cell = tuple[int, int]
 # On the three originals' own runs the count is 558, 146 and 276 px; on OFCZ3TSZ3I, whose
 # marble bounced back off its drop piece and never dropped (s58-t15), it is 0.
 GROUND_MIN = MIN_PIECE_PX
+# A twin's goal stands CLEAR_CELLS or more from each of the first REACH_CELLS cells past the
+# end of its track. Not measured boundaries: off a track onto bare plate, a marble's trail
+# ran about 1.7 cells on the goal-less switch board Q7AE2SM7MC and about 1.5 out of the
+# planted level miss's CATCH (9SJW2ZA42P), each read by eye from one last frame.
+REACH_CELLS = 4
+CLEAR_CELLS = 3
 
 
 # --- The three twins --------------------------------------------------------------------------
@@ -130,13 +137,16 @@ def after_catch(course: Course) -> tuple[TileKind, Cell]:
     return ground[cell.y, cell.x], (cell.y, cell.x)
 
 
-def run_off(course: Course) -> list[HexVector]:
-    """The two cells past the end of a twin's ground track, in the marble's way: the cell
-    the checker's dead end is decided at, and the next one on."""
+def run_off(course: Course, cells: int = 2) -> list[HexVector]:
+    """The cells past the end of a twin's ground track, in the marble's way: the cell the
+    checker's dead end is decided at, then each next one on."""
     at = check_course(course).at
     if at is None:
         return []
-    return [at.cell, at.cell.neighbor((at.side + 3) % 6)]
+    out = [at.cell]
+    while len(out) < cells:
+        out.append(out[-1].neighbor((at.side + 3) % 6))
+    return out
 
 
 def toolbar_px(cell: HexVector) -> float:
@@ -182,6 +192,10 @@ class Twin:
         if (unseen := sample.unseen(course)) is not None:
             wrong.append(unseen)
         wrong += crowded(course)
+        to = HexVector(*self.goal_to)
+        wrong += [f"the goal stands {to.distance_to(c)} cells from ({c.y}, {c.x}), in the "
+                  f"marble's way off the track: under {CLEAR_CELLS}"
+                  for c in run_off(course, REACH_CELLS) if to.distance_to(c) < CLEAR_CELLS]
         first = run_off(course)[:1]
         wrong += [f"the marble runs off over ({c.y}, {c.x}), drawn under the toolbar"
                   for c in first if under_toolbar(c)]

@@ -323,3 +323,65 @@ def test_the_plan_declares_the_task_s_outcomes_word_for_word() -> None:
     assert sorted(outcomes) == list("abcdf")
     for r in load_plan(PLAN, repeat=False, seed=0).rounds:
         assert all(f"({k}) {outcomes[k]}" in r.declared for k in "abcdf")
+
+
+# A step the rule does not read: a side no play turned to a pad with a way out, a fall no
+# play held, and (s59-t77) a played shape with a wall at the pad's last port.
+UNREAD = [
+    (TileKind.GOAL_BASIN, 2, 2, None), (TileKind.CROSS, 2, 5, None),
+    (TileKind.CURVE, 2, 7, None), (TileKind.CURVE, 2, 2, (TileKind.CURVE, 1, 2)),
+]
+
+
+@pytest.mark.parametrize(("low", "side", "fall", "third"), UNREAD,
+                         ids=lambda v: v.name if isinstance(v, TileKind) else str(v))
+def test_the_probe_reads_a_step_no_play_has_held_from_the_course(
+    low: TileKind, side: int, fall: int, third: tuple[TileKind, int, int] | None
+) -> None:
+    """What s59-t71 is for: the probe picks boards for steps the rule does not read yet, so
+    it must find such a step in the course, not in the rule's answer. Every pick is a played
+    shape now, and a probe that read the step back from the rule would pass every test of
+    the picks. With no step found, `step_px` counts nothing and the judge never says so."""
+    from tests.test_track_graph import pad_above
+
+    course = pad_above(low, side, fall, way_out="piece", third=third)
+    assert check_course(course).status is TrackStatus.UNMEASURED
+    assert sides.keys_of(course) == [(low.name, side, fall)]
+    step = sides.step_of(course)
+    assert step is not None and (step[0].kind, step[1].kind) == (TileKind.STARTER, low)
+    apart = sides.read_as(course, steps_down=False)
+    assert (apart.status, apart.reason) == (TrackStatus.VALID, "every route ends in a goal")
+    down = sides.read_as(course, steps_down=True)
+    assert down.status is not TrackStatus.UNMEASURED or "side by side" not in down.reason
+
+
+def test_a_course_with_two_steps_below_the_pad_has_no_one_step() -> None:
+    """`step_of` is None unless there is exactly one step: the judge's disc has one place."""
+    from scripts.plan_unknowns import step_shapes
+    from tests.test_track_graph import pad_above
+
+    course = pad_above(TileKind.CURVE, 2, 2, way_out="piece", third=(TileKind.GOAL_BASIN, 1, 0))
+    assert len(step_shapes(course)) == 2
+    assert sides.step_of(course) is None
+
+
+@pytest.mark.parametrize("side", [5, 3])
+def test_a_pad_6_above_a_catch_is_no_step_the_probe_or_the_shapes_list(side: int) -> None:
+    """The CATCH step is a join, not a pad step: `_Walk._pad_above` leaves it out."""
+    from scripts.height_pieces import E, W, build, off, rot_for, starter_rot
+    from scripts.height_pieces import Test as Layout
+    from scripts.plan_unknowns import step_shapes
+    from traxgen.hex import HexVector
+    from traxgen.route_search import basin_rotation
+
+    crot = rot_for(side, W)
+    out = (2 + crot) % 6
+    goal = HexVector(*off(E)).neighbor(out)
+    course = build(Layout("pad-catch", (
+        (TileKind.STARTER, (0, 0), starter_rot(E), 6),
+        (TileKind.CATCH, off(E), crot, 0),
+        (TileKind.GOAL_BASIN, (goal.y, goal.x), basin_rotation(out), 0),
+    )))[1]
+    assert check_course(course).status is TrackStatus.VALID
+    assert step_shapes(course) == ()
+    assert sides.step_of(course) is None

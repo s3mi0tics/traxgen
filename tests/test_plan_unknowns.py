@@ -485,3 +485,38 @@ def test_the_18_side_boards_are_among_the_played_step_courses() -> None:
     for row, (_, _, course) in zip(rows, sides, strict=True):
         (step,) = pu.step_shapes(course)
         assert step.opens and [step.low.name, step.side, step.fall] == row["shape"]
+
+
+def test_step_shapes_give_a_lower_piece_on_stackers_its_height_and_the_fall_to_it() -> None:
+    """Every played lower piece stood on the plate, so its height is 0 and the fall is the
+    pad's height in every played row. The tests that hold the played tables to the uploaded
+    files lean on both fields to say so; here they differ."""
+    from tests.test_track_graph import pad_above
+
+    (step,) = pu.step_shapes(pad_above(K.CURVE, 2, 7, way_out="piece", low_up=2))
+    assert (step.low, step.opens, step.side, step.low_up, step.fall) == (K.CURVE, True, 2, 2, 5)
+
+
+def test_step_shapes_count_a_way_out_only_where_the_pad_s_marble_can_leave() -> None:
+    """A CURVE at the pad's height with its closed side to the pad is no way out: the
+    refused boards' group and the played group are told apart by this."""
+    from tests.test_track_graph import pad_above
+
+    (step,) = pu.step_shapes(pad_above(K.GOAL_BASIN, 0, 2, way_out="closed"))
+    assert step.way_out == pu.NO_WAY_OUT
+    (step,) = pu.step_shapes(pad_above(K.GOAL_BASIN, 0, 2, way_out="piece"))
+    assert step.way_out == "a piece at its height"
+
+
+def test_a_pale_play_button_is_a_refusal_whatever_trail_its_frames_show(tmp_path: Path) -> None:
+    """`--played` reads each saved run with `read_play`. A pale button is the app refusing
+    the layout, and is never read by its trail as a finish or a miss."""
+    import scripts.probe_step_sides as sides
+    from tests.test_probe_step_turned import play
+    from traxgen.android import PLACEMENT_KEY
+
+    course, _ = sides.PICKS[0].build()
+    play(tmp_path / "pale", course, 1.0, **{PLACEMENT_KEY: "inactive"})
+    play(tmp_path / "white", course, 1.0, **{PLACEMENT_KEY: "active"})
+    assert pu.read_play(course, tmp_path / "pale") == ("refused", pu.REFUSED)
+    assert pu.read_play(course, tmp_path / "white")[0] == "finished"

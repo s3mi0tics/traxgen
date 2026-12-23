@@ -473,10 +473,15 @@ All 30 fit. The pad's other three sides are no ports. A goal stands beside one o
 
 - **16 of the 30 shapes were played where a marble down the step would have missed in view** (measured: the track rules on the uploaded files; 8 CURVE, 6 CROSS and 2 THREEWAY shapes). Every one finished. That is evidence against a marble on the step. 11,238 of the 14,588 one-rail courses hold one of these shapes (measured).
 - **The other 14 rest on less.** With a marble down the step the 4 GOAL_BASIN courses and 2 of the THREEWAY courses would finish anyway (1,850 one-rail courses), and the rules cannot say what the 8 switch courses would do (1,500). What those plays show is a white button, a finish, one trail by the reader, and nothing on the step by the judge's pixel count.
-- **The reader's count of trails cannot show a second marble** where the two trails join (inferred, s59-t69).
+- **The reader's count of trails.** On the two-marble board it read two trails from one pad where the marbles ran separate ways: 6 of 6 on one saved run, 4 of 6 on the other (measured). Where a second trail would join the first it may read one (inferred, s59-t69).
 - **The pixel count did not see a real crossing.** Until now it had never been shown one. The two-marble board `OGIVHBFRK7` (s50) has pads on the plate that each send a marble into the CROSS at two of their ports. At two of its pads the count's disc can reach the trail: 4 ports a marble left by, on 2 saved runs. The 8 readings are 0, 0, 0, 0, 0, 0, 3 and 4 px. The judge's mark is 20 (measured). The same disc one joint further along those routes read 4 to 233 px (measured). The third pad is left out: its disc lies beside the drawn trail and reads 0 all along both routes.
 - **Why.** The app draws a trail thin at its start, and it starts about one cell from the pad. On those two pads no trail pixel lies within 30 px of the pad (measured; by eye in two crops, the trail starts as a point inside the first CROSS).
 - **So "nothing on the step" is not evidence** that no marble went down (inferred). That board is flat. No saved frame shows a marble on a step between heights, so what the count reads there is still a guess.
+- **The trail's colour may say how many marbles the app loaded.** A scratch reading in this task; no check uses it.
+  - One marble on the board: the trail is pink. 8 runs of 8 flat courses with one pad and one connection, the Phase 1 control among them (measured).
+  - Several marbles on the board: the trails are red, green and blue, and none is pink. The two-marble board, 2 runs, and five boards with several pads, 5 runs (measured).
+  - The 30 played open-step courses: pink and no other colour, on 60 runs of 60 (measured).
+  - So on every one of the 60 runs the app loaded one marble (inferred). It loads a marble at each port of a pad that has a connection (Colby, s44; D106). Then it counted the step as no connection for all 30 shapes, the 14 among them. That leans on a colour rule read from 15 saved runs, and on nothing the app documents.
 
 ### Your choice
 
@@ -487,7 +492,7 @@ One choice, as before, with what this task adds.
 
 A narrower rule is possible and is not built: read only the 16 shapes whose play could have shown a miss. It would leave 3,350 of the 14,588 one-rail courses unmeasured (measured). Whether the other 14 shapes have earned their place is your call.
 
-I would merge. The 1,500 switch courses are the ones I would least like to hand out before a play has shown that no second marble steps down. That is a judgement, not a measurement.
+I would merge. The colour reading is what settles the 14 shapes for me, and it is an inference: a judge that reads the trail's colour on every play would make it a measurement. That is a judgement, not a measurement.
 
 ## What this page is
 

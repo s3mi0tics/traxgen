@@ -139,9 +139,11 @@ CATCH_SIDE_ENTRANCES = frozenset({5, 3})
 #
 # A table answers only for the pad form its plays had (s59-t77, from the uploaded bytes).
 # All 30 played courses: besides the lower piece, the pad's ports hold one piece, at the
-# pad's height, that takes its marble in, and the third port is empty. All 9 refused
-# boards: the pad's other ports are empty. A second lower piece, a wall or a second way out
-# at the pad's height, or a higher piece, is a form no play held: an unmeasured step.
+# pad's height, that takes its marble in, and the third port is empty. In 4 of them the
+# route's goal stands beside a side of the pad that is no port, so those sides are not part
+# of that form. All 9 refused boards: nothing else stands beside the pad, at a port or at
+# any other side. A second lower piece, a wall or a second way out at the pad's height, or a
+# higher piece, is a form no play held: an unmeasured step.
 PadStepShape = tuple[TileKind, int, int]
 # The 30 shapes played with the pad's marble leaving into a piece at its height, each with
 # the code that held it. Each course was played twice: 60 runs, each a white play button and
@@ -167,8 +169,8 @@ PAD_STEP_OPEN_PLAYED: Mapping[PadStepShape, str] = MappingProxyType({
     (TileKind.SWITCH_RIGHT, 0, 2): "DA4FAK3GCU", (TileKind.SWITCH_RIGHT, 4, 5): "W2Y7VERQP2",
     (TileKind.GOAL_BASIN, 0, 5): "N3GRHPSJPJ", (TileKind.GOAL_BASIN, 4, 2): "7RXSDHZZP3",
 })
-# The 9 step boards the app refused (a pale play button), each with nothing else at the
-# pad's ports. A shape here is read only where the pad stands so. Seven are among the 30;
+# The 9 step boards the app refused (a pale play button), each with nothing else beside the
+# pad. A shape here is read only where the pad stands so. Seven are among the 30;
 # the other 23 of the 30 were never played with the pad alone, and are unmeasured there.
 # The other two, a GOAL_BASIN's side 2 at both falls, have no play with another way out:
 # those courses draw the basin too close under the pad for the trail reader (s59-t69).
@@ -882,18 +884,20 @@ class _Walk:
         played, in the pad form it was played in: `low` on the plate, no rail leaving the pad,
         and its kind, its own side to the pad and the fall in PAD_STEP_OPEN_PLAYED where the
         pad's other ports hold one piece, at the pad's height and taking its marble in
-        (s59-t77), or in PAD_STEP_OPEN_REFUSED where they hold nothing."""
+        (s59-t77), or in PAD_STEP_OPEN_REFUSED where nothing else stands beside the pad at
+        any of its six sides."""
         here = (pad.world_pos.y, pad.world_pos.x)
         if self._height(low) != 0 or any((here, port) in self.rails for port in range(6)):
             return False
         # `low`'s own side: the same arithmetic as `scripts.plan_unknowns.step_shapes`.
         own_side = ((side + 3) % 6 - low.hex_rotation) % 6
         shape = (low.kind, own_side, self._height(pad) - self._height(low))
-        ports = self.rules[pad.kind](pad, None, self.board).exits
-        others = [(port, piece) for port in ports
-                  if port != side and (piece := self._across(pad, port)[2]) is not None]
-        if not others:
+        beside = {other: piece for other in range(6)
+                  if other != side and (piece := self._across(pad, other)[2]) is not None}
+        if not beside:
             return shape in PAD_STEP_OPEN_REFUSED
+        ports = self.rules[pad.kind](pad, None, self.board).exits
+        others = [(port, piece) for port, piece in beside.items() if port in ports]
         if shape not in PAD_STEP_OPEN_PLAYED or len(others) != 1:
             return False
         ((port, level),) = others

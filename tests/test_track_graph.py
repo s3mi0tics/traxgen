@@ -1357,6 +1357,7 @@ def test_a_played_open_side_course_turned_on_the_board_still_reads_valid() -> No
 def pad_above(
     low: TileKind, side: int, up: int, *, way_out: str, low_up: int = 0,
     third: tuple[TileKind, int, int] | None = None,
+    bystander: tuple[TileKind, int] | None = None,
 ) -> Course:
     """A launch pad `up` small stackers up with a `low` piece `low_up` up at its NW port,
     turned so its side `side` faces the pad. `way_out` is how the pad's marble leaves.
@@ -1366,7 +1367,9 @@ def pad_above(
     on the 9 refused boards. "closed": a CURVE at the pad's height to its E, its closed side
     to the pad, so the pad has a piece at another port and still no way out. `third` puts a
     piece at the pad's last port, SW: its kind, its own side to the pad, its height. No
-    played open-side course has one there (s59-t77)."""
+    played open-side course has one there (s59-t77). `bystander` puts a piece, by kind and
+    height, beside the pad's W side, which is no port: 4 played courses have their goal
+    beside such a side, and no refused board has anything there."""
     from scripts.height_pieces import NE, NW, SE, SW, E, W, build, off, rot_for, starter_rot
     from scripts.height_pieces import Test as Layout
     from traxgen.route_search import basin_rotation
@@ -1378,6 +1381,8 @@ def pad_above(
     if third is not None:
         kind, third_side, third_up = third
         tiles.append((kind, off(SW), rot_for(third_side, NE), third_up))
+    if bystander is not None:
+        tiles.append((bystander[0], off(W), 0, bystander[1]))
     rails: tuple[tuple[object, ...], ...] = ()
     if way_out == "piece":
         goal = off(E, *(SE,) * length)
@@ -1496,6 +1501,20 @@ def pad_ports(course: Course) -> PadForm:
     return tuple(sorted(form))
 
 
+def pad_bystanders(course: Course) -> list[tuple[TileKind, int]]:
+    """Each piece beside a side of the launch pad that is no port: its kind, and its height
+    against the pad's. Read from the course, as `pad_ports` is."""
+    ((walk, pad),) = plan_unknowns.launched(course)
+    ports = walk.rules[pad.kind](pad, None, walk.board).exits
+    found = []
+    for at in range(6):
+        cell = pad.world_pos.neighbor(at)
+        piece = walk._beside(pad, (cell.y, cell.x))
+        if at not in ports and piece is not None:
+            found.append((piece.kind, walk._height(piece) - walk._height(pad)))
+    return found
+
+
 # A piece at the pad's last port, by what it makes of the pad form: its kind, its own side
 # to the pad, and its height as "low" (on the plate), "level" (the pad's) or "high".
 CROWDS: dict[str, tuple[TileKind, int, str]] = {
@@ -1529,6 +1548,35 @@ def test_the_played_pad_form_is_the_30_uploaded_courses_own() -> None:
     assert set(forms) == cited and len(forms) == 30
     assert set(forms.values()) == {PLAYED_PAD_FORM}, {
         code: form for code, form in forms.items() if form != PLAYED_PAD_FORM}
+
+
+@SAMPLE_HERE
+@SIDES_HERE
+def test_in_4_of_the_30_played_courses_the_goal_stands_beside_a_side_that_is_no_port() -> None:
+    """The pad's three sides that are no port, from the bytes that were played (s59-t77):
+    nothing in 26 courses, the route's goal on the plate in 4. So a piece there is inside
+    the played form, and the rule does not look at those sides for a played shape."""
+    cited = set(PAD_STEP_OPEN_PLAYED.values())
+    beside = {row["code"]: pad_bystanders(course)
+              for row, course in [*uploaded(STEP_SAMPLE), *uploaded(STEP_SIDES)]
+              if row["code"] in cited}
+    assert len(beside) == 30
+    assert {code: found for code, found in beside.items() if found} == {
+        "S86A6Y4UXN": [(TileKind.GOAL_RAIL, -2)], "OH8GFZERAZ": [(TileKind.GOAL_RAIL, -5)],
+        "C6ZTR4SMOP": [(TileKind.GOAL_RAIL, -5)], "A824MX7G6P": [(TileKind.GOAL_BASIN, -2)],
+    }
+
+
+@pytest.mark.parametrize("goal", [TileKind.GOAL_RAIL, TileKind.GOAL_BASIN], ids=lambda k: k.name)
+@pytest.mark.parametrize(("low", "side", "up"), PLAYED_SHAPES, ids=shape_id)
+def test_a_goal_on_the_plate_beside_a_side_that_is_no_port_leaves_the_played_form(
+    low: TileKind, side: int, up: int, goal: TileKind
+) -> None:
+    """As in the 4 played courses with their goal there: the step still reads no connection."""
+    course = pad_above(low, side, up, way_out="piece", bystander=(goal, 0))
+    assert pad_ports(course) == PLAYED_PAD_FORM and pad_bystanders(course) == [(goal, -up)]
+    verdict = check_course(course)
+    assert verdict.status is TrackStatus.VALID, verdict
 
 
 @pytest.mark.parametrize(("low", "side", "up"), PLAYED_SHAPES, ids=shape_id)
@@ -1643,6 +1691,49 @@ def test_a_refused_board_s_shape_is_read_only_where_the_pad_stands_alone(
     assert (verdict.status, verdict.reason) == step_unmeasured(up, 0), verdict
 
 
+REFUSED_SHAPES = sorted(PAD_STEP_OPEN_REFUSED, key=lambda s: (s[0].name, s[1], s[2]))
+
+
+@pytest.mark.parametrize(("low", "side", "up"), REFUSED_SHAPES, ids=shape_id)
+def test_a_refused_board_s_shape_with_a_piece_beside_a_side_that_is_no_port_is_unmeasured(
+    low: TileKind, side: int, up: int
+) -> None:
+    """All 9 refused boards had nothing else beside the pad, at any of its six sides (their
+    bytes, `test_the_refused_open_shapes_are_the_9_refused_boards_own`). With a piece beside
+    a side that is no port, and nothing at the pad's other ports, no play says whether the
+    app refuses the layout: unmeasured, not "no marble loads" (s59-t77). A rule that looks
+    only at the pad's three ports reads the refused board here."""
+    for bystander in ((TileKind.CURVE, up), (TileKind.CURVE, 0), (TileKind.GOAL_RAIL, 0)):
+        course = pad_above(low, side, up, way_out="none", bystander=bystander)
+        assert pad_ports(course) == ALONE_PAD_FORM and len(pad_bystanders(course)) == 1
+        verdict = check_course(course)
+        assert (verdict.status, verdict.reason) == step_unmeasured(up, 0), (bystander, verdict)
+
+
+FRAMES = STEP_SAMPLE.parent / "finish_frames"
+FRAMES_HERE = pytest.mark.skipif(
+    not FRAMES.exists(), reason="the saved runs are not on this machine")
+
+
+@FRAMES_HERE
+def test_the_saved_runs_show_a_white_button_for_the_30_played_and_a_pale_one_for_the_9() -> None:
+    """What the app did, from each saved run's own record (s59-t77): every run of a course
+    in PAD_STEP_OPEN_PLAYED has a white play button, two runs or more a course, and every
+    run of a board in PAD_STEP_OPEN_REFUSED a pale one. The trails of those runs are read by
+    `plan_unknowns --played` and `probe_step_sides --judge`, not here: too slow for a test."""
+    from traxgen.android import placement_of
+
+    def buttons(code: str) -> list[str | None]:
+        return [placement_of(json.loads((run / "frames.json").read_text()))
+                for run in plan_unknowns.runs_of(FRAMES / code)]
+
+    played = {code: buttons(code) for code in PAD_STEP_OPEN_PLAYED.values()}
+    assert all(len(runs) >= 2 and set(runs) == {"active"} for runs in played.values()), played
+    assert sum(len(runs) for runs in played.values()) >= 60
+    refused = {code: buttons(code) for code in PAD_STEP_OPEN_REFUSED.values()}
+    assert all(runs and set(runs) == {plan_unknowns.PALE} for runs in refused.values()), refused
+
+
 @pytest.mark.parametrize(("up", "low_up"), [(0, 2), (2, 4), (2, 5), (5, 7)])
 @pytest.mark.parametrize("low", OPEN_SIDES, ids=lambda k: k.name)
 def test_a_pad_below_its_neighbour_is_an_unmeasured_step_closed_side_or_open(
@@ -1734,14 +1825,16 @@ def test_an_open_side_at_a_fall_no_play_held_is_an_unmeasured_step(
                 side, way_out, verdict)
 
 
-@pytest.mark.parametrize(("up", "low_up"), [(4, 2), (7, 2), (7, 5), (5, 3), (5, 2), (2, 1)])
+@pytest.mark.parametrize(
+    ("up", "low_up"), [(4, 2), (7, 2), (7, 5), (5, 3), (5, 2), (2, 1), (3, 1), (6, 1)])
 @pytest.mark.parametrize("low", PLAYED_OPEN, ids=lambda k: k.name)
 def test_an_open_side_of_a_piece_on_stackers_is_an_unmeasured_step(
     low: TileKind, up: int, low_up: int
 ) -> None:
     """The edge by the lower piece's height: every played lower piece stood on the plate.
-    Four of these falls are played ones, 2 and 5, and three of the pads stand 2 or 5 up, so
-    neither the fall nor the pad's height alone decides."""
+    Six of these falls are played ones, 2 and 5, and three of the pads stand 2 or 5 up, so
+    neither the fall nor the pad's height alone decides. The last two are the edge's own
+    step: a piece 1 up at a played fall, which a guard that lets 1 up through reads valid."""
     for side in OPEN_SIDES[low]:
         verdict = check_course(pad_above(low, side, up, way_out="piece", low_up=low_up))
         assert (verdict.status, verdict.reason) == step_unmeasured(up, low_up), (side, verdict)
@@ -1790,8 +1883,9 @@ def test_a_closed_side_below_the_pad_is_no_connection_at_every_fall_and_height(
 
 def test_the_refused_open_shapes_are_the_9_refused_boards_own() -> None:
     """PAD_STEP_OPEN_REFUSED, from the boards' own bytes: each refused board holds one open
-    side on the plate, below a pad with no piece at any other port, and the table names its
-    code. Two of the nine shapes are outside the 30 played with another way out."""
+    side on the plate, below a pad with no other piece beside it, at a port or at any other
+    of its six sides, and the table names its code. Two of the nine shapes are outside the
+    30 played with another way out."""
     held = {}
     for case in ALL_STEP_CASES:
         if case.reads is not TrackStatus.INVALID:
@@ -1800,8 +1894,8 @@ def test_the_refused_open_shapes_are_the_9_refused_boards_own() -> None:
         (step,) = plan_unknowns.step_shapes(course)
         assert step.opens and (step.low_up, step.way_out) == (0, plan_unknowns.NO_WAY_OUT)
         ((walk, pad),) = plan_unknowns.launched(course)
-        ports = walk.rules[pad.kind](pad, None, walk.board).exits
-        assert sum(walk._across(pad, port)[2] is not None for port in ports) == 1, case.code
+        assert sum(walk._across(pad, at)[2] is not None for at in range(6)) == 1, case.code
+        assert pad_bystanders(course) == [], case.code
         held[step_key(step)] = case.code
     assert held == dict(PAD_STEP_OPEN_REFUSED) and len(held) == 9
     assert set(held) - set(PAD_STEP_OPEN_PLAYED) == {

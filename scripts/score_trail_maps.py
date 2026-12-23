@@ -41,8 +41,10 @@ import json
 import math
 import statistics
 from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 
 from traxgen import ring_board
 from traxgen.parser import parse_course
@@ -215,31 +217,51 @@ def _dataset_and_deliver(root: Path) -> Iterator[Run]:
             )
 
 
-def use_map(m: ReaderMap):
-    """Point the trail reader at `m`; returns the reloaded `traxgen.trail`."""
-    ring_board.STANDARD_SQUARE_SCREEN = m.affine
+@contextmanager
+def use_map(m: ReaderMap) -> Iterator[ModuleType]:
+    """Point the trail reader at `m` for the length of a `with`; yields `traxgen.trail`.
+
+    The reader takes its map and cuts from module values, and works its cell step out
+    from the map as it is imported, so this reloads it under `m`. A reload gives the
+    module new classes and enum members. On the way out every name the module held is
+    put back, the same objects, and `ring_board.STANDARD_SQUARE_SCREEN` with them, so
+    whatever reads a trail afterwards is graded by the reader as it was (s59-t80: nothing
+    put it back, and a later reading in the same process came from the changed reader).
+    """
     import traxgen.trail as trail
 
-    trail = importlib.reload(trail)
-    trail.IN_GOAL_PX = m.in_goal_px
-    trail.RAISE_PX = m.raise_px
-    up = math.hypot(*m.raise_px)
-    trail.COLUMN_PX = (m.raise_px[0] / up * trail.STRETCH_PX, m.raise_px[1] / up * trail.STRETCH_PX)
-    return trail
+    held, held_map = dict(vars(trail)), ring_board.STANDARD_SQUARE_SCREEN
+    ring_board.STANDARD_SQUARE_SCREEN = m.affine
+    try:
+        importlib.reload(trail)
+        trail.IN_GOAL_PX = m.in_goal_px
+        trail.RAISE_PX = m.raise_px
+        up = math.hypot(*m.raise_px)
+        trail.COLUMN_PX = (
+            m.raise_px[0] / up * trail.STRETCH_PX,
+            m.raise_px[1] / up * trail.STRETCH_PX,
+        )
+        yield trail
+    finally:
+        names = vars(trail)
+        for name in names.keys() - held.keys():
+            del names[name]
+        names.update(held)
+        ring_board.STANDARD_SQUARE_SCREEN = held_map
 
 
 def score(runs: Sequence[Run], m: ReaderMap) -> list[Score]:
-    trail = use_map(m)
     out = []
-    for run in runs:
-        try:
-            layout = trail.trail_layout(parse_course(run.course.read_bytes()))
-            reading = trail.judge_trail(run.before.read_bytes(), run.last.read_bytes(), layout)
-        except trail.TrailUnreadableError:
-            out.append(Score(run, None, ()))
-            continue
-        dists = tuple(e.distance_px for e in reading.ends if e.distance_px is not None)
-        out.append(Score(run, reading.finished, dists))
+    with use_map(m) as trail:
+        for run in runs:
+            try:
+                layout = trail.trail_layout(parse_course(run.course.read_bytes()))
+                reading = trail.judge_trail(run.before.read_bytes(), run.last.read_bytes(), layout)
+            except trail.TrailUnreadableError:
+                out.append(Score(run, None, ()))
+                continue
+            dists = tuple(e.distance_px for e in reading.ends if e.distance_px is not None)
+            out.append(Score(run, reading.finished, dists))
     return out
 
 
@@ -270,7 +292,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = ap.parse_args(argv)
     runs = list(labelled_runs())
     old, new = score(runs, RING_CENTROID), score(runs, PIECE_CENTRE)
-    importlib.reload(ring_board)
     if args.rows:
         for o, n in zip(old, new, strict=True):
             fmt = lambda s: ",".join(f"{d:.1f}" for d in s.distances) or "-"  # noqa: E731

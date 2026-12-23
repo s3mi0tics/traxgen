@@ -1,13 +1,18 @@
-"""Offline tests for scripts/score_trail_maps.py's maps and summary arithmetic (s56-t1)."""
+"""Offline tests for scripts/score_trail_maps.py's maps and summary arithmetic (s56-t1),
+and for the reader being left as it was after a map is tried (s59-t80)."""
 
 from __future__ import annotations
 
 import json
 import math
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
+from PIL import Image, ImageDraw
 
+import traxgen.trail as trail
 from scripts.score_trail_maps import (
     DATASET,
     DELIVER,
@@ -22,10 +27,17 @@ from scripts.score_trail_maps import (
     Score,
     flips,
     labelled_runs,
+    score,
     summary,
+    use_map,
 )
+from traxgen import ring_board
+from traxgen.boards import STANDARD_SQUARE
+from traxgen.hex import HEX_DIRECTIONS, HexVector
+from traxgen.layout import build_course, world_placements
 from traxgen.ring_board import STANDARD_SQUARE_SCREEN
-from traxgen.trail import IN_GOAL_PX, RAISE_PX, piece_point
+from traxgen.serializer import serialize_course
+from traxgen.trail import COLUMN_PX, IN_GOAL_PX, RAISE_PX, FinishLabel, TrailEnd, piece_point
 from traxgen.types import TileKind
 
 
@@ -175,3 +187,163 @@ def test_the_runs_on_this_machine_are_the_same_from_another_folder(
     here = list(labelled_runs())
     monkeypatch.chdir(tmp_path)
     assert here and list(labelled_runs()) == here
+
+
+# --- Trying another map leaves the reader as it was (s59-t80) -------------------------
+
+VERIFIED = FinishLabel.VERIFIED
+PAD_CELL, GOAL_CELL = (-5, 2), (-5, 5)
+
+
+def assert_reader_is_as_imported() -> None:
+    """The reader's cut, raise and column have the values this file imported before any
+    test ran, and its classes, enum members, module and screen map are the same objects.
+    The map is held to `is` too: a reload of `ring_board` leaves an equal copy behind."""
+    assert (trail.IN_GOAL_PX, trail.RAISE_PX, trail.COLUMN_PX) == (IN_GOAL_PX, RAISE_PX, COLUMN_PX)
+    assert trail.FinishLabel is FinishLabel and trail.FinishLabel.VERIFIED is VERIFIED
+    assert trail.TrailEnd is TrailEnd and trail.piece_point is piece_point
+    assert sys.modules["traxgen.trail"] is trail
+    assert ring_board.STANDARD_SQUARE_SCREEN is STANDARD_SQUARE_SCREEN
+
+
+def one_trail_run(folder: Path, goal: TileKind, end: tuple[float, float]) -> Run:
+    """A run on disk, labelled finished: a launch pad on PAD_CELL, a `goal` piece on
+    GOAL_CELL, and one straight trail drawn from beside the pad to screen point `end`."""
+    plates = [HexVector(y=y, x=x) for y, x in STANDARD_SQUARE]
+    course = build_course(plate_world_positions=plates, tiles=world_placements(plates, [
+        (TileKind.STARTER, HexVector(*PAD_CELL), 0),
+        (goal, HexVector(*GOAL_CELL), 0),
+    ]))
+    pad = trail.screen_point(PAD_CELL)
+    lead = 8 / math.dist(end, pad)  # the trail starts 8 px from the pad
+    start = (pad[0] + lead * (end[0] - pad[0]), pad[1] + lead * (end[1] - pad[1]))
+    before = Image.new("RGB", (2400, 1080), (40, 140, 190))
+    last = before.copy()
+    ImageDraw.Draw(last).line([start, end], fill=(230, 40, 140), width=5)
+    before.save(folder / "before.png")
+    last.save(folder / "last.png")
+    (folder / "one.course").write_bytes(serialize_course(course))
+    return Run(
+        "one", "drawn", folder / "one.course", folder / "before.png", folder / "last.png", True
+    )
+
+
+def test_use_map_points_the_reader_at_a_map_only_inside_its_with() -> None:
+    """Inside, the reader places cells by the map, with the map's cut and raise, and its
+    cell step is the map's own shortest step. Outside, it is the reader as shipped."""
+    (a, b, c), (d, e, f) = PIECE_CENTRE.affine
+    with use_map(PIECE_CENTRE) as reader:
+        cut, lift, stretch, column = (
+            reader.IN_GOAL_PX, reader.RAISE_PX, reader.STRETCH_PX, reader.COLUMN_PX
+        )
+        assert reader.screen_point((3, 2)) == pytest.approx((a * 3 + b * 2 + c, d * 3 + e * 2 + f))
+        assert (cut, lift) == (PIECE_CENTRE.in_goal_px, PIECE_CENTRE.raise_px)
+        origin = reader.screen_point((0, 0))
+        steps = [math.dist(origin, reader.screen_point(step)) for step in HEX_DIRECTIONS]
+        assert stretch == pytest.approx(min(steps))
+        assert math.hypot(*column) == pytest.approx(stretch)
+    assert_reader_is_as_imported()
+
+
+def test_use_map_puts_the_reader_back_when_the_work_inside_fails() -> None:
+    """A read that raises inside the `with` must not leave the reader on the map tried."""
+    with pytest.raises(RuntimeError, match="the read failed"), use_map(PIECE_CENTRE):
+        raise RuntimeError("the read failed")
+    assert_reader_is_as_imported()
+
+
+def test_score_reads_under_the_map_it_is_given_and_leaves_the_reader_as_it_was(
+    tmp_path: Path,
+) -> None:
+    """Both maps place a basin where it is drawn (s59-t39), so only their cut differs
+    there: a trail that stops 36 px short of the basin is in the goal by the ring-centroid
+    map's 45 px and out of it by the piece-centre map's 28 px."""
+    basin, pad = piece_point(TileKind.GOAL_BASIN, GOAL_CELL), trail.screen_point(PAD_CELL)
+    short = 36 / math.dist(basin, pad)
+    end = (basin[0] + short * (pad[0] - basin[0]), basin[1] + short * (pad[1] - basin[1]))
+    run = one_trail_run(tmp_path, TileKind.GOAL_BASIN, end)
+
+    [old], [new] = score([run], RING_CENTROID), score([run], PIECE_CENTRE)
+
+    assert (old.finished, new.finished) == (True, False)
+    assert old.distances == new.distances == (pytest.approx(36, abs=4),)
+    assert_reader_is_as_imported()
+
+
+# --- The suite's own check: a test that leaves the reader changed fails, by name ------
+#     (`reader_left_as_found` in tests/conftest.py, s59-t80)
+
+PLANTED = '''\
+import importlib
+
+import traxgen.trail as trail
+from traxgen import ring_board
+
+CUT, LABEL, MAP = trail.IN_GOAL_PX, trail.FinishLabel, ring_board.STANDARD_SQUARE_SCREEN
+
+
+def test_sets_the_cut():
+    trail.IN_GOAL_PX = float("inf")  # planted
+
+
+def test_reloads_the_reader():
+    importlib.reload(trail)  # planted
+
+
+def test_moves_the_map():
+    ring_board.STANDARD_SQUARE_SCREEN = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0))  # planted
+
+
+def test_patches_the_cut_and_pytest_puts_it_back(monkeypatch):
+    monkeypatch.setattr(trail, "IN_GOAL_PX", 1.0)
+
+
+def test_after_the_leaks_the_reader_is_the_one_the_run_started_with():
+    assert trail.IN_GOAL_PX is CUT
+    assert trail.FinishLabel is LABEL
+    assert ring_board.STANDARD_SQUARE_SCREEN is MAP
+'''
+# Each leaking test, and what the check says it changed.
+LEAKING = {
+    "test_sets_the_cut": f"trail.IN_GOAL_PX: {IN_GOAL_PX!r} -> inf",
+    "test_reloads_the_reader": "names of trail hold new objects, as after a reload: ",
+    "test_moves_the_map": f"ring_board.STANDARD_SQUARE_SCREEN: {STANDARD_SQUARE_SCREEN!r} -> ",
+}
+
+
+def _run_planted(folder: Path, test_file: str) -> subprocess.CompletedProcess[str]:
+    """Run `test_file` in its own pytest, under a copy of this suite's conftest and no
+    other configuration. From the repo's root, so `traxgen` is this checkout's."""
+    folder.mkdir()
+    (folder / "pytest.ini").write_text("[pytest]\n")
+    (folder / "conftest.py").write_text(Path(__file__).with_name("conftest.py").read_text())
+    (folder / "test_planted.py").write_text(test_file)
+    return subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-ra", "-p", "no:cacheprovider", str(folder)],
+        cwd=ROOT, capture_output=True, text=True, check=False, timeout=600,
+    )
+
+
+@pytest.mark.integration
+def test_a_test_that_leaves_the_reader_changed_fails_by_name(tmp_path: Path) -> None:
+    """Three planted leaks (a value set, the module reloaded, the map moved) each fail
+    their own test, named, at its teardown. The two tests after them pass: a monkeypatch is
+    not a leak, and the reader they see is the one the run started with. With the planted
+    lines taken out, the same file passes."""
+    leaking = _run_planted(tmp_path / "planted", PLANTED)
+    assert leaking.returncode == 1, leaking.stdout + leaking.stderr
+    for name, what in LEAKING.items():
+        assert f"ERROR at teardown of {name} " in leaking.stdout, leaking.stdout
+        said = [line for line in leaking.stdout.splitlines() if line.startswith(
+            f"test_planted.py::{name} left the trail reader changed: "
+        )]
+        assert len(said) == 1 and what in said[0], leaking.stdout
+    assert "5 passed, 3 errors in" in leaking.stdout, leaking.stdout
+
+    clean = "\n".join(
+        "    pass" if line.endswith("# planted") else line for line in PLANTED.splitlines()
+    )
+    assert clean.count("    pass") == len(LEAKING)
+    passing = _run_planted(tmp_path / "clean", clean)
+    assert passing.returncode == 0, passing.stdout + passing.stderr
+    assert "5 passed in" in passing.stdout, passing.stdout

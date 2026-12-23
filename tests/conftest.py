@@ -80,26 +80,38 @@ def _reader() -> _Reader:
 
 
 def _changes(was: _Reader, now: _Reader) -> list[str]:
-    """Each difference between two readings, one line each.
+    """What differs between two readings, in words for the failure message.
 
     A name must hold the very same object, not an equal one: after a reload the reader's
     classes and enum members are look-alikes that code holding the old ones no longer
-    matches. A dict is also compared with its copy, since it can be edited where it is."""
+    matches. A value that changed is shown; look-alikes are counted and named. A dict is
+    also compared with its copy, since it can be edited where it is."""
     gone = object()
-    out = [
-        f"trail.{n}: {was.names.get(n, '(not there)')!r} -> {now.names.get(n, '(gone)')!r}"
-        for n in sorted(was.names.keys() | now.names.keys())
-        if was.names.get(n, gone) is not now.names.get(n, gone)
-    ]
+    out, replaced = [], []
+    for n in sorted(was.names.keys() | now.names.keys()):
+        a, b = was.names.get(n, gone), now.names.get(n, gone)
+        if a is b:
+            continue
+        if a is gone or b is gone:
+            out.append(f"trail.{n} was {'added' if a is gone else 'removed'}")
+        elif callable(a) or callable(b) or a == b:
+            replaced.append(n)
+        else:
+            out.append(f"trail.{n}: {a!r} -> {b!r}")
     out += [
         f"trail.{n} edited in place: {kept!r} -> {was.names[n]!r}"
         for n, kept in was.dicts.items()
         if was.names[n] != kept
     ]
     if now.loaded is not was.loaded:
-        out.append(f"sys.modules['traxgen.trail']: {was.loaded!r} -> {now.loaded!r}")
+        out.append("Python has another module loaded as traxgen.trail")
     if now.screen is not was.screen:
-        out.append(f"ring_board.STANDARD_SQUARE_SCREEN: {was.screen!r} -> {now.screen!r}")
+        same = now.screen == was.screen
+        how = "an equal copy, as after a reload" if same else f"{was.screen!r} -> {now.screen!r}"
+        out.append(f"ring_board.STANDARD_SQUARE_SCREEN: {how}")
+    if replaced:
+        some = ", ".join(replaced[:8]) + (", ..." if replaced[8:] else "")
+        out.append(f"{len(replaced)} names of trail hold new objects, as after a reload: {some}")
     return out
 
 
@@ -130,8 +142,7 @@ def reader_left_as_found(request: pytest.FixtureRequest) -> Iterator[None]:
     changes = _changes(was, _reader())
     if changes:
         _put_back(was)
-        shown = "; ".join(changes[:6]) + (f"; and {len(changes) - 6} more" if changes[6:] else "")
         pytest.fail(
-            f"{request.node.nodeid} left the trail reader changed ({len(changes)}): {shown}",
+            f"{request.node.nodeid} left the trail reader changed: " + "; ".join(changes),
             pytrace=False,
         )

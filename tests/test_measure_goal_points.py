@@ -8,9 +8,6 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-import pytest
-from PIL import Image, ImageDraw
-
 import scripts.measure_goal_points as mgp
 import traxgen.trail as trail
 from scripts.measure_goal_points import (
@@ -21,11 +18,8 @@ from scripts.measure_goal_points import (
     margin,
     zero_points,
 )
-from scripts.score_trail_maps import RING_CENTROID, Run
-from traxgen.boards import STANDARD_SQUARE
-from traxgen.hex import HexVector
-from traxgen.layout import build_course, world_placements
-from traxgen.serializer import serialize_course
+from scripts.score_trail_maps import PIECE_CENTRE, RING_CENTROID
+from tests.test_score_trail_maps import GOAL_CELL, assert_reader_is_as_imported, one_trail_run
 from traxgen.types import TileKind
 
 RAIL0 = ("GOAL_RAIL", 0)
@@ -107,39 +101,37 @@ def test_the_gap_goes_negative_when_a_miss_sits_inside_a_finish() -> None:
     assert mg.gap < 0
 
 
-def test_a_basin_end_is_measured_from_the_point_the_reader_uses(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_basin_end_is_measured_from_the_point_the_reader_uses(tmp_path: Path) -> None:
     """A trail that stops where its basin is drawn ends 0 px from its goal to the reader
     (`trail.piece_point`), so its offset is near (0, 0). Before s59-t74 every goal was
-    measured from its cell's ring-map point (`trail.screen_point`), 22 px away here.
-
-    RING_CENTROID is the map the reader ships with (tests/test_score_trail_maps.py), so
-    the reader as loaded stands in for `use_map(RING_CENTROID)`. The real `use_map` reloads
-    `traxgen.trail` under every test that runs after this one."""
-    pad_cell, basin_cell = (-5, 2), (-5, 5)
-    plates = [HexVector(y=y, x=x) for y, x in STANDARD_SQUARE]
-    course = build_course(plate_world_positions=plates, tiles=world_placements(plates, [
-        (TileKind.STARTER, HexVector(*pad_cell), 0),
-        (TileKind.GOAL_BASIN, HexVector(*basin_cell), 0),
-    ]))
-    pad = trail.screen_point(pad_cell)
-    drawn = trail.piece_point(TileKind.GOAL_BASIN, basin_cell)
-    assert math.dist(drawn, trail.screen_point(basin_cell)) > 15  # guards the fixture
-    lead = 8 / math.dist(drawn, pad)  # starts 8 px from the pad
-    start = (pad[0] + lead * (drawn[0] - pad[0]), pad[1] + lead * (drawn[1] - pad[1]))
-    before = Image.new("RGB", (2400, 1080), (40, 140, 190))
-    last = before.copy()
-    ImageDraw.Draw(last).line([start, drawn], fill=(230, 40, 140), width=5)
-    before.save(tmp_path / "before.png")
-    last.save(tmp_path / "last.png")
-    (tmp_path / "basin.course").write_bytes(serialize_course(course))
-    run = Run("basin", "drawn", tmp_path / "basin.course", tmp_path / "before.png",
-              tmp_path / "last.png", True)
-    monkeypatch.setattr(mgp, "_use_map", lambda m: trail)
-    monkeypatch.setattr(trail, "IN_GOAL_PX", trail.IN_GOAL_PX)  # `collect` lifts the cut
+    measured from its cell's ring-map point (`trail.screen_point`), 22 px away here."""
+    drawn = trail.piece_point(TileKind.GOAL_BASIN, GOAL_CELL)
+    assert math.dist(drawn, trail.screen_point(GOAL_CELL)) > 15  # guards the fixture
+    run = one_trail_run(tmp_path, TileKind.GOAL_BASIN, drawn)
 
     [[end]] = mgp.collect([run], RING_CENTROID).values()
 
     assert end.key == ("GOAL_BASIN", 0)
     assert math.hypot(*end.offset) < 4.0
+
+
+def test_collect_reads_under_the_map_it_is_given_and_leaves_the_reader_as_it_was(
+    tmp_path: Path,
+) -> None:
+    """A trail that stops on its goal rail's ring-map point is 0 px from the goal under
+    the ring-centroid map, and under the piece-centre map as far from it as the two maps
+    put that cell apart. Until s59-t80 `collect` left the reader on the map it was given,
+    with its in-goal cut at infinity, for everything that ran after it."""
+    ring = trail.screen_point(GOAL_CELL)
+    (a, b, c), (d, e, f) = PIECE_CENTRE.affine
+    piece = (a * GOAL_CELL[0] + b * GOAL_CELL[1] + c, d * GOAL_CELL[0] + e * GOAL_CELL[1] + f)
+    assert math.dist(ring, piece) > 15  # guards the fixture
+    run = one_trail_run(tmp_path, TileKind.GOAL_RAIL, ring)
+
+    [[under_ring]] = mgp.collect([run], RING_CENTROID).values()
+    [[under_piece]] = mgp.collect([run], PIECE_CENTRE).values()
+
+    assert under_ring.key == under_piece.key == ("GOAL_RAIL", 0)
+    assert math.hypot(*under_ring.offset) < 4.0
+    assert math.dist(under_piece.offset, (ring[0] - piece[0], ring[1] - piece[1])) < 4.0
+    assert_reader_is_as_imported()

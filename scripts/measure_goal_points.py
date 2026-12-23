@@ -169,43 +169,44 @@ def zero_points(by_run: Mapping[str, Sequence[GoalEnd]]) -> dict[Key, Offset]:
 
 
 def collect(runs: Iterable[Run], m: ReaderMap = PIECE_CENTRE) -> dict[str, list[GoalEnd]]:
-    """Every readable run's trail ends, read under map `m` with no in-goal cut."""
-    trail = _use_map(m)
-    trail.IN_GOAL_PX = math.inf
+    """Every readable run's trail ends, read under map `m`, which is in force only while
+    this reads (`use_map`). The reader's in-goal cut plays no part: an end is kept with
+    its offset whatever its distance."""
     out: dict[str, list[GoalEnd]] = {}
-    for run in runs:
-        course = parse_course(run.course.read_bytes())
-        try:
-            layout = trail.trail_layout(course)
-        except trail.TrailUnreadableError:
-            continue
-        kinds = {
-            (t.world_pos.y, t.world_pos.x): (t.kind.name, t.hex_rotation)
-            for t in placed_tiles(course)
-            if t.kind in trail.GOALS
-        }
-        catch = dict(layout.catches)
-        columns = [trail.drop_column(c, h) for c, h in layout.drops]
-        reading = trail.judge_trail(run.before.read_bytes(), run.last.read_bytes(), layout)
-        name = f"{run.source} {run.name}"
-        while name in out:
-            name += "'"
-        ends = []
-        for e in reading.ends:
-            if e.end is None or e.goal is None:
+    with _use_map(m) as trail:
+        for run in runs:
+            course = parse_course(run.course.read_bytes())
+            try:
+                layout = trail.trail_layout(course)
+            except trail.TrailUnreadableError:
                 continue
-            gx, gy = layout.goal_point(e.goal)
-            ends.append(
-                GoalEnd(
-                    name,
-                    run.label,
-                    kinds[e.goal],
-                    (e.end[0] - gx, e.end[1] - gy),
-                    e.goal in catch and e.heading != catch[e.goal],
-                    any(trail._segment_px(e.end, a, b) <= trail.HANDOFF_PX for a, b in columns),
+            kinds = {
+                (t.world_pos.y, t.world_pos.x): (t.kind.name, t.hex_rotation)
+                for t in placed_tiles(course)
+                if t.kind in trail.GOALS
+            }
+            catch = dict(layout.catches)
+            columns = [trail.drop_column(c, h) for c, h in layout.drops]
+            reading = trail.judge_trail(run.before.read_bytes(), run.last.read_bytes(), layout)
+            name = f"{run.source} {run.name}"
+            while name in out:
+                name += "'"
+            ends = []
+            for e in reading.ends:
+                if e.end is None or e.goal is None:
+                    continue
+                gx, gy = layout.goal_point(e.goal)
+                ends.append(
+                    GoalEnd(
+                        name,
+                        run.label,
+                        kinds[e.goal],
+                        (e.end[0] - gx, e.end[1] - gy),
+                        e.goal in catch and e.heading != catch[e.goal],
+                        any(trail._segment_px(e.end, a, b) <= trail.HANDOFF_PX for a, b in columns),
+                    )
                 )
-            )
-        out[name] = ends
+            out[name] = ends
     return out
 
 

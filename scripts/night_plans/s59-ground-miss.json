@@ -1,0 +1,13 @@
+[
+  {
+    "name": "ground-miss",
+    "probe": [
+      "VLVMWG9JOP",
+      "VAH3HF75RD",
+      "9YRNE5D4AI"
+    ],
+    "runs": 2,
+    "judge": "scripts.probe_ground_miss --judge",
+    "declared": "Each code is a twin of a level course seen to finish through a drop piece: T4345FD3PA (a SPIRAL, then a SWITCH_LEFT), K2VFHAFPEO (a DROP, then a SWITCH_LEFT) and JQAOFUC5K8 (a SPIRAL, then a CURVE, its launch pad drawn over its CATCH), in that order. In each twin one piece is changed: the goal is lifted off the end of the ground track and set down 3 cells away, 273 px or more from the cells the marble runs off over. The level, its pillars, the launch pad, the drop piece, the CATCH and the ground track are the original's, byte for byte from the level on. The checker reads each twin invalid, a dead end on the cell where the goal stood. Expected in each play: the marble drops as it did in the original, runs the ground track, and runs off its end onto bare plate. No goal stands where a trail from the track can end, so a reading of finished on any play is false. The judge reads every run by its trail; it prints the burst, which decides nothing. It prints each trail's owner, its end, and the end's distance to the goal and to the drop piece's column. The lead runs it under main's reader and under the fixed reader and compares the two. For each board, two plays. (a) a white play button, a trail leaves the CATCH and ends outside every goal, and main's reader and the fixed reader both read missed on both plays: Rule 2 holds from the miss side on a played run. (b) the fixed reader reads finished on a play where the marble is seen to miss: a real false finish, and the reader fix does not merge as it stands. (c) a reader says cannot tell, or loses the trail: the play says nothing about Rule 2, and the report names why. (d) a pale play button, or the marble never drops: the board did not do its job and is rebuilt or dropped. (e) the two plays differ: the judge takes no majority; the lead reads the frames."
+  }
+]

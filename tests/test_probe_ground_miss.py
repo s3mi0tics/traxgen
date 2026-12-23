@@ -342,14 +342,14 @@ def test_each_declared_outcome_from_a_drawn_run(tmp_path: Path) -> None:
     # Catches a finish that is not b, a pale button or a marble that never dropped read as
     # a miss (a), and a run with no trail or no frames counted as a reading.
     course, _ = pgm.TWINS[2].build()  # its goal is a basin, which takes a trail from any side
-    drawn = {
-        "a": dict(**WHITE),
-        "b": dict(ground="goal", **WHITE),
-        "c_no_trail": dict(top=0, ground=None, **WHITE),
-        "c_no_button": dict(),
-        "d_pale": dict(**PALE, finish="finished"),
-        "d_into_the_drop_only": dict(ground=None, **WHITE),
-        "none": dict(**WHITE, error="LoadError: never loaded"),
+    drawn: dict[str, dict[str, object]] = {
+        "a": WHITE,
+        "b": {"ground": "goal", **WHITE},
+        "c_no_trail": {"top": 0, "ground": None, **WHITE},
+        "c_no_button": {},
+        "d_pale": {**PALE, "finish": "finished"},
+        "d_into_the_drop_only": {"ground": None, **WHITE},
+        "none": {**WHITE, "error": "LoadError: never loaded"},
     }
     for name, how in drawn.items():
         play(tmp_path / name, course, **how)

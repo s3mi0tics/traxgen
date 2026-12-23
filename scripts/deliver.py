@@ -248,7 +248,7 @@ def handed_out_builds(root: Path) -> frozenset[Build]:
     `night_coverage.handed_out` finds them. A hand-out is a code in a deliver.json's
     top-level `delivered` list, never a row's own flag (the module docstring). Each build
     is read from the .course file its run kept, since a row does not say where a level
-    stands. The read is quick: 64 runs with 230 hand-outs took 0.04 to 0.14 s (s59-t81)."""
+    stands. The read is quick: 64 runs with 230 hand-outs took about 0.1 s (s59-t81)."""
     builds: set[Build] = set()
     for path in sorted(root.glob("*/deliver.json")):
         manifest = json.loads(path.read_text())

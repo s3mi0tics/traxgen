@@ -160,9 +160,11 @@ COLUMN_PX = (RAISE_PX[0] / _UP * STRETCH_PX, RAISE_PX[1] / _UP * STRETCH_PX)
 # How far from the drop piece's column the trail may end. The 17 end 2.1 to 41.6 px from
 # it (`NXES54XAFM`, a SPIRAL's far rim), 8.4 px inside. The nearest saved pad trail that
 # went through a drop piece and ended beyond is a miss, 56.0 px out, 6.0 px outside
-# (`VPV5546NC4`); six more end 59.4 to 62.4 px out, one cell away, which is where s59-t68's
-# limit of one cell step sat. A marble that stops on the level ends 102.9 to 118.8 px out
-# (the planted miss `9SJW2ZA42P`).
+# (`VPV5546NC4`: it ends at the CATCH's point); six more end 59.4 to 62.4 px out, one cell
+# away, which is where s59-t68's limit of one cell step sat. The planted level miss
+# `9SJW2ZA42P` drops its marble, which then stops on the ground: its two stretches are
+# drawn as one trail, the pad's, ending 102.9 to 118.8 px out. No CATCH trail is named
+# there, so the rule never meets it.
 ON_DROP_PX = 50.0
 # How near the column the trail must come, anywhere along it. The 17 come within 0.0 to
 # 10.1 px (`AQNBHFD6BM`, a DROP), 9.9 px inside. A marble that bounces back off the piece

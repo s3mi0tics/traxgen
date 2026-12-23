@@ -745,7 +745,7 @@ PINK = (230, 40, 140)
 
 @pytest.mark.parametrize(("reach", "finished", "reason"), [
     (0.75, True, "1 of 1 trails end in a goal"),
-    (0.85, False, "1 of 2 trails end outside a goal"),
+    (0.82, False, "1 of 2 trails end outside a goal"),
 ])
 def test_the_pads_one_trail_is_handed_on_only_when_it_ends_near_the_column(
     reach: float, finished: bool, reason: str
@@ -753,14 +753,15 @@ def test_the_pads_one_trail_is_handed_on_only_when_it_ends_near_the_column(
     """The limit on where the pad's one trail ends, from both sides (`ON_DROP_PX`, 50 px).
     A trail leaves the CATCH and ends in the goal. The pad's one trail runs through the
     drop piece's point and ends beside its column: 47 px from it, it is the stretch on
-    top and is handed on; 53 px from it, it is judged where it ends. The limit was one
-    cell step, 62.5 px, in s59-t68; a saved miss that ran through its drop piece ends
-    56.0 px out (`VPV5546NC4`), so s59-t78 lowered it."""
+    top and is handed on; 52 px from it, it is judged where it ends. So a limit 4 px
+    either way fails here. The limit was one cell step, 62.5 px, in s59-t68; a saved
+    miss that ran through its drop piece ends 56.0 px out (`VPV5546NC4`), so s59-t78
+    lowered it."""
     reading = judge_trail(*_beside_the_column(catch_trail=True, reach=reach), LEVEL)
     assert (reading.finished, reading.reason) == (finished, reason)
     [pad] = [e for e in reading.ends if e.pad == "pad -6,4"]
     off = trail_mod._segment_px(pad.end, *drop_column((-4, 2), 6))
-    assert (44 < off < 49) if finished else (51 < off < 56)
+    assert (46 < off < 48) if finished else (51 < off < 53)
     assert pad.column_px is not None and pad.column_px < 5
 
 

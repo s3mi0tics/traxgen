@@ -527,7 +527,8 @@ def test_the_three_played_twins_that_read_missed_read_finished_by_the_catchs_tra
     (`s59-hidden-goal-twins.md`, *What the plan showed*). Now the CATCH owns the trail
     that ends there, and the pad's stretch is handed on, not judged. `AMZOSGFDGO` needs
     the first rule (who owns a trail that starts in a CATCH's cell); the other two need
-    the second (the pad's one trail is handed on wherever on the drop piece it ends)."""
+    the second (the pad's one trail is handed on when it ran into the drop piece and ends
+    beside it: here 36.2 and 41.6 px from the column, against a limit of 50 px)."""
     name, on_top, in_goal, from_goal = READ_MISSED[code]
     pair = PAIRS[name][1]
     assert pair.twin_code == code

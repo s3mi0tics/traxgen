@@ -5,11 +5,14 @@ Path: traxgen/tests/test_deliver.py
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import io
+import itertools
 import json
 import re
 import time
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
@@ -25,7 +28,8 @@ from traxgen.android import FinishReading, FinishStatus
 from traxgen.hex import HexVector
 from traxgen.inventory import PRO_VERTICAL_STARTER_SET, Inventory
 from traxgen.parser import parse_course
-from traxgen.route_search import Route
+from traxgen.route_search import Route, _is_valid, course_of, search
+from traxgen.serializer import serialize_course
 from traxgen.track_graph import TrackStatus, TrackVerdict, check_course
 from traxgen.trail import TrailReading
 from traxgen.types import TileKind
@@ -1123,6 +1127,278 @@ def test_an_unreadable_play_record_keeps_its_place_as_a_failure_of_unknown_cause
     records = deliver.play_records(tmp_path)
     assert len(records) == 2
     assert night.first_failure_cause(records) == (night.Cause.UNKNOWN, None)
+
+
+# --- a build an earlier run handed out is not picked again (s59-t81) --------------------
+# One build went out under two codes, OA59BR6E6Y and 3EFPHV79PV. deliver titles a course by
+# its place in the run, so the same route at another place is new bytes and a new code.
+
+TRAIL_IN = TrailReading(True, "1 of 1 trails end in a goal")
+SMALL = ["--pieces", COVER_PIECES, "--max-pieces", "2"]
+
+
+def _as_printed(row: dict) -> str:
+    """A deliver.json row's tiles and rails, as a dry run prints a pick's."""
+    tiles = " ".join(f"{k}@({y},{x})r{r}" for k, (y, x), r in row["tiles"])
+    rails = [(r["from"], r["direction"], r["drop"]) for r in row.get("rails", [])]
+    return tiles + (f" rails={rails}" if rails else "")
+
+
+def _dry_run(root: Path, capsys: pytest.CaptureFixture[str], *flags: str) -> tuple[list[str], str]:
+    """A dry run under `root`: each pick's tiles and rails, and what stderr said. A pick's
+    name and hash are left off, since both change with its place in the run."""
+    capsys.readouterr()
+    rc = deliver.main(["--dry-run", *flags], upload=_no_device, play_all=_no_device,
+                      out_root=root)
+    assert rc == 0
+    said = capsys.readouterr()
+    picks = [line.split(" ", 2)[2].split(" covers: ")[0]
+             for line in said.out.splitlines() if re.match(r"c\d+ ", line)]
+    return picks, said.err
+
+
+def _whole_run(
+    root: Path, name: str, monkeypatch: pytest.MonkeyPatch, flags: Sequence[str],
+    trails: Sequence[TrailReading | None], *, control_png: bytes = CONTROL_PNG,
+    play: Callable | None = None,
+) -> dict:
+    """One whole run into `root/name` on a fake boot. `trails[i]` is how candidate i's
+    trail reads, None for a candidate that never loads; both planted misses are seen to
+    miss. Returns its deliver.json."""
+    readings = iter([TRAIL_OUT, TRAIL_OUT, *(t for t in trails if t is not None)])
+    monkeypatch.setattr(trail_mod, "judge_trail", lambda *a: next(readings))
+    monkeypatch.setattr(deliver, "judge_finish", lambda *a: BURST_MISS)
+    codes = (f"{name.upper()[:4]:X<4}{i:06d}" for i in itertools.count())
+    never_loads = {i: "error" for i, t in enumerate(trails) if t is None}
+    deliver.main([*flags, "--out", str(root / name)], upload=lambda data: next(codes),
+                 play_all=play or _fake_play(never_loads, control_png), out_root=root)
+    return json.loads((root / name / "deliver.json").read_text())
+
+
+def _earlier_run(root: Path, name: str, routes: Sequence[Route], *, first: int = 1) -> None:
+    """A made-up earlier run `root/name` that handed out every one of `routes`: each
+    course file titled by its place as deliver titles it, counted from `first`, and a
+    deliver.json whose top-level list holds every code."""
+    run = root / name
+    run.mkdir(parents=True)
+    rows = []
+    for i, route in enumerate(routes, first):
+        course = course_of(route, plate_offsets=deliver.STANDARD_SQUARE,
+                           title=f"traxgen-deliver-{i}")
+        (run / f"c{i}.course").write_bytes(serialize_course(course))
+        rows.append({"name": f"c{i}", "code": f"{name.upper()[:4]:X<4}{i:06d}",
+                     "file": f"c{i}.course", "label": "verified", "delivered": True,
+                     "tiles": [[k.name, [p.y, p.x], r] for k, p, r in route.tiles]})
+    (run / "deliver.json").write_text(json.dumps(
+        {"grader": "ok", "rows": rows, "delivered": [r["code"] for r in rows]}))
+
+
+def test_a_build_an_earlier_run_handed_out_is_not_picked_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    four = [*SMALL, "--count", "2"]
+    before, _ = _dry_run(tmp_path, capsys, *four)
+    earlier = _whole_run(tmp_path, "earlier", monkeypatch, [*four, "--candidates", "2"],
+                         [TRAIL_IN, TRAIL_IN])
+    assert len(earlier["delivered"]) == 2
+    handed_out = [_as_printed(r) for r in earlier["rows"]]
+    # The later run would pick both again, the second at another place in the run: under
+    # another title, so as other bytes. Neither the code nor the hash could show a repeat.
+    assert set(handed_out) <= set(before)
+    assert before.index(handed_out[1]) != 1
+    after, said = _dry_run(tmp_path, capsys, *four)
+    assert not set(after) & set(handed_out)
+    assert len(after) == len(before) == 4, "the search has more to give, so another is picked"
+    assert "left out 2 pick(s)" in said
+
+
+def test_a_build_an_earlier_run_played_and_did_not_hand_out_is_still_picked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Only the top-level `delivered` list is a hand-out. A row's own flag says its label
+    may be handed out: here `--count 1` cut the second row, whose flag is true."""
+    flags = [*SMALL, "--count", "1", "--candidates", "4"]
+    before, _ = _dry_run(tmp_path, capsys, *flags)
+    earlier = _whole_run(tmp_path, "earlier", monkeypatch, flags,
+                         [TRAIL_IN, TRAIL_IN, TRAIL_OUT, None])
+    rows = earlier["rows"]
+    assert [_as_printed(r) for r in rows] == before
+    assert [(r["label"], r["delivered"]) for r in rows] == [
+        ("verified", True), ("verified", True), ("rejected", False), ("not played", False)]
+    assert earlier["delivered"] == [rows[0]["code"]]
+    after, said = _dry_run(tmp_path, capsys, *flags)
+    assert before[0] not in after
+    assert set(before[1:]) <= set(after)
+    assert "left out 1 pick(s)" in said
+
+
+@pytest.mark.parametrize(
+    ("trails", "control_png"),
+    [([TRAIL_OUT] * 4, CONTROL_PNG), ([TRAIL_IN] * 4, b"the control drawn wrong")],
+    ids=["every-course-missed", "the-grader-failed"],
+)
+def test_a_root_whose_runs_handed_out_nothing_picks_what_an_empty_root_picks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    trails: list[TrailReading], control_png: bytes,
+) -> None:
+    flags = [*SMALL, "--count", "2"]
+    before, _ = _dry_run(tmp_path, capsys, *flags)
+    earlier = _whole_run(tmp_path, "earlier", monkeypatch, flags, trails,
+                         control_png=control_png)
+    assert earlier["delivered"] == [] and len(earlier["rows"]) == 4
+    after, said = _dry_run(tmp_path, capsys, *flags)
+    assert after == before
+    assert "left out" not in said
+
+
+# OA59BR6E6Y's and 3EFPHV79PV's build, and BF7CZMNM3W's, which holds a rail.
+THREE_CURVES = Route(tiles=(
+    (TileKind.STARTER, HexVector(y=-6, x=4), 0),
+    (TileKind.CURVE, HexVector(y=-6, x=5), 0),
+    (TileKind.CURVE, HexVector(y=-5, x=4), 1),
+    (TileKind.CURVE, HexVector(y=-5, x=3), 2),
+    (TileKind.GOAL_RAIL, HexVector(y=-4, x=3), 0),
+))
+ONE_RAIL = Route(
+    tiles=(
+        (TileKind.STARTER, HexVector(y=-6, x=4), 0),
+        (TileKind.CROSS, HexVector(y=-5, x=3), 0),
+        (TileKind.CURVE, HexVector(y=-4, x=2), 1),
+        (TileKind.GOAL_BASIN, HexVector(y=-4, x=0), 0),
+    ),
+    rails=((2, 3, 2),),
+)
+# Two routes the search walks that hold the same tiles and rail, on levels one cell apart.
+LEVEL_A = Route(
+    tiles=(
+        (TileKind.STARTER, HexVector(y=0, x=3), 0),
+        (TileKind.DROP, HexVector(y=-2, x=3), 3),
+        (TileKind.CATCH, HexVector(y=-2, x=3), 4),
+        (TileKind.GOAL_RAIL, HexVector(y=-2, x=4), 1),
+    ),
+    rails=((0, 2, 0),),
+    level=HexVector(y=-3, x=2),
+    level_tiles=(1,),
+)
+LEVEL_B = dataclasses.replace(LEVEL_A, level=HexVector(y=-2, x=1))
+
+
+def _goal(route: Route, *, cell: HexVector | None = None, turns: int = 0) -> Route:
+    """`route` with its goal moved to `cell`, or turned `turns` steps."""
+    kind, at, rotation = route.tiles[-1]
+    goal = (kind, cell or at, (rotation + turns) % 6)
+    return dataclasses.replace(route, tiles=(*route.tiles[:-1], goal))
+
+
+def test_a_row_cannot_tell_where_a_level_stands() -> None:
+    """Why a build is read from its course file: the two level routes are both VALID and
+    hold the same tiles, rail and heights, which is all a row records of a route."""
+    for held in ("tiles", "rails", "heights"):
+        assert getattr(LEVEL_A, held) == getattr(LEVEL_B, held)
+    assert LEVEL_A.level != LEVEL_B.level
+    for route in (LEVEL_A, LEVEL_B):
+        assert _is_valid(route, PRO_VERTICAL_STARTER_SET, deliver.STANDARD_SQUARE)
+
+
+@pytest.mark.parametrize(
+    ("handed_out", "other"),
+    [
+        (THREE_CURVES, _goal(THREE_CURVES, turns=1)),
+        (THREE_CURVES, _goal(THREE_CURVES, cell=HexVector(y=-4, x=2))),
+        (ONE_RAIL, dataclasses.replace(ONE_RAIL, rails=((2, 3, 5),))),
+        (LEVEL_A, LEVEL_B),
+    ],
+    ids=["a-turn", "a-cell", "a-rail-drop", "where-the-level-stands"],
+)
+def test_a_course_that_differs_in_one_thing_is_another_build(
+    tmp_path: Path, handed_out: Route, other: Route,
+) -> None:
+    """The earlier file's title (its place was 7) is not the one a later run would give
+    the same route, and the build is still known; a course that differs is not left out."""
+    _earlier_run(tmp_path, "earlier", [handed_out], first=7)
+    earlier = deliver.EarlierHandOuts(deliver.handed_out_builds(tmp_path))
+    assert earlier.new_build(other)
+    assert not earlier.new_build(handed_out)
+    assert earlier.left_out == 1
+
+
+def test_the_grader_plays_in_every_boot_whatever_earlier_runs_handed_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The control and the planted misses are not picks. An earlier hand-out list that
+    held the planted misses' very builds does not keep them out of a boot."""
+    _earlier_run(tmp_path, "earlier", [Route(tiles=deliver.PLANTED_MISS_TILES),
+                                       deliver.PLANTED_LEVEL_MISS_ROUTE])
+    plans = []
+
+    def recording(plan: list[tuple[str, Path]]) -> dict[str, dict[str, object]]:
+        plans.append([code for code, _ in plan])
+        return _fake_play({})(plan)
+
+    later = _whole_run(tmp_path, "later", monkeypatch,
+                       [*SMALL, "--count", "1", "--candidates", "1"], [TRAIL_IN],
+                       play=recording)
+    assert plans == [[*GRADER_CODES, later["rows"][0]["code"]]]
+    assert later["grader"] == "ok"
+    assert later["delivered"] == [later["rows"][0]["code"]]
+
+
+BARE = "STARTER=1,GOAL_RAIL=1"
+BARE_FLAGS = ["--pieces", BARE, "--max-pieces", "0", "--count", "2", "--candidates", "4"]
+
+
+@pytest.fixture(scope="module")
+def every_bare_pick() -> list[Route]:
+    """Every route deliver could pick from a launch pad and a goal rail alone."""
+    inventory = palette(PRO_VERTICAL_STARTER_SET, parse_pieces(BARE))
+    accept = deliver.route_filter()
+    return [r for r in search(inventory, plate_offsets=deliver.STANDARD_SQUARE, max_middle=0)
+            if accept(r) and deliver.trail_readable(r)]
+
+
+def test_when_the_search_has_less_to_give_the_run_plays_fewer_and_says_so(
+    every_bare_pick: list[Route], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    first = every_bare_pick[0]
+    # On two launch pads: a pick comes one to a pad.
+    left = [first, next(r for r in every_bare_pick if r.tiles[0][1] != first.tiles[0][1])]
+    _earlier_run(tmp_path, "earlier", [r for r in every_bare_pick if r not in left])
+    later = _whole_run(tmp_path, "later", monkeypatch, BARE_FLAGS, [TRAIL_IN, TRAIL_IN])
+    played = sorted(r["tiles"] for r in later["rows"])
+    assert played == sorted([[k.name, [p.y, p.x], r] for k, p, r in route.tiles]
+                            for route in left)
+    assert len(later["delivered"]) == 2
+    said = capsys.readouterr().err
+    assert re.search(rf"left out {len(every_bare_pick) - 2} pick\(s\).* 2 of 4 candidates", said)
+
+
+def test_when_every_route_was_handed_out_the_run_plays_nothing_and_says_so(
+    every_bare_pick: list[Route], tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    _earlier_run(tmp_path, "earlier", every_bare_pick)
+    rc = deliver.main(BARE_FLAGS, upload=_no_device, play_all=_no_device, out_root=tmp_path)
+    assert rc == deliver.EXIT_SHORT
+    said = capsys.readouterr().err
+    assert f"left out {len(every_bare_pick)} pick(s)" in said
+    assert "no VALID route" not in said, "VALID routes exist: every one was handed out"
+    assert [p.name for p in tmp_path.iterdir()] == ["earlier"]
+
+
+def test_a_cover_run_does_not_fill_with_a_build_an_earlier_run_handed_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """How 3EFPHV79PV went out: a `--cover` run with slots left over filled them from
+    the spread sampling, which picked a build an earlier run had handed out."""
+    twelve = ["--pieces", COVER_PIECES, "--max-pieces", "1", "--count", "12",
+              "--candidates", "12"]
+    earlier = _whole_run(tmp_path, "earlier", monkeypatch, twelve, [TRAIL_IN] * 12)
+    assert len(earlier["delivered"]) == 12
+    handed_out = {_as_printed(r) for r in earlier["rows"]}
+    picks, said = _dry_run(tmp_path, capsys, "--cover", *twelve)
+    assert len(picks) == 12
+    assert not set(picks) & handed_out
+    assert "left out" in said
 
 
 # --- README.md names the labels the reader gives (s59-t75) ------------------------------

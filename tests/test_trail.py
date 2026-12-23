@@ -515,6 +515,16 @@ def test_a_pad_trail_ending_up_the_drop_pieces_column_is_handed_on() -> None:
     assert reading.finished is True, reading.reason
 
 
+def _across(
+    base: tuple[float, float], top: tuple[float, float], pad: tuple[float, float]
+) -> tuple[float, float]:
+    """The unit step across a drop column on screen, to the side away from `pad`."""
+    span = math.dist(base, top)
+    ux, uy = (top[1] - base[1]) / span, -(top[0] - base[0]) / span
+    away = ux * (base[0] - pad[0]) + uy * (base[1] - pad[1]) >= 0
+    return (ux, uy) if away else (-ux, -uy)
+
+
 def _beside_the_column(
     *, catch_trail: bool, second_trail: bool = False, reach: float = 0.6
 ) -> tuple[bytes, bytes]:
@@ -528,9 +538,7 @@ def _beside_the_column(
     pad = screen_point((-6, 4), 7)
     base, top = drop_column((-4, 2), 6)
     # Across the column, on the side away from the pad, so the walk ends there.
-    ux, uy = (top[1] - base[1]) / math.dist(base, top), -(top[0] - base[0]) / math.dist(base, top)
-    if (ux * (base[0] - pad[0]) + uy * (base[1] - pad[1])) < 0:
-        ux, uy = -ux, -uy
+    ux, uy = _across(base, top, pad)
     out = reach * math.dist(base, top)
     side = (base[0] + out * ux, base[1] + out * uy)
     catch, goal = screen_point((-4, 2)), screen_point((-5, 2))
@@ -774,15 +782,12 @@ def test_the_pads_one_trail_is_handed_on_only_when_it_came_near_the_column(
     img = Image.open(io.BytesIO(last)).copy()
     pad = screen_point((-6, 4), 7)
     base, top = drop_column((-4, 2), 6)
-    span = math.dist(base, top)
-    ux, uy = (top[1] - base[1]) / span, -(top[0] - base[0]) / span
-    if (ux * (pad[0] - base[0]) + uy * (pad[1] - base[1])) < 0:
-        ux, uy = -ux, -uy
+    ux, uy = _across(base, top, pad)
 
     def beside(t: float, out: float) -> tuple[float, float]:
         """The point `out` px from the column on the pad's side, `t` of the way up it."""
         x, y = base[0] + t * (top[0] - base[0]), base[1] + t * (top[1] - base[1])
-        return (x + out * ux, y + out * uy)
+        return (x - out * ux, y - out * uy)
 
     ImageDraw.Draw(img).line(
         [(pad[0] - 30, pad[1] + 5), beside(0.2, past), beside(0.9, 40)], fill=PINK, width=5
@@ -815,6 +820,38 @@ def test_a_second_pads_marble_stopped_in_the_open_is_a_miss_though_a_trail_leave
     assert (reading.finished, reading.reason) == (False, "1 of 2 trails end outside a goal")
     [missed] = [e for e in reading.ends if e.end is not None and not e.in_goal]
     assert missed.pad == "pad 2,-4" and math.dist(missed.end, (bx + 160, by + 60)) < 5
+
+
+def test_a_trail_through_one_drop_piece_that_stops_short_of_another_is_judged() -> None:
+    """Which column the 20 px is measured to: the one nearest the trail's end. Two drop
+    pieces, each over a CATCH. The pad's one trail runs through the first one's point,
+    carries on, and stops 40 px short of the second one's column. A trail leaves the
+    second CATCH and ends in the goal. The pad's trail came within 20 px of a column, the
+    first, but not of the one it ends beside, so it went into neither piece and is
+    judged. No saved course has two drop pieces."""
+    layout = TrailLayout(
+        (("pad -6,4", (-6, 4)),), ((-3, -1),), (), (((-6, 4), 7),),
+        (("catch -4,-1", (-4, -1)), ("catch -4,2", (-4, 2))), (((-4, -1), 6), ((-4, 2), 6)),
+    )
+    pad, far_catch = screen_point((-6, 4), 7), screen_point((-4, -1))
+    goal = screen_point((-3, -1))
+    first, _ = drop_column((-4, 2), 6)
+    base, top = drop_column((-4, -1), 6)
+    span = math.dist(first, top)
+    stop = (top[0] + 40 * (first[0] - top[0]) / span, top[1] + 40 * (first[1] - top[1]) / span)
+    assert HANDOFF_PX + 3 < trail_mod._segment_px(stop, base, top) < trail_mod.ON_DROP_PX - 3
+    assert trail_mod._segment_px(stop, *drop_column((-4, 2), 6)) > trail_mod.ON_DROP_PX + 3
+    before = Image.new("RGB", FRAME, (40, 140, 190))
+    last = before.copy()
+    draw = ImageDraw.Draw(last)
+    draw.line([(pad[0] - 30, pad[1] + 5), first, stop], fill=PINK, width=5)
+    draw.line([(far_catch[0] + 6, far_catch[1] + 6), goal], fill=PINK, width=5)
+    reading = judge_trail(png(before), png(last), layout)
+    assert (reading.finished, reading.reason) == (False, "1 of 2 trails end outside a goal")
+    [own] = [e for e in reading.ends if e.pad == "pad -6,4"]
+    assert math.dist(own.end, stop) < 5 and 34 < own.column_px < 42
+    [beyond] = [e for e in reading.ends if e.pad == "catch -4,-1"]
+    assert beyond.in_goal
 
 
 # Case c5's layout: LEVEL's pad, drop piece and CATCH, with the goal one cell from the CATCH.
@@ -881,10 +918,7 @@ def test_open_hole_a_marble_that_reaches_the_drop_piece_and_stops_beside_it_read
     reading."""
     pad = screen_point((-6, 4), 7)
     base, top = drop_column((-4, 2), 6)
-    span = math.dist(base, top)
-    ux, uy = (top[1] - base[1]) / span, -(top[0] - base[0]) / span
-    if (ux * (base[0] - pad[0]) + uy * (base[1] - pad[1])) < 0:
-        ux, uy = -ux, -uy
+    ux, uy = _across(base, top, pad)
     stop = (base[0] + 40 * ux, base[1] + 40 * uy)
     reading = judge_trail(*_patch_frames(base, stop), PATCH)
     assert (reading.finished, reading.reason) == (True, "1 of 1 trails end in a goal")
@@ -1009,9 +1043,7 @@ def test_a_catch_trail_that_ends_in_the_column_does_not_hand_the_pads_trail_on()
     pad, catch = screen_point((-6, 4), 7), screen_point((-4, 2))
     base, top = drop_column((-4, 2), 6)
     span = math.dist(base, top)
-    ux, uy = (top[1] - base[1]) / span, -(top[0] - base[0]) / span
-    if (ux * (base[0] - pad[0]) + uy * (base[1] - pad[1])) < 0:
-        ux, uy = -ux, -uy
+    ux, uy = _across(base, top, pad)
     high = (base[0] + 0.8 * (top[0] - base[0]), base[1] + 0.8 * (top[1] - base[1]))
     stop = (high[0] + 0.6 * span * ux, high[1] + 0.6 * span * uy)
     assert math.dist(pad, catch) > NEAR_PX
@@ -1221,9 +1253,7 @@ def _two_marbles_drawn_as_one_trail(
         draw.line([start, base], fill=PINK, width=5)
     else:
         span = math.dist(base, top)
-        ux, uy = (top[1] - base[1]) / span, -(top[0] - base[0]) / span
-        if (ux * (base[0] - pad[0]) + uy * (base[1] - pad[1])) < 0:
-            ux, uy = -ux, -uy
+        ux, uy = _across(base, top, pad)
         draw.line(
             [start, base, (base[0] + 0.6 * span * ux, base[1] + 0.6 * span * uy)],
             fill=PINK, width=5,

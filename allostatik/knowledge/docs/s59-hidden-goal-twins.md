@@ -719,7 +719,7 @@ MUTANT-TABLE
 ### How to check this
 
 - The change: `git diff s59-t68 s59-t78 -- traxgen/trail.py`.
-- The drawn cases and the edges: `uv run pytest -n 0 tests/test_trail.py -k "case_a or drawn_over or names_the_catch_only or came_near or ends_near or patch_at or open_hole or ends_in_the_column or below_a_drop or catchs_cell_ends or second_pads or two_trails_out"`.
+- The drawn cases and the edges: `uv run pytest -n 0 tests/test_trail.py -k "case_a or drawn_over or names_the_catch_only or came_near or ends_near or patch_at or open_hole or ends_in_the_column or below_a_drop or catchs_cell_ends or second_pads or two_trails_out or short_of_another"`.
 - Case A on the saved course and frame: `uv run pytest -n 0 tests/test_trail.py -k played_courses_own_bytes`. It skips on a machine without `screenshots/deliver/20261218-142035`.
 - The three open holes: `uv run pytest -n 0 tests/test_trail.py -k open_hole`. Each passes while the hole is open. A reader that closes one fails its test, and that is the cue to pin the new reading.
 - The saved runs that moved: the commands under *The reader fix* still hold.

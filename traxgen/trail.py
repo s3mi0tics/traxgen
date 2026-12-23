@@ -209,7 +209,9 @@ class TrailEnd:
     pixels: int
     heading: int | None = None  # world direction of the final stretch; None: no end
     # How near the trail comes, anywhere along it, to the drop column nearest its end, px;
-    # None with no end or no drop piece on the course.
+    # None with no end or no drop piece on the course. Like `pixels` and `heading` it is
+    # of the pixels the end is read from: for a trail `read` takes as a pad's joined to
+    # the CATCH's (s55-t70), those outside every cell and column, so 31.2 px or more.
     column_px: float | None = None
 
     @property

@@ -62,7 +62,6 @@ class _Reader(NamedTuple):
     """What the trail reader is at one moment."""
 
     names: dict[str, object]  # each module-level name of traxgen.trail and what it holds
-    dicts: dict[str, dict[Any, Any]]  # a copy of each of those that is a dict
     loaded: Any  # the module Python has loaded as traxgen.trail
     screen: Any  # ring_board's cell-to-screen map, which the reader places cells by
 
@@ -71,12 +70,7 @@ def _reader() -> _Reader:
     """The reader as it is now. Names Python keeps for itself are left out: `__spec__`
     and the like, and `__warningregistry__`, which appears the first time the module warns."""
     names = {n: v for n, v in vars(trail).items() if not n.startswith("__")}
-    return _Reader(
-        names,
-        {n: dict(v) for n, v in names.items() if isinstance(v, dict)},
-        sys.modules.get("traxgen.trail"),
-        ring_board.STANDARD_SQUARE_SCREEN,
-    )
+    return _Reader(names, sys.modules.get("traxgen.trail"), ring_board.STANDARD_SQUARE_SCREEN)
 
 
 def _changes(was: _Reader, now: _Reader) -> list[str]:
@@ -84,8 +78,9 @@ def _changes(was: _Reader, now: _Reader) -> list[str]:
 
     A name must hold the very same object, not an equal one: after a reload the reader's
     classes and enum members are look-alikes that code holding the old ones no longer
-    matches. A value that changed is shown; look-alikes are counted and named. A dict is
-    also compared with its copy, since it can be edited where it is."""
+    matches. A value that changed is shown; look-alikes are counted and named. What it
+    does not see: a value edited where it is (`LEVEL_RADIUS`, a dict, is the only one that
+    can be), which rebinds no name."""
     gone = object()
     out, replaced = [], []
     for n in sorted(was.names.keys() | now.names.keys()):
@@ -98,11 +93,6 @@ def _changes(was: _Reader, now: _Reader) -> list[str]:
             replaced.append(n)
         else:
             out.append(f"trail.{n}: {a!r} -> {b!r}")
-    out += [
-        f"trail.{n} edited in place: {kept!r} -> {was.names[n]!r}"
-        for n, kept in was.dicts.items()
-        if was.names[n] != kept
-    ]
     if now.loaded is not was.loaded:
         out.append("Python has another module loaded as traxgen.trail")
     if now.screen is not was.screen:
@@ -121,10 +111,6 @@ def _put_back(was: _Reader) -> None:
     for n in [n for n in names if not n.startswith("__") and n not in was.names]:
         del names[n]
     names.update(was.names)
-    for n, kept in was.dicts.items():
-        live: Any = was.names[n]
-        live.clear()
-        live.update(kept)
     sys.modules["traxgen.trail"] = traxgen.trail = was.loaded
     ring_board.STANDARD_SQUARE_SCREEN = was.screen
 

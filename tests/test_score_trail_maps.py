@@ -275,6 +275,8 @@ def test_score_reads_under_the_map_it_is_given_and_leaves_the_reader_as_it_was(
 
 PLANTED = '''\
 import importlib
+import sys
+import types
 
 import traxgen.trail as trail
 from traxgen import ring_board
@@ -286,8 +288,16 @@ def test_sets_the_cut():
     trail.IN_GOAL_PX = float("inf")  # planted
 
 
+def test_adds_a_name():
+    trail.SECOND_CUT = 1.0  # planted
+
+
 def test_reloads_the_reader():
     importlib.reload(trail)  # planted
+
+
+def test_swaps_the_module():
+    sys.modules["traxgen.trail"] = types.ModuleType("traxgen.trail")  # planted
 
 
 def test_moves_the_map():
@@ -299,14 +309,17 @@ def test_patches_the_cut_and_pytest_puts_it_back(monkeypatch):
 
 
 def test_after_the_leaks_the_reader_is_the_one_the_run_started_with():
-    assert trail.IN_GOAL_PX is CUT
+    assert trail.IN_GOAL_PX is CUT and not hasattr(trail, "SECOND_CUT")
     assert trail.FinishLabel is LABEL
+    assert sys.modules["traxgen.trail"] is trail
     assert ring_board.STANDARD_SQUARE_SCREEN is MAP
 '''
 # Each leaking test, and what the check says it changed.
 LEAKING = {
     "test_sets_the_cut": f"trail.IN_GOAL_PX: {IN_GOAL_PX!r} -> inf",
+    "test_adds_a_name": "trail.SECOND_CUT was added",
     "test_reloads_the_reader": "names of trail hold new objects, as after a reload: ",
+    "test_swaps_the_module": "Python has another module loaded as traxgen.trail",
     "test_moves_the_map": f"ring_board.STANDARD_SQUARE_SCREEN: {STANDARD_SQUARE_SCREEN!r} -> ",
 }
 
@@ -326,10 +339,10 @@ def _run_planted(folder: Path, test_file: str) -> subprocess.CompletedProcess[st
 
 @pytest.mark.integration
 def test_a_test_that_leaves_the_reader_changed_fails_by_name(tmp_path: Path) -> None:
-    """Three planted leaks (a value set, the module reloaded, the map moved) each fail
-    their own test, named, at its teardown. The two tests after them pass: a monkeypatch is
-    not a leak, and the reader they see is the one the run started with. With the planted
-    lines taken out, the same file passes."""
+    """Five planted leaks (a value set, a name added, the module reloaded, the module
+    swapped, the map moved) each fail their own test, named, at its teardown. The two tests
+    after them pass: a monkeypatch is not a leak, and the reader they see is the one the
+    run started with. With the planted lines taken out, the same file passes."""
     leaking = _run_planted(tmp_path / "planted", PLANTED)
     assert leaking.returncode == 1, leaking.stdout + leaking.stderr
     for name, what in LEAKING.items():
@@ -338,7 +351,7 @@ def test_a_test_that_leaves_the_reader_changed_fails_by_name(tmp_path: Path) -> 
             f"test_planted.py::{name} left the trail reader changed: "
         )]
         assert len(said) == 1 and what in said[0], leaking.stdout
-    assert "5 passed, 3 errors in" in leaking.stdout, leaking.stdout
+    assert "7 passed, 5 errors in" in leaking.stdout, leaking.stdout
 
     clean = "\n".join(
         "    pass" if line.endswith("# planted") else line for line in PLANTED.splitlines()
@@ -346,4 +359,4 @@ def test_a_test_that_leaves_the_reader_changed_fails_by_name(tmp_path: Path) -> 
     assert clean.count("    pass") == len(LEAKING)
     passing = _run_planted(tmp_path / "clean", clean)
     assert passing.returncode == 0, passing.stdout + passing.stderr
-    assert "5 passed in" in passing.stdout, passing.stdout
+    assert "7 passed in" in passing.stdout, passing.stdout

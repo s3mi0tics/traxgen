@@ -335,7 +335,8 @@ class Seen(NamedTuple):
 
 
 def look(course: Course, run: Path) -> Seen:
-    """The run in folder `run`, last frame against the frame before play."""
+    """The run in folder `run`: its trails as `read_run` reads every saved frame, and the
+    trail on the ground in its last frame against the frame before play."""
     frames = int(json.loads((run / "frames.json").read_text()).get("frames") or 0)
     before = (run / "before.png").read_bytes()
     shots = [(run / f"after_{i:02d}.png").read_bytes() for i in range(frames)]

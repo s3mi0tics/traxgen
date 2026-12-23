@@ -430,9 +430,9 @@ I would merge the narrowed rule. That is a judgement, not a measurement.
 
 ## The pad form the plays held (s59-t77)
 
-Built on branch `s59-t77`, which is `s59-t71` with one change: a played shape answers only where the launch pad stands as it stood in the plays. It answers a fresh reviewer's findings on `s59-t71`. It merges only when you say yes. Each claim is marked measured, inferred or guess.
+Built on branch `s59-t77`, which is `s59-t71` with the rule held to how the launch pad stood in its plays: a played shape and a refused shape each answer only there. It answers two fresh reviewers of `s59-t71`: one read the design, one ran wrong versions of the rule against the tests. It merges only when you say yes. Each claim is marked measured, inferred or guess.
 
-### What the reviewer found
+### What the design reviewer found
 
 - **The played table was read whatever else stood at the pad.** A launch pad has three ports. On `s59-t71` a played shape read "no connection" with anything at the other two ports: a second lower piece, a wall, a second way out. No play held those.
 - **23 of the 30 played shapes read invalid with the pad alone above the piece.** Only 9 boards were refused that way, and they hold 7 of the 30 shapes.
@@ -449,24 +449,28 @@ Read from the bytes of the 30 uploaded courses (measured; a test holds the rule 
 - One port holds one piece at the pad's height, and that piece takes the pad's marble in. It was a CURVE in 26 courses, a THREEWAY in 2 and a SWITCH_LEFT in 2.
 - The third port is empty.
 
-All 30 fit. The pad's other three sides are no ports. A goal stands beside one of them in 4 of the 30 courses, so those sides are not part of the form.
+All 30 fit. The pad's other three sides are no ports. Nothing stands beside them in 26 of the 30 courses. In 4 the route's goal stands beside one, on the plate (measured). So a piece may stand there in the played form, and the rule does not ask which.
+
+The 9 refused boards are plainer: nothing else stands beside the pad at any of its six sides (measured, from the boards' bytes).
 
 ### What the rule reads now
 
 - **A played shape reads "no connection" only in that form.** Besides the lower piece, the pad's ports hold exactly one piece. It stands at the pad's height, on its plate, and its side to the pad takes a marble in.
 - **Any other form with an open side below the pad reads unmeasured.** A second lower piece, closed or open. A wall at the pad's height. A second way out. A piece higher than the pad.
-- **The pad alone above the piece reads as the 9 refused boards did, and no wider.** For their shapes no marble loads and the course is invalid, as before. For the other 23 played shapes it now reads unmeasured. No board put the pad alone above them.
+- **The pad alone above the piece reads as the 9 refused boards did, and no wider.** Alone means nothing else beside the pad at any of its six sides, as on those boards. For their shapes no marble loads and the course is invalid, as before. For the other 23 played shapes it now reads unmeasured. No board put the pad alone above them. With a piece beside a side that is no port, and nothing at the pad's other ports, a refused shape reads unmeasured too: the second reviewer found the rule looked only at the ports there.
 - Closed sides read as main reads them. Nothing there changed. Main reads crowded closed forms valid at four middle pieces, and that is older than this branch.
 
 ### What it changes
 
 - **Three middle pieces, one rail** (the whole one-rail search, 4,654,469 routes). The reviewer found every valid open-step course in the played form: 14,588 of 14,588. After the guard (measured, one full pass, 11 minutes): against main 14,588 courses turn from invalid to valid and 280 from invalid to unmeasured. Nothing else moves. Those are the two numbers the branch gave before the guard (s59-t70's pass, and the reviewer's).
 - **Four middle pieces, one rail** (the reviewer's sample: 3 of the 104 launch-pad starts, the first 400,000 routes of each, 19,055 courses built). Before the guard 5,760 courses with an open step read valid, and 184 of them stood outside the played form: 136 with a second lower piece, its side closed, and 48 with a wall at the pad's height (the reviewer's count, measured again here). After the guard those 184 read unmeasured and the other 5,576 read valid as before. No other row of the sample changes (measured). `deliver` and `generate --search` take `--max-pieces 4`, so they could build such a course.
+- **Two rails** (s59-t67's sample, 99,847 courses). Against main 99 courses turn from invalid to valid and 705 from invalid to unmeasured, as on `s59-t70` (measured again here). All 99 stand in the played form.
 - **The played record.** `plan_unknowns --played` and `--shapes` print the same lines as before the guard. The side probe's table does too, and its judge prints the night's judge file line for line (measured: four empty diffs).
 
 ### What the rule still takes on trust
 
 - **Which piece takes the marble at the pad's height.** The rule asks only that one does. The plays had a CURVE's side 2, 3 or 4, a THREEWAY's side 1 and a SWITCH_LEFT's side 0 there. In the one-rail search 10,784 of the 14,588 valid courses have one of those. The other 3,804 have a CURVE's side 0 (1,004), a THREEWAY's side 3 (1,004), a SWITCH_RIGHT's side 4 (800), a SWITCH_LEFT's side 2 (500) or a SWITCH_RIGHT's side 2 (496) (measured). Reading those valid is an inference: each such piece takes a marble from a pad at one height by its own measured rule, and the step is at another port.
+- **What stands beside the pad's other three sides.** The plays had nothing there, or the goal on the plate. In the one-rail search all 14,588 valid courses are like that: nothing in 12,760, the goal on the plate in 1,828 (measured). In the four-piece sample 5,192 of the 5,576 valid courses are like the plays, and 384 have another piece there: 288 on the plate and 96 at the pad's height (measured). Reading those valid is an inference. A rule that allowed only what the plays had there would turn the 384 unmeasured. It is not built.
 - **Where the rail ends.** In 8 plays it ends at the lower piece, in 22 at the piece at the pad's height. 1,244 of the 14,588 have it the other way from their own shape's play (measured: the reviewer's count, the same in this pass). An inference again.
 
 ### How much each play can show
@@ -483,11 +487,17 @@ All 30 fit. The pad's other three sides are no ports. A goal stands beside one o
   - The 30 played open-step courses: pink and no other colour, on 60 runs of 60 (measured).
   - So on every one of the 60 runs the app loaded one marble (inferred). It loads a marble at each port of a pad that has a connection (Colby, s44; D106). Then it counted the step as no connection for all 30 shapes, the 14 among them. That leans on a colour rule read from 15 saved runs, and on nothing the app documents.
 
+### What the tests do not hold
+
+- **On a machine without `screenshots/`** the tests that hold the played table to the uploaded files skip. The table is then held only to the lists of codes typed in the test file, and a code swapped between two shapes would pass. The saved courses are on this Mac only.
+- **What the app did on the plays.** A test now reads the play button from each saved run's own record: white on every run of the 30 played courses, pale on every run of the 9 refused boards. It skips without `screenshots/` too. The trails of those runs, one trail into the goal, are read only by `plan_unknowns --played` and `probe_step_sides --judge`, run by hand. They take minutes, too slow for the suite.
+- **The second reviewer's wrong versions.** A second reviewer ran 95 wrong versions of the rule and its two scripts against the tests of `s59-t71`: 79 failed a test and 16 passed them all (its count). Written one at a time into this branch's files, 13 of the 16 now fail a test. 2 change no answer, as the reviewer showed, and have no test. The last is now the rule: the refused table read by all six sides (measured: each written into the file, the tests run, the file restored).
+
 ### Your choice
 
 One choice, as before, with what this task adds.
 
-1. **Merge the narrowed rule** (branch `s59-t77`, which carries `s59-t64` to `s59-t71`). The one-rail counts are those of *Every open side played but one*: 14,588 turn from invalid to valid, 280 from invalid to unmeasured. At four middle pieces the forms no play held now read unmeasured.
+1. **Merge the narrowed rule** (branch `s59-t77`, which carries `s59-t64` to `s59-t71`). The one-rail counts are those of *Every open side played but one*: 14,588 turn from invalid to valid, 280 from invalid to unmeasured. At four middle pieces a second piece at the pad's ports now reads unmeasured.
 2. **Keep main's rule.** It refuses every open side below a pad, and the app played all 30 shapes.
 
 A narrower rule is possible and is not built: read only the 16 shapes whose play could have shown a miss. It would leave 3,350 of the 14,588 one-rail courses unmeasured (measured). Whether the other 14 shapes have earned their place is your call.

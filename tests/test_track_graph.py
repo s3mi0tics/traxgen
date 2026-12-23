@@ -1569,6 +1569,45 @@ def test_a_played_shape_with_a_third_piece_at_the_pad_is_an_unmeasured_step(
     assert (verdict.status, verdict.reason) == step_unmeasured(up, 0), verdict
 
 
+def addressed_from_another_plate(course: Course, kind: TileKind) -> Course:
+    """`course` with its one `kind` tile addressed from another baseplate: the same world
+    cell, at a local cell off that plate's footprint, where the checker joins nothing."""
+    from traxgen.plates import is_on_plate
+
+    layers = list(course.layer_construction_data)
+    ((home, cell),) = [(i, c) for i, layer in enumerate(layers)
+                       for c in layer.cell_construction_datas
+                       if c.tree_node_data.construction_data.kind is kind]
+    world = layers[home].world_hex_position + cell.local_hex_position
+    away = next(i for i, layer in enumerate(layers)
+                if i != home and layer.layer_kind in BASEPLATE_LAYER_KINDS
+                and not is_on_plate(layer.layer_kind, world - layer.world_hex_position))
+    layers[home] = dataclasses.replace(layers[home], cell_construction_datas=tuple(
+        c for c in layers[home].cell_construction_datas if c is not cell))
+    layers[away] = dataclasses.replace(layers[away], cell_construction_datas=(
+        *layers[away].cell_construction_datas,
+        dataclasses.replace(cell, local_hex_position=world - layers[away].world_hex_position)))
+    return dataclasses.replace(course, layer_construction_data=tuple(layers))
+
+
+@pytest.mark.parametrize("up", [2, 5])
+def test_a_piece_at_the_pad_s_height_off_its_plate_does_not_make_the_played_form(
+    up: int,
+) -> None:
+    """In all 30 plays the piece at the pad's height took the pad's marble (s59-t77). One off
+    its plate's footprint takes none, so the pad stands in a form no play held: unmeasured.
+    A rule that asks only for a piece at the pad's height whose side is open reads the step
+    as played, and then no marble loads."""
+    way = crowd("a second way out at the pad's height", up)
+    course = pad_above(TileKind.CURVE, 2, up, way_out="none", third=way)
+    assert pad_ports(course) == PLAYED_PAD_FORM
+    assert check_course(course).status is TrackStatus.VALID
+    moved = addressed_from_another_plate(course, TileKind.GOAL_BASIN)
+    assert pad_ports(moved) == ("at its height, takes none", "empty", "lower, takes the marble")
+    verdict = check_course(moved)
+    assert (verdict.status, verdict.reason) == step_unmeasured(up, 0), verdict
+
+
 @pytest.mark.parametrize(("low", "side", "up"), PLAYED_SHAPES, ids=shape_id)
 def test_alone_below_the_pad_only_a_refused_board_s_shape_loads_no_marble(
     low: TileKind, side: int, up: int

@@ -8,7 +8,7 @@ Update 2026-12-20 (s59-t63): the two reader rules proposed in *What the plan sho
 
 Update 2026-12-21 (s59-t68): a reviewer read that branch and found the second rule too wide. The rule now has a limit, on branch `s59-t68`, not merged. The last section, *What a reviewer found, and the guard*, says what it is, what it costs and what stays open. Three sentences of *The reader fix* are corrected in place and marked, and one edge is added to it.
 
-Update 2026-12-23 (s59-t78): a second reviewer read branch `s59-t68` and found a drawn miss the guard still read finished, and four false or stale statements in this note. The reader changed in three places on branch `s59-t78`, not merged. The last section, *What a second reviewer found*, says what closed, what stays open and what no saved run can show. The sentences it corrects in the two sections before it are marked in place.
+Update 2026-12-23 (s59-t78): a second reviewer read branch `s59-t68` and found a drawn miss the guard still read finished, and four false or stale statements in this note. The reader changed in three places on branch `s59-t78`, not merged. The last section, *What a second reviewer found*, says what closed, what stays open and what no saved run can show. The sentences it corrects in the two sections before it are marked in place. A mutation review of `s59-t68` and a finding about the planted level miss arrived during the task and are folded into that section.
 
 Each claim carries a label. *Measured* means a command printed it today. *Inferred* means it follows from the code or from a measured fact. *Guess* means neither.
 
@@ -551,7 +551,7 @@ The guard does not change the answer either way. All four read finished with it,
 
 Every test named here is drawn. None needs the saved frames.
 
-(s59-t78: this table is as it stood on branch `s59-t68`. Three of its tests have new names, the limit's two cases moved from 56 and 69 px to 47 and 53 px, and every wrong version was run again with more beside them. The table that matches the code is in the last section.)
+(s59-t78: this table is as it stood on branch `s59-t68`. Three of its tests have new names, the limit's two cases moved from 56 and 69 px to 47 and 52 px, and every wrong version was run again with more beside them. The table that matches the code is in the last section.)
 
 | Wrong version | The test that fails |
 |---|---|
@@ -656,21 +656,23 @@ Each row is a drawn picture, read by main's reader, by `s59-t68`'s and by this o
 | A | On the course bytes and saved `before.png` of `JQAOFUC5K8`, a course deliver played, with two drawn trails. The pad is over its CATCH. The stretch on top ends at the bowl's rim, inside the basin's circle. The marble stops on the ground one step out of the CATCH, 56 px from the column. The rules call the course VALID. | Missed, label rejected | Finished, label verified | Missed, label rejected |
 | c3 near | As c3 above, with the marble stopping 59 px from the column | Missed | Finished | Missed |
 | c3 nearer | The same, 42 px from the column | Missed | Finished | Missed |
+| H1 | c3 again, from the mutation review: the marble stalls just out of the CATCH, 51 px from the column | Missed | Finished | Missed |
 | c5 near | As c5 above, with the marble stopping 56 px back from the drop piece | Missed | Finished | Missed |
-| c5 nearer | The same, 35 px back | Missed | Finished | Missed |
+| H2 | c5's patch, from the mutation review: the marble bounced back at the drop piece and stops 37 px from the column, on the pad's side | Missed | Finished | Missed |
+| c5 nearer | The same as c5 near, 35 px back | Missed | Finished | Missed |
 
 Case A is also drawn on a blank frame with that course's layout, so that its test runs on a machine without the saved frames. It reads the same there.
 
-Four of the five are closed more than once (measured, by switching each change off on the loaded reader and reading the pictures again).
+Five of the seven are closed more than once (measured, by switching each change off on the loaded reader and reading the pictures again).
 
-| Left switched on | A | c3 near | c3 nearer | c5 near | c5 nearer |
-|---|---|---|---|---|---|
-| The first rule's change alone | Missed | Missed | Missed | Finished | Finished |
-| The 50 px limit alone | Missed | Missed | Finished | Missed | Finished |
-| The 20 px condition alone | Missed | Missed | Missed | Missed | Missed |
-| None, which is `s59-t68`'s reader | Finished | Finished | Finished | Finished | Finished |
+| Left switched on | A | c3 near | H1 | c3 nearer | c5 near | H2 | c5 nearer |
+|---|---|---|---|---|---|---|---|
+| The first rule's change alone | Missed | Missed | Missed | Missed | Finished | Finished | Finished |
+| The 50 px limit alone | Missed | Missed | Missed | Finished | Missed | Finished | Finished |
+| The 20 px condition alone | Missed | Missed | Missed | Missed | Missed | Missed | Missed |
+| None, which is `s59-t68`'s reader | Finished | Finished | Finished | Finished | Finished | Finished | Finished |
 
-So c5 with the marble stopping 35 px back rests on the 20 px condition alone. The first rule's change moves no reading in these pictures while the 20 px condition is on. It is kept because it puts the owner names right, and the second rule should not be handed a wrongly named pair to judge.
+So H2, and c5 with the marble stopping 35 px back, rest on the 20 px condition alone. The first rule's change moves no reading in these pictures while the 20 px condition is on. It is kept because it puts the owner names right, and the second rule should not be handed a wrongly named pair to judge.
 
 ### What stays open
 
@@ -684,7 +686,8 @@ So c5 with the marble stopping 35 px back rests on the 20 px condition alone. Th
 
 **2. A marble that reaches the drop piece, stays up, and stops beside it, while a changed patch at the CATCH reaches a goal** (what is left of c5). The pad's trail comes within 20 px of the column and ends within 50 px of it. The second rule takes it for the stretch on top of a marble that dropped, and hands it on. The patch is read as the CATCH's trail, in the goal. The run reads finished (drawn, measured). Main reads it missed.
 
-- *What it takes.* A marble that does on top what a dropped marble does, and something else that changes the picture from the CATCH's cell into a goal's circle. On a course with one marble nothing else moves (inferred). A second marble, a cannon's marble or a lever could do it (guess).
+- *What it takes.* Two things in one run. A marble that goes right up to the drop piece's column, within 20 px, stays up, and stops 31 to 50 px from it. And something else that changes the picture from the CATCH's cell into a goal's circle. On a course with one marble nothing else moves (inferred). A second marble, a cannon's marble or a lever could do it (guess).
+- *Which half the saved runs hold* (measured). Neither as drawn, and never both. For the first half the nearest are the marbles that bounced back off a drop piece: five of them, none nearer the column than 30.9 px. That is the mutation review's H2, and the reader now judges it. One more, `VPV5546NC4`, went into its drop piece, and its trail ends 56.0 px out, at the CATCH. For the second half there is one: `XTXHVSYP2F` has a patch of 55 pixels that the reader takes for a CATCH trail, ending 35.6 px from a goal. Its goal is hidden, so the run reads cannot tell.
 - *A lead, measured and not built.* Such a patch is small. On the saved runs a real trail out of a CATCH has 719 pixels or more and is at least 68 px long. The one saved patch read as a CATCH trail has 55 pixels and is 15 px long (`XTXHVSYP2F`; its goal is hidden, so it reads cannot tell). A rule that asked for a trail one cell step long, 62.5 px, would have 5.5 px to spare on the saved side. That is too little to adopt without a played control.
 - One test pins it.
 
@@ -716,15 +719,60 @@ Every run folder under `screenshots` was read by three readers: main's, `s59-t68
 
 These totals are larger than the 773 runs of the earlier scans. This scan takes every run folder and finds the course bytes of more of them, with the second reviewer's finder.
 
+### What a mutation review found
+
+A third reviewer put 71 wrong versions of the two rules into branch `s59-t68` and ran its tests against each (measured by that reviewer). 54 failed a test. 17 passed every test. It also drew two misses that `s59-t68`'s reader read finished, H1 and H2 in the tables above. All of it is folded into this branch.
+
+- **H1 and H2 read missed here** (measured). H1 is c3 once more and is closed three times over. H2 rests on the 20 px condition alone.
+- **12 of the 17 now fail a test** (measured: each was put into this branch's reader, the named test was run and failed, and the file was put back and checked). These are the ones that could read a miss as finished.
+  - *The count of pad trails* (2). Only the wording of a reason held "exactly one pad trail". Two tests now hold it by a reading: `test_a_second_pad_trail_stopped_beside_the_column_is_judged_though_the_first_is_in_it` and `test_a_second_pads_marble_stopped_beside_the_column_is_judged_though_the_first_dropped`. In each the trail that must be judged goes into the column and stops 37 px beside it, so only the count keeps it judged.
+  - *The limit measured from the wrong thing* (4): from the drop piece's point alone, or from a column that stands on the ground. `test_the_limit_on_the_end_is_measured_from_the_whole_column_all_round_it`, six cases, at the column's top, above it and below its foot.
+  - *Two drop pieces* (4): the wrong column, or the wrong CATCH's name. `test_the_pads_one_trail_is_handed_on_beside_the_second_of_two_drop_pieces` and `test_a_trail_starting_in_a_catchs_cell_is_named_for_that_catch_among_two`.
+  - *The limit 4 px short or long* (2). The limit test's two cases end 47 and 52 px from the column. The reviewer's own test for this pinned 62.5 px, so its numbers moved with the limit.
+- **Five are left** (measured for the first two, inferred for the rest). The first rule's cell 4 px smaller or larger: both pass the cell's tests, which hold it at 27 and 38 px. A 5 px wide drawn line cannot pin it nearer. `<=` for `<` in the first rule and in the limit: they differ only at one exact distance. And "at most one pad trail" for "exactly one": with no pad trail there is nothing to hand on, so no reading can change.
+- **A CATCH's trail is never handed on by the second rule.** `test_a_catch_trail_that_stalls_beside_the_column_is_judged_never_handed_on` draws one that comes within 13 px of the column and stalls 43 px from it. The wrong version that hands on any trail near the column fails both its cases.
+- **The open-hole tests hold nothing in place.** The reviewer found that the test of two marbles drawn as one trail catches no wrong version, and hides every wrong count of pad trails, because the touching trails read as one pad trail whatever the count says. Their docstrings now say so.
+
 ### The tests
 
-MUTANT-TABLE
+Every test named here is drawn and needs no saved frames. Each wrong version was put into the reader, the tests named for it were run, and the file was put back (measured). The first two rows, and the cut at 31.2 px, met every drawn test there was at the time. The others met only the tests named, so a row proves that the wrong version fails, not which other tests it fails.
+
+| Wrong version | Tests that fail |
+|---|---|
+| The first rule removed | Five, `test_a_trail_starting_in_the_catchs_cell_is_the_catchs_however_near_the_pad_stands` among them |
+| The first rule's guard removed, which is `s59-t68`'s rule | Six, each by an owner's name: case A on the blank frame, three stops of c3, `test_a_pad_drawn_over_its_catch_keeps_its_stretch_on_top_and_the_marbles_stop_is_judged`, and the 79 px case below |
+| The cut at 31.2 px (the design reviewer's patch), or at 75 px | `test_a_start_in_the_catchs_cell_names_the_catch_only_where_no_pad_is_drawn_over_it`, the pad 79 px from the CATCH |
+| The cut at 120 px | The same test, the pad 109 px from the CATCH |
+| The first rule's cell 62.5, 45 or 20 px wide | `test_the_catchs_cell_ends_half_a_cell_step_from_its_point` |
+| The first rule looking at the far end, at either end, or at any pixel | `test_a_stretch_on_top_that_ends_in_the_catchs_cell_below_a_drop_is_still_the_pads` |
+| The second rule removed | `test_a_pad_trail_ending_beside_the_drop_piece_is_handed_on_when_a_trail_leaves_the_catch` |
+| The second rule without a CATCH trail, or with a CATCH that has no trail | `test_a_pad_trail_ending_beside_the_drop_piece_with_no_trail_leaving_the_catch_is_a_miss` |
+| The second rule counting a CATCH trail that itself ends in a column | `test_a_catch_trail_that_ends_in_the_column_does_not_hand_the_pads_trail_on`, redrawn in this task |
+| The second rule also handing on a CATCH trail that misses | `test_two_trails_out_of_the_catch_are_both_judged` |
+| A CATCH trail that misses no longer a miss | `test_a_catchs_trail_that_misses_is_a_miss_whatever_the_pads_trail_did` |
+| The second rule handing on any trail near the column | `test_a_catch_trail_that_stalls_beside_the_column_is_judged_never_handed_on` |
+| Any number of pad trails; one or two; no count at all; a pad trail the band handed on not counted | Both tests of a second pad trail stopped beside the column |
+| "One pad has trails" for "one pad trail" | The first of those two tests |
+| "No pad has two trails" for "one pad trail" | The second of them |
+| Both distances removed, which is `s59-t63`'s rule | Ten cases: the limit's, the 20 px condition's, c5 at its three stops and H2 among them |
+| The limit at 62.5 px again | The limit's 52 px case, and the three 56 px cases all round the column |
+| The limit at 45 or 46 px | The limit's 47 px case |
+| The limit at 54 or 56 px | The limit's 52 px case |
+| The limit measured from the piece's point, or from a column on the ground | `test_the_limit_on_the_end_is_measured_from_the_whole_column_all_round_it` |
+| The 20 px condition removed | `test_the_pads_one_trail_is_handed_on_only_when_it_came_near_the_column` at 28 px, c5 at 35 px, and H2 |
+| The 20 px condition at 31.2 px | The same test, at 28 px |
+| The 20 px condition at 10 px | The same test, at 12 px |
+| The nearest approach taken at the trail's end only | `test_a_pad_trail_ending_beside_the_drop_piece_is_handed_on_when_a_trail_leaves_the_catch` |
+| The nearest approach taken to any drop column | `test_a_trail_through_one_drop_piece_that_stops_short_of_another_is_judged` |
+| Every drop column for any; the first column only; the first or the last CATCH's name | `test_the_pads_one_trail_is_handed_on_beside_the_second_of_two_drop_pieces`, `test_a_trail_starting_in_a_catchs_cell_is_named_for_that_catch_among_two` |
+
+Not failing any test: the five wrong versions listed under *What a mutation review found*.
 
 ### How to check this
 
 - The change: `git diff s59-t68 s59-t78 -- traxgen/trail.py`.
-- The drawn cases and the edges: `uv run pytest -n 0 tests/test_trail.py -k "case_a or drawn_over or names_the_catch_only or came_near or ends_near or patch_at or open_hole or ends_in_the_column or below_a_drop or catchs_cell_ends or second_pads or two_trails_out or short_of_another"`.
+- The drawn cases and the edges: `uv run pytest -n 0 tests/test_trail.py -k "case_a or drawn_over or names_the_catch_only or came_near or ends_near or patch_at or open_hole or ends_in_the_column or below_a_drop or catchs_cell_ends or second_pad or two_trails_out or short_of_another or bounced_back or stalls_beside or all_round_it or second_of_two or among_two"`.
 - Case A on the saved course and frame: `uv run pytest -n 0 tests/test_trail.py -k played_courses_own_bytes`. It skips on a machine without `screenshots/deliver/20261218-142035`.
 - The three open holes: `uv run pytest -n 0 tests/test_trail.py -k open_hole`. Each passes while the hole is open. A reader that closes one fails its test, and that is the cue to pin the new reading.
 - The saved runs that moved: the commands under *The reader fix* still hold.
-- This task's scripts and their output are in `/private/tmp/claude-501/s/526551741206/scratchpad/t78/`. That folder is temporary. `scan3.py` reads every run with one reader, and `diff3.py` compares the three; `diff3.txt` is its output. `approach.py` walks every trail on the level runs, and `approach_report.txt` and `ends_table.txt` hold the distances quoted here. `repro_before_fix.txt` and `repro_after_fix.txt` are the drawn cases under the three readers. `ablate.txt` is each change switched off alone. `mutants.txt` is the wrong versions. The second reviewer's own scripts are in `/private/tmp/claude-501/s/526551741206/scratchpad/panel-t68-design/`.
+- This task's scripts and their output are in `/private/tmp/claude-501/s/526551741206/scratchpad/t78/`. That folder is temporary. `scan3.py` reads every run with one reader, and `diff3.py` compares the three; `diff3.txt` is its output. `approach.py` walks every trail on the level runs, and `approach_report.txt` and `ends_table.txt` hold the distances quoted here. `repro_before_fix.txt` and `repro_after_fix.txt` are the drawn cases under the three readers. `ablate.txt` is each change switched off alone. `kill_proofs.py` puts each wrong version into the reader and runs the tests named for it; `mutants_first_run_partial.txt` and the four `kill_*.txt` files are its output. `planted_check.txt` and `planted_lines.py` are the planted level miss. The second reviewer's own scripts are in `/private/tmp/claude-501/s/526551741206/scratchpad/panel-t68-design/`, and the mutation reviewer's in `/private/tmp/claude-501/s/526551741206/scratchpad/mut-t68-work/`.

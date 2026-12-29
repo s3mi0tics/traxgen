@@ -50,6 +50,11 @@ Bundle command to load the project's canonical files into a new conversation. Pr
     allostatik/workflow.md \
     allostatik/routines/close.md \
     allostatik/routines/stamps.md \
+    allostatik/knowledge/docs/plan-items-s61.md \
+    allostatik/knowledge/panel.md \
+    allostatik/knowledge/task-routine.md \
+    allostatik/knowledge/close-additions.md \
+    allostatik/knowledge/drift-surfaces.md \
     allostatik/vision.md \
     allostatik/session-ledger.md ; do
     echo "===== FILE: $f ====="

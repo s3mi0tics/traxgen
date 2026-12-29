@@ -1,6 +1,6 @@
 # s59-t77 — the narrowed step rule answers only for the pad form its plays held (a reviewer's finding; rides with branch s59-t71, for Colby's call)
 
-**Status:** open
+**Status:** STOPPED, parked 2026-12-28 16:57. Colby parked it for the Allostatik upgrade ("ok lets park them for the update", 2026-12-28). Question for s60: resume it?
 
 ## Open (written before the work)
 
@@ -14,3 +14,16 @@
   4. *Reads:* the reviewer's scratch folder /private/tmp/claude-501/s/526551741206/scratchpad/panel-t71-design/ (probes.py, depth4.py, tables_vs_record.py, run_tests.py with its guard patch, and the .out files: tools and data, not conclusions); traxgen/track_graph.py's _pad_above, _pad_step, _accepts and the two tables; the manifests under screenshots/step_sides/, screenshots/step_turned/ and the step-sample manifest; screenshots/night/20261221-030840/round_02_judge.txt
   5. *Check:* the four changed test files and tests/test_tower_census.py pass with -n 0; uv run python -m scripts.affected_tests --run passes; the one-rail counts from a full pass run on this branch; the depth-4 sample's counts before and after; a diff of probe_step_sides --judge against round_02_judge.txt (empty); ruff check . passes; task_check says in scope
 - **Outcomes declared before any live run:** none, because there is no live run
+
+## Parked (the lead, 2026-12-28 16:57)
+
+The builder was cut off by the usage limit on 2026-12-23 and never wrote a close half. This section is the lead's, from the branch and the builder's messages, not the builder's own account.
+
+- **Built on this branch** (last commit `a559ed5`, tree clean, `task_check` in scope, 12 files): a played shape answers only in the pad form its plays held; the refused table is read only where nothing stands at any of the pad's six sides (the lead's call on R7); kill tests for the mutation reviewer's survivors in `tests/test_track_graph.py`.
+- **Not finished:** the builder was appending kill tests to the two script test files when it stopped. Which survivors are still alive is not measured. The affected tests were not rerun by the lead after the last commit.
+- **Lost:** the reviewer's scratch copies of the kill tests (`mut-t71-work/`) went when the Mac emptied the scratch folder; the reviewer's transcript still holds what it wrote.
+- **To resume:** cut a worktree from `s59-t77`, open a new task naming this one, finish the script kill tests, rerun the affected tests and the mutation table, then a design look before Colby's merge call. `probe_step_sides --upload` still has s59-t73's defect.
+
+### For the record
+
+- s59-t77 was stopped unfinished; the step rule is not merged, on `s59-t77` (which holds `s59-t71`).

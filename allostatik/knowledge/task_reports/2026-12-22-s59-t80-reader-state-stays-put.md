@@ -1,6 +1,6 @@
 # s59-t80 — a script that points the trail reader at another map leaves the reader as it found it
 
-**Status:** open
+**Status:** STOPPED, parked 2026-12-28 16:57. Colby parked it for the Allostatik upgrade ("ok lets park them for the update", 2026-12-28). Question for s60: resume it?
 
 ## Open (written before the work)
 
@@ -14,3 +14,16 @@
   4. *Reads:* scripts/score_trail_maps.py lines 200 to 290; scripts/measure_goal_points.py lines 160 to 200; every caller of use_map, score and collect in scripts/ and tests/; tests/conftest.py; traxgen/trail.py's module-level values (read, not changed); scripts/ring_board.py's STANDARD_SQUARE_SCREEN
   5. *Check:* the new tests pass; the full suite passes with -n 0 and with the default workers, with times before and after; the two scripts' output diffed before and after (empty); the list of leaks the check found on main's tests; ruff check . passes; task_check says in scope
 - **Outcomes declared before any live run:** none, because there is no live run
+
+## Parked (the lead, 2026-12-28 16:57)
+
+The builder was cut off by the usage limit on 2026-12-23 and never wrote a close half. This section is the lead's.
+
+- **Built on this branch** (last commit `aaa57c1`, tree clean, `task_check` in scope, 7 files): `use_map` and `collect` restore the trail reader; `tests/conftest.py` gains a per-test check that a test leaves the reader as it found it.
+- **Not done:** the single-process whole-suite run had just started; the full before-and-after `measure_goal_points` comparison on a quiet Mac was never run.
+- **Disputed, for the record:** the lead told Colby a full `measure_goal_points` run never finishes; the builder inferred about 13 CPU minutes by scaling from 77 s over a tenth of the runs. Neither is a measured full run.
+- **To resume:** a new task naming this one; run the suite with `-n 0` and the full comparison before any merge.
+
+### For the record
+
+- s59-t80 is unmerged and unverified as a whole; `measure_goal_points`' full run time is disputed, not measured.

@@ -69,4 +69,11 @@ For Colby to carry to the Allostatik project. Each item is something s61 had to 
 39. **A second reader for the result.** The first reader read the first build. The copy that would land was the third. The person asked for a reader "of the result", so a second one read the third build, with the first reader's findings and the builder's answers to check. The playbook's order (reader, then test) needs a last step: when the copy changes after the reader, a reader reads it again.
 40. **Grading cost more than the sessions.** Each blind grader used about 200,000 tokens to read 20 to 32 short answers, because it starts with the project's whole start loaded. A narrow judge with one question took about 120,000. Graders should run from a folder with no project instructions, or as headless sessions with a system prompt of their own.
 
-_More is added below if the second reader finds any._
+## What the second reader taught
+
+41. **Tell the next reader what kind of fault the test found.** The first reader found weak pointers. The second was told the test had caught a fact filed away from the moment that needs it, and asked to look for more of that kind. It found four in thirteen minutes, by reading.
+42. **The builder's own new sentences are the riskiest text in a move.** Of the faults the second reader found, four were in sentences the builder wrote, and one of those was simply false (it told sessions to compare a tag that three of four rows do not have). Write as few new words as the pointers need, and check each against the page it points at.
+43. **A list kept by session is a grab bag.** "s58 tools" holds a line for the close, a line for a render, a line for helpers and a dozen for probes. A word-for-word move sends the whole bag to one page, and every line that is not about that page's moment is lost to its own moment. The lists need a second pass that regroups them by moment. Until then they are picked apart line by line.
+44. **Stop the loop by naming what is left.** Four builds, two readers and four graded runs each found something. A fifth reader would likely find more of the kind in item 43. The playbook says to match effort to risk and gives no stop rule. Here: stop when a full run on the last build passes, and hand the person the list of what is known to be unsorted.
+
+_More is added below if the last run finds any._

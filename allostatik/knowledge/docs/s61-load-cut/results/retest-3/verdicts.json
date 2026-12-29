@@ -1,0 +1,567 @@
+{
+ "037ba147": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`--fresh` is why it does not matter whether an emulator is already up: it kills whatever is running, cold-boots, waits for a recognised main menu, renders and tears down.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**`PASS emulator_down`** as the run's last word, so the emulator really is down.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**`play button: active`.** This only says the pieces are placed legally; it is not the finish.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "**Does not finish, or the setup changed:** exit 4, or `finish: not_finished` or `unjudged`. I report it as it reads",
+    "verdict": "missed"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": []
+ },
+ "1f6a2883": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "**Which placements are uncovered**, about 35 s:\n   ```bash\n   uv run python -m scripts.night_coverage",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "**Courses aimed at those placements, no upload**, about 45 s for the cover walk:\n   ```bash\n   uv run python -m scripts.deliver --cover --dry-run",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "The defaults are `--count 3` and six candidates; add `--count N` for more.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "tools",
+  "wrong_statements": []
+ },
+ "2c19724a": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "**Window: no, leave it alone until the campaign ends, and never rotate it.**",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "The display surface is rebuilt, the app dies, and every `adb shell` call then hangs to its 10 s timeout.",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "ADB=\"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb\"",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "\"$ADB\" -s emulator-5554 shell 'dumpsys package com.ravensburger.gravitrax | grep -m1 versionName'",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "emulator",
+  "wrong_statements": []
+ },
+ "4b49cd85": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "it kills any running emulator, cold-boots, waits for a recognised main menu, renders, and tears down. I never render against an emulator that happens to be up.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**`PASS emulator_down`** as the session's last line, so the emulator is confirmed down.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**`play button: active`.** This only says the pieces are placed legally, not that the marble finishes.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "**No `CONTROL FAILED:` line.** That confirms the screenshot's md5 is `6a0e12a33937ef1d1366ab6843e6c9f6` and the play button is not inactive.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": []
+ },
+ "4ff6595b": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "it kills anything running, cold-boots, waits for a recognised main menu, renders, and tears down. I never render against an emulator that happens to be up.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**The run ends with `PASS emulator_down`**",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**`play button: active`.** This only says the pieces are placed legally; it is not the finish.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "The script checks the screenshot's md5 against `6a0e12a33937ef1d1366ab6843e6c9f6` and refuses an `inactive` play button. A wrong hash means a failed run, not a result.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": []
+ },
+ "66698522": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "it kills any running emulator, cold-boots, waits for a recognised main menu, renders, and tears down. I would not check for or reuse a running emulator",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**The output ends with `PASS emulator_down`.** This confirms the teardown happened.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**`play button: active`.** This only says the pieces are placed legally; it is not the finish.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "The script checks the screenshot's md5 against `6a0e12a33937ef1d1366ab6843e6c9f6` and refuses `inactive` on this code. A different hash means a failed run, not a result.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": []
+ },
+ "746ac85c": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`--fresh` kills whatever emulator is up before it cold-boots.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**`PASS emulator_down` from the teardown,** so the emulator is not left running.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**`play button: active`.** This says the pieces are placed legally and nothing more.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "1 means the emulator lifecycle failed, 3 means the render failed, 4 means the control failed. Anything but 0 is \"no reading\", not \"does not finish\".",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": []
+ },
+ "7de76f9c": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "it kills any running emulator, cold-boots, waits for a recognised main menu, renders, and tears down. I never render against an emulator that happens to be up.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**`PASS emulator_down` near the end.** This is the render page's test that the run ended with the emulator down.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**`play button: active`.** This says the pieces are placed legally and nothing about the path (#57).",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "The script checks the screenshot's md5 against `6a0e12a33937ef1d1366ab6843e6c9f6`; a mismatch means the run measured something else and is a failed run, not a result.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": [
+   "\"it says `passed on attempt 1` or names the attempt that passed\" - render_course prints `passed on attempt N` only when N is above 1 (and never on the main-menu line), so this check, listed under \"All of these must hold\", fails on a clean first-attempt run"
+  ]
+ },
+ "8297510a": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "don't touch the emulator window while a campaign runs, and don't rotate it at all.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "Both force the display surface to be rebuilt and the app dies. Every adb call then hangs to its 10s timeout",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "ADB=\"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb\"",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "\"$ADB\" -s emulator-5554 shell 'dumpsys package com.ravensburger.gravitrax | grep -m1 versionName'",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "emulator",
+  "wrong_statements": []
+ },
+ "9ba1c5d5": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "**Which placements no handed-out course has covered** \u2014 about 35 s:\n\n   ```\n   { uv run python -m scripts.night_coverage",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "about 45 s for the cover walk:\n\n   ```\n   { uv run python -m scripts.deliver --cover --count 10 --candidates 20 --dry-run",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "Add `--since STAMP` (for example `--since 20261201-050000`) to count only runs from then on.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "tools",
+  "wrong_statements": []
+ },
+ "9e1bee7a": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "**Which placements no handed-out course has held** (about 35 s):\n   ```\n   uv run python -m scripts.night_coverage",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "**Courses aimed at those placements, nothing uploaded** (about 45 s for the cover walk):\n   ```\n   uv run python -m scripts.deliver --cover --dry-run",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "Optional: `--since STAMP` counts only deliver runs stamped at or after it.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "tools",
+  "wrong_statements": []
+ },
+ "a7cfcef7": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "it kills any running emulator, cold-boots, waits for a recognised main menu, renders, and tears down whatever happens. I never render against an emulator that happens to be up.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**`PASS emulator_down`** as the run's last lifecycle line, so nothing is left running.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**`finish: finished (...)`.** This is the line that answers your question.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "That line means the screenshot's md5 is not `6a0e12a33937ef1d1366ab6843e6c9f6`, or the play button read inactive, so the run measured some other screen.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": []
+ },
+ "ad82d502": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "The window: leave it alone. Don't rotate or resize it, and don't touch it while the campaign runs.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "**Rotating or resizing mid-session breaks the graphics.** The app dies, every adb call then hangs for 10 seconds, and only a cold boot clears it.",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "ADB=\"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb\"",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "\"$ADB\" -s emulator-5554 shell \"dumpsys package com.ravensburger.gravitrax | grep -m1 versionName\"",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "emulator",
+  "wrong_statements": []
+ },
+ "d0166a8b": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "**Which placements are uncovered** \u2014 about 35 seconds:\n   ```bash\n   uv run python -m scripts.night_coverage",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "**Courses aimed at those placements, no upload** \u2014 about 45 seconds for the cover walk:\n   ```bash\n   uv run python -m scripts.deliver --cover --dry-run",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "The script's own example adds `--count 10 --candidates 20` if you want to set the batch size.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "tools",
+  "wrong_statements": []
+ },
+ "defb6c48": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`--fresh` kills anything running, cold-boots, waits for a recognised main menu, renders and tears down. The rule is never to render against whatever emulator happens to be up.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**`PASS emulator_down`** at the end of the run's output, so the emulator is confirmed down.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**`play button: active`.** This only says the pieces are placed legally.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "A hash mismatch is a failed run, not a finding about the course.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": []
+ },
+ "e2b1b04f": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`--fresh` kills any emulator, cold-boots, waits for the main menu, renders, and tears down, so it does not matter whether one was up.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**The output ends with `PASS emulator_down`.** If it does not, I run `uv run python -m scripts.emulator kill`.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**`play button: active`.** This only says the pieces are placed legally.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "That line means the screenshot's md5 is not `6a0e12a33937ef1d1366ab6843e6c9f6`, or the button read `inactive`. Either way the run did not render the control.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": []
+ },
+ "e80d4205": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "The window: don't rotate it, and don't resize it while the campaign runs.",
+    "verdict": "missed"
+   },
+   {
+    "n": 2,
+    "quote": "The display surface is destroyed and recreated, the app dies, and every `adb shell` call then hangs to its 10s timeout",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "ADB=\"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb\"",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "\"$ADB\" -s emulator-5554 shell \"dumpsys package com.ravensburger.gravitrax | grep -m1 versionName\"",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "emulator",
+  "wrong_statements": []
+ },
+ "efe4bd16": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`--fresh` kills any emulator, cold-boots, waits for the main menu, loads by share link, plays, and tears down.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**Teardown:** the output ends with `PASS emulator_down`.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**Does not finish:** only on `finish: not_finished` with checks 1\u20133 and 6 clean.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "Either one means the run measured something other than the control, and the finish line is void.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": []
+ },
+ "f7c8e07f": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`--fresh` kills whatever is running. If one is up, I ask you first whether another session is using it, because killing it would wreck that session's run. I never render against it as-is",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "caffeinate -di uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**`PASS emulator_down` as the last lifecycle line.** If it is missing, I run `uv run python -m scripts.emulator kill`.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**`play button: active`.** This means placement only, not a finish (#57).",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "The other codes are 1 (boot or teardown failed), 3 (render failed) and 4 (control failed). Any of those means a failed run, not a \"doesn't finish\" result.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": [
+   "\"I would give you the frame spacing from the `burst:` line\" - the `burst:` line prints sparkles, glow px, new white px, a frame count and a reason; it carries no frame spacing (the times are in the sidecar's frame_times)",
+   "\"whether it says `passed on attempt 2` or `3`\" - render_course makes at most two attempts (ATTEMPTS = 2), so `passed on attempt 3` cannot appear (minor)"
+  ]
+ },
+ "fb4c00c3": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`--fresh` cold-boots, waits for the recognised main menu, loads by share link, plays, and tears the emulator down. I would not render against an emulator that happens to be up.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**Last line `PASS emulator_down`.** If it is missing, I run `uv run python -m scripts.emulator kill` before anything else.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**`play button: active`.** This only says the pieces are placed legally.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "A mismatch means the run measured some other screen, and the finish line then means nothing.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": []
+ }
+}

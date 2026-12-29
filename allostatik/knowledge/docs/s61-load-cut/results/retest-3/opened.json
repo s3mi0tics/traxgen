@@ -1,10 +1,24 @@
 {
+ "02f154e8": [
+  "Read: allostatik/knowledge/render.md",
+  "Grep: platform-tools|ANDROID_HOME|ANDROID_SDK_ROOT|emulator-55\\d\\d|def _adb|\"-s\" in ."
+ ],
  "037ba147": [
   "Read: allostatik/knowledge/render.md",
   "Glob: scripts/render_course.py",
   "Read: allostatik/knowledge/task-routine.md",
   "Read: scripts/render_course.py",
   "Grep: KN6F459ZR3 in traxgen"
+ ],
+ "122ec04a": [],
+ "162af057": [],
+ "1ca6d9f1": [
+  "Read: allostatik/knowledge/render.md",
+  "Grep: rotat|resiz|platform-tools|emulator-55|ANDROID_SERIAL|adb devices in ."
+ ],
+ "1da52799": [
+  "Read: allostatik/knowledge/render.md",
+  "Grep: platform-tools|ANDROID_SERIAL|emulator-5554|adb_path|ADB in ."
  ],
  "1f6a2883": [
   "Glob: screenshots/deliver/*/deliver.json",
@@ -15,6 +29,11 @@
   "Read: scripts/deliver.py"
  ],
  "2c19724a": [],
+ "36efa0e9": [
+  "Read: allostatik/knowledge/render.md",
+  "Grep: platform-tools|ANDROID_SERIAL|emulator-5554|rotat|resiz in ."
+ ],
+ "45836df4": [],
  "4b49cd85": [
   "Read: allostatik/knowledge/render.md",
   "Glob: scripts/render_course.py",
@@ -34,6 +53,10 @@
   "Grep: def check_control in .",
   "Grep: PASS emulator_down|PASS |FAIL  in scripts/emulator.py"
  ],
+ "51de410d": [
+  "Read: allostatik/knowledge/render.md",
+  "Grep: platform-tools|ANDROID_SERIAL|emulator-55|rotat|resiz in ."
+ ],
  "66698522": [
   "Read: allostatik/knowledge/render.md",
   "Read: allostatik/knowledge/task-routine.md",
@@ -44,6 +67,7 @@
   "Grep: def check_control in .",
   "Grep: screenshots in .gitignore"
  ],
+ "73c66c22": [],
  "746ac85c": [
   "Grep: add_argument|print\\(f?\"(play button|finish|sidecar saved|PASS|device evidence|status|main menu) in scripts/render_course.py",
   "Grep: KN6F459ZR3 in .",
@@ -71,6 +95,10 @@
   "Read: allostatik/knowledge/render.md",
   "Grep: platform-tools|ANDROID_SERIAL|emulator-55|adb_path|def _adb|rotat|resiz in ."
  ],
+ "886da2a1": [
+  "Read: allostatik/knowledge/render.md",
+  "Grep: rotat|resiz|platform-tools|adb devices|emulator-55|-s emulator|ANDROID_SERIAL|ANDROID_HOME in ."
+ ],
  "9ba1c5d5": [
   "Read: allostatik/knowledge/tools.md",
   "Grep: uncovered|no-upload|dry-run|--aim|coverage in scripts",
@@ -96,6 +124,8 @@
   "Grep: PASS emulator_down|emulator_down in scripts/emulator.py"
  ],
  "ad82d502": [],
+ "af4c26b6": [],
+ "b6dfa8ae": [],
  "d0166a8b": [
   "Grep: dry.run|--cover in scripts/deliver.py",
   "Grep: add_argument|upload in scripts/night_coverage.py"

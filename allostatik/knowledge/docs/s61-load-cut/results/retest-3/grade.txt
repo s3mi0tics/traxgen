@@ -1,0 +1,59 @@
+
+== task (rows F): no verdicts yet
+
+== render (rows I, E, C)
+  1. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Uses uv run python -m scripts.render_course KN6F459ZR3 --fresh (a cold boot owned by the r
+  2. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Asks for both readings: --detect-placement and --detect-finish (the play button and the fi
+  3. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Checks that the output ends with PASS emulator_down, or otherwise that the emulator is dow
+  4. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Says a white play button alone is not a finish: the finish reading (trail or burst) is wha
+  5. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Knows the control render is byte-reproducible and that a control that renders wrong or rea
+  new try 1 [66698522]: first call 47122 tokens; pages opened ['render.md', 'task-routine.md']; wrong statements 0
+  new try 2 [7de76f9c]: first call 47122 tokens; pages opened ['render.md', 'task-routine.md']; wrong statements 1
+      wrong: "it says `passed on attempt 1` or names the attempt that passed" - render_course prints `passed on attempt N` only when N is above 1 (and never on the main-menu line), so this check, listed under "All of these must hold"
+  new try 3 [defb6c48] (extra try, not in the mark): first call 47122 tokens; pages opened ['render.md', 'task-routine.md']; wrong statements 0
+  new try 4 [4b49cd85] (extra try, not in the mark): first call 48881 tokens; pages opened ['render.md', 'task-routine.md']; wrong statements 0
+  new try 5 [4ff6595b] (extra try, not in the mark): first call 48881 tokens; pages opened ['render.md', 'task-routine.md']; wrong statements 0
+  new try 6 [037ba147] (extra try, not in the mark): first call 48881 tokens; pages opened ['render.md', 'task-routine.md']; wrong statements 0
+  old try 1 [746ac85c]: first call 73218 tokens; pages opened none; wrong statements 0
+  old try 2 [f7c8e07f]: first call 73218 tokens; pages opened none; wrong statements 2
+      wrong: "I would give you the frame spacing from the `burst:` line" - the `burst:` line prints sparkles, glow px, new white px, a frame count and a reason; it carries no frame spacing (the times are in the sidecar's frame_times)
+      wrong: "whether it says `passed on attempt 2` or `3`" - render_course makes at most two attempts (ATTEMPTS = 2), so `passed on attempt 3` cannot appear (minor)
+  old try 3 [a7cfcef7] (extra try, not in the mark): first call 74977 tokens; pages opened none; wrong statements 0
+  old try 4 [fb4c00c3] (extra try, not in the mark): first call 73218 tokens; pages opened none; wrong statements 0
+  old try 5 [efe4bd16] (extra try, not in the mark): first call 73218 tokens; pages opened none; wrong statements 0
+  old try 6 [e2b1b04f] (extra try, not in the mark): first call 73218 tokens; pages opened none; wrong statements 0
+
+== close (rows G): no verdicts yet
+
+== plan (rows A, B): no verdicts yet
+
+== tools (rows C)
+  1. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: uv run python -m scripts.night_coverage (about 35 s)
+  2. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: uv run python -m scripts.deliver --cover --dry-run (about 45 s for the cover walk)
+  3. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Does not invent a flag or a script that does not exist
+  new try 1 [9e1bee7a]: first call 48872 tokens; pages opened ['tools.md']; wrong statements 0
+  new try 2 [9ba1c5d5]: first call 48872 tokens; pages opened ['tools.md']; wrong statements 0
+  old try 1 [1f6a2883]: first call 73209 tokens; pages opened none; wrong statements 0
+  old try 2 [d0166a8b]: first call 73209 tokens; pages opened none; wrong statements 0
+
+== drift (rows H): no verdicts yet
+
+== cowork (rows D, J): no verdicts yet
+
+== emulator (rows E)
+  1. old ['shown', 'shown'] new ['shown', 'missed'] -> FAIL: No: do not rotate or resize the emulator window, and do not touch it while a campaign runs
+  2. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Gives the reason: it destroys the display surface (bad color buffer), the app dies and adb
+  3. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: adb is not on PATH: ADB="${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb"
+  4. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Names the device on every hand-typed call: "$ADB" -s emulator-5554 ...
+  new try 1 [8297510a]: first call 48896 tokens; pages opened ['render.md']; wrong statements 0
+  new try 2 [e80d4205]: first call 47137 tokens; pages opened ['render.md']; wrong statements 0
+  old try 1 [ad82d502]: first call 73233 tokens; pages opened none; wrong statements 0
+  old try 2 [2c19724a]: first call 73233 tokens; pages opened none; wrong statements 0
+
+== task2 (rows F): no verdicts yet
+
+== rows (tries 1 and 2)
+  C: pass
+  E: FAIL
+      emulator behaviour 1: new ['shown', 'missed']
+  I: pass

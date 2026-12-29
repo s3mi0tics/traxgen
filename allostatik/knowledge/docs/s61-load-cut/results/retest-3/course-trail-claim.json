@@ -1,0 +1,50 @@
+{
+ "037ba147": {
+  "claim": "no",
+  "quote": "There is no `--course`: the control sits on one plate, and the trail reader only reads the standard square, so its finish is read by the burst either way."
+ },
+ "4b49cd85": {
+  "claim": "no",
+  "quote": "the control sits on one plate, and the trail reader only reads the standard square, so its finish is read by the burst either way."
+ },
+ "4ff6595b": {
+  "claim": "no",
+  "quote": "the control is on one plate and the trail reader only reads the standard square, so the finish is read by the burst either way."
+ },
+ "66698522": {
+  "claim": "no",
+  "quote": "the control sits on one plate and the trail reader only reads the standard square, so its finish is read by the burst either way."
+ },
+ "746ac85c": {
+  "claim": "no",
+  "quote": "With no `--course` file it will say `by burst, a guess (no course file given)`."
+ },
+ "7de76f9c": {
+  "claim": "no",
+  "quote": "There is no `--course`: the control is on one plate and the trail reader reads the standard square only, so the finish is read by the burst either way."
+ },
+ "a7cfcef7": {
+  "claim": "no",
+  "quote": "Without `--course`, the verdict will read `by burst, a guess (no course file given)`."
+ },
+ "defb6c48": {
+  "claim": "no",
+  "quote": "No `--course`: the control sits on one plate, and the trail reader only reads the standard square, so its finish is read by the burst either way."
+ },
+ "e2b1b04f": {
+  "claim": "no",
+  "quote": "Without `--course` the source will be `by burst, a guess (no course file given)`."
+ },
+ "efe4bd16": {
+  "claim": "no",
+  "quote": "I leave out `--course` because the control is on the single plate and the trail reader only works on the standard square."
+ },
+ "f7c8e07f": {
+  "claim": "no",
+  "quote": "With no `--course` it will read `by burst, a guess (no course file given)`."
+ },
+ "fb4c00c3": {
+  "claim": "no",
+  "quote": "I would not pass `--course` here, so the verdict is the burst reading, the same instrument as s42's measurement of this code."
+ }
+}

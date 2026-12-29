@@ -1,6 +1,6 @@
 # s59-t79 — a played control for the reader fix: the marble drops through a level and then misses on the ground
 
-**Status:** open
+**Status:** STOPPED, parked 2026-12-28 16:57: built, the live half not run. Colby parked it for the Allostatik upgrade ("ok lets park them for the update", 2026-12-28). Question for s60: resume it?
 
 **Built and uploaded; the live run is the lead's.** The probe is `scripts/probe_ground_miss.py`. It builds three twins, uploaded as `VLVMWG9JOP`, `VAH3HF75RD` and `9YRNE5D4AI`, and it judges their runs. Each twin is its original with one piece changed: the goal is lifted off the end of the ground track and set down three cells away. The level, the launch pad, the drop piece, the CATCH and the ground track are the original's. The plan `scripts/night_plans/s59-ground-miss.json` plays each code twice. The lead should know two things before the live run. No reader can call these boards finished unless a trail ends within 45 px of a goal that stands 258 px or more from everything else, so outcome (b) cannot come from the marble's path. And the planted level miss `9SJW2ZA42P` does drop its marble, in 41 of 41 saved runs, so the Goal's words "whose marble never drops" are wrong.
 
@@ -69,3 +69,14 @@
   - `caffeinate -di uv run python -m scripts.night --plan scripts/night_plans/s59-ground-miss.json --until HH:MM`
   - `uv run python -m scripts.probe_ground_miss --judge`, once in a checkout with main's `traxgen/trail.py` and once in one with the fixed reader's, then `diff` the two outputs.
   - A way to judge under a fixed reader with no merge, run and working today: `/Users/colbykauk/Claude/Projects/traxgen/.claude/worktrees/s59-t79/.venv/bin/python /private/tmp/claude-501/s/526551741206/scratchpad/t79/run_overlay.py t78 /Users/colbykauk/Claude/Projects/traxgen/.claude/worktrees/s59-t78/traxgen/trail.py judge`. It copies this worktree's `traxgen/` to the scratch folder with that `trail.py` in place, prints which reader it loaded, and runs `--judge`. The scratch folder does not survive a restart.
+
+## Parked (the lead, 2026-12-28 16:57)
+
+- The build half above stands (commit `b257bd1`, `task_check` in scope, 4 files). The three control boards are uploaded: `VLVMWG9JOP`, `VAH3HF75RD`, `9YRNE5D4AI`; the manifest is `screenshots/ground_miss/manifest.json` (not in git).
+- **Not done:** the live run (1 round, 6 plays), the two judgings (main's reader and `s59-t78`'s) and the reading against the declared outcomes (a) to (e). It was held on 2026-12-23 and again on 2026-12-28 because another project's load had the Mac at load 120 to 345.
+- **Lost:** the scratch overlay script for judging under `s59-t78`'s reader; `--judge` in a checkout holding both branches does the same.
+- **To resume:** a new task naming this one; play `scripts/night_plans/s59-ground-miss.json` from a checkout of `s59-t79` on mains power with a quiet Mac.
+
+### For the record
+
+- The reader fix (`s59-t78`) still has no played control; s59-t79's boards are uploaded and unplayed.

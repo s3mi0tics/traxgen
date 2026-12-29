@@ -1,6 +1,6 @@
 # s59-t81 — deliver does not pick a build that an earlier run already handed out
 
-**Status:** DONE (on branch `s59-t81`, not merged; the ledger's closing line is the lead's)
+**Status:** DONE as built (on branch `s59-t81`, not merged); the independent review was cut off and never gave a verdict. Parked 2026-12-28 16:57 for the Allostatik upgrade.
 
 **In one paragraph:** deliver no longer picks a build that an earlier run handed out. Before it picks, `main` reads every earlier run under the same root. For each code in a run's top-level `delivered` list it parses the `.course` file that run kept, and sets aside the title and the other fields that name an upload. What is left is the build. The spread sampling then passes over any route whose course is one of those builds and takes the next in line from the same launch pad, so the number of candidates stays the same while the search has more to give. A `--cover` run's fill goes through the same check. stderr says how many picks were left out. Over the real records, the flags of the run that picked `OA59BR6E6Y` picked that build first before the fix and do not pick it after. Reading the 64 earlier runs takes about 0.1 s. `judge`, `hand_out`, the labels, the grader and the controls are untouched. On a root with no earlier runs the dry run prints the same bytes as main.
 
@@ -106,3 +106,8 @@ Every figure below is measured in this task unless it says inferred or guess.
   - Time: about 50 minutes by the Mac's clock after the cut-off (07:33 to 08:24), plus the reading done before it. Inside the 120-minute budget.
   - The task routine's close asks for `TASK-CLOSED` in the ledger. The brief keeps the ledger with the lead, so this report's commit does not carry that line.
 - **Next:** the lead closes the task in the ledger and merges. Two things a later task could take, neither opened here: say in `README.md` that a build goes out once, and decide whether a broken earlier record should stop a run or be skipped with a line on stderr.
+
+## Parked (the lead, 2026-12-28 16:57)
+
+- The reviewer (checkout `panel-t81`, since emptied with the scratch folder) was cut off by the usage limit on 2026-12-23 before reporting. No finding is known; none is ruled out.
+- **Before a merge:** an independent review of `scripts/deliver.py`'s `EarlierHandOuts` path, then the merge gate.

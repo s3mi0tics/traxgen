@@ -20,21 +20,23 @@ These lines are in the new copy's start files and not in the old ones. Every oth
 
 ### `allostatik/workflow.md`
 
-> **The claude.ai project has two fields, Description and Project instructions, and both rows above are checked. How to compare them, and the check's blind spot, are in `allostatik/knowledge/drift-surfaces.md`. Read it when this surface can read the claude.ai fields, when Colby pastes a field back or says he pasted one, before you edit anything under `allostatik/deployed/`, and before you trust a drift result, pass or fail, from a conversation that has been open a while.** On every row, the global preferences included, compare the rev tag before diffing any body. Do not pass this check from memory of a paste.
+> **The claude.ai project has two fields, Description and Project instructions, and both rows above are checked. How to compare them, and the check's blind spot, are in `allostatik/knowledge/drift-surfaces.md`. Read it at open step 5 when this surface can read the claude.ai fields, when Colby pastes a field back or says he pasted one, before you edit anything under `allostatik/deployed/`, and before you trust a drift result, pass or fail, from a conversation that has been open a while.** On the global-preferences row, compare the `Rev:` tag before diffing any body; the claude.ai fields have no such stamp yet. Do not pass this check from memory of a paste.
 
 > **This project's own close steps are in `allostatik/knowledge/close-additions.md`. Read it at the moment you read `allostatik/routines/close.md`, before the close's first step.** Its first step comes before anything else in the close: shut the emulator down with `uv run python -m scripts.emulator kill`, never by killing the process directly.
 
-> **The task routine is in `allostatik/knowledge/task-routine.md`. Read it before the first edit of any piece of work, before you write a `TASK-OPEN` or `TASK-CLOSED` line, and before you start a helper agent on a task.** A session's approved goal is cut into tasks. Nothing is edited until the task's `TASK-OPEN` line is in the ledger and committed. Only the session close writes `plan.md`, the record's four folders, `knowledge/environment.md` and `knowledge/resources.md`. After a long session is summarized, a page read earlier counts as unread: open it again at its next moment.
+> **The task routine is in `allostatik/knowledge/task-routine.md`. Read it before the first edit of any piece of work, before you write a `TASK-OPEN` or `TASK-CLOSED` line, before you start a helper agent on a task, and at the close, before you write the log entry: the close folds every report's *For the record*.** A session's approved goal is cut into tasks. Nothing is edited until the task's `TASK-OPEN` line is in the ledger and committed. Only the session close writes `plan.md`, the record's four folders, `knowledge/environment.md` and `knowledge/resources.md`.
 
 > Two parts of the routine stay in view here, because they can come up at any moment. They are a second copy, kept on purpose, word for word; `apply_moves.py` in `knowledge/docs/s61-load-cut/` checked each line against the page when it made the copy.
 
 > **This project's handoff conventions are in `allostatik/knowledge/close-additions.md`, under *Handoff conventions*. Read them before you write any handoff, and before you name, deliver or commit one.** If this session cannot push, the handoff waits for Colby's push output.
 
-> - **On any surface but Claude Code on the Mac, read `allostatik/knowledge/other-surfaces.md` before the first shell command.** Never run `uv sync` inside the mount: it overwrites the Mac's `.venv` with Linux binaries. `uv run` does not work from the bridge VM either.
+> - **On Cowork, the bridge VM or a claude.ai cloud session, read `allostatik/knowledge/other-surfaces.md` before the first shell command.** Never run `uv sync` inside the mounted repo: it overwrites the Mac's `.venv` with Linux binaries. `uv run` does not work from the bridge VM either.
 
 > - **Before any render, any emulator boot or kill, any `adb` command, before you read or report a render's result, and before any GraviTrax app update or change to `android.MEASURED_APP_VERSION`, read `allostatik/knowledge/render.md`.** A render run is `render_course.py --fresh`, or a campaign inside `scripts.emulator.session()` -- never a render against whatever emulator happens to be up. Boot the emulator only if the session will render.
 
 > - **The adversarial panel is standing procedure here, and it is the session's largest single cost.** Run it on work that is finished, green, self-reviewed, and about to be committed — that is exactly the state in which it has paid, four sessions running (observations #19). Scope it to the diff, never the repo. Skip it for doc-only edits, mechanical refactors the suite already covers, and anything a clean revert undoes. **The three lenses, the measured cost and the worktree rule for the mutation lens are in `allostatik/knowledge/panel.md`. Read it before you start a panel, or any review by fresh agents.**
+
+> - **After a long session is summarized, a page read earlier counts as unread.** Open it again at its next moment, and a page whose moment was the session's start at once.
 
 ### `allostatik/plan.md`
 
@@ -54,7 +56,7 @@ These lines are in the new copy's start files and not in the old ones. Every oth
 
 > 8. **Teach the library the SkyTrax era** — **s57-t4: done for types and parser**, at upstream `e5a3d692e132` (`8d7974a` is gone from upstream history); 31 of 31 v7 corpus files match murmelbahn's dump. `mine_ports.py` and the probe scripts are not committed yet. *relatedness* — one schema-fidelity batch, now real upstream-documented work rather than a byte-skip.
 
-> 24. **Keep looking for other finish signals;** **s53: answered** -- (a) the phone's log is silent (s53-t6); (b) is now the deciding check (D117, s53-t7, t8); the burst reads either celebration as a second opinion (D116). Left: the trail on harder cases (order step 2), and (c)/(d) only if the trail fails somewhere.
+> 24. **Keep looking for other finish signals;** **s53: answered** -- (a) the phone's log is silent (s53-t6); (b) [where the trail ends; standard square only] is now the deciding check (D117, s53-t7, t8); the burst reads either celebration as a second opinion (D116). Left: the trail on harder cases (order step 2), and (c)/(d) only if the trail fails somewhere.
 
 ### `allostatik/knowledge/environment.md`
 
@@ -62,9 +64,9 @@ These lines are in the new copy's start files and not in the old ones. Every oth
 
 > - `allostatik/knowledge/render.md`: before any render, any emulator boot or kill, any `adb` command, before you read or report a render's result, and before any GraviTrax app update or change to `android.MEASURED_APP_VERSION`. It holds the AVD, the app version, the launch timing and the emulator's gotchas.
 
-> - `allostatik/knowledge/tools.md`: before you run a probe, a board builder, `deliver`, a night or a report script, when you look for the script that does a job, and before you give Colby a command for one. The scripts that `workflow.md` and this file name need no look. It holds the tool lists by session, s50 to s58, and two gotchas about boards and nights.
+> - `allostatik/knowledge/tools.md`: before you run a probe, a board builder, `deliver`, a night or a report script, when you look for the script that does a job, and before you give Colby a command for one. It holds the tool lists by session, s50 to s58, and two gotchas about boards and nights.
 
-> - `allostatik/knowledge/other-surfaces.md`: when this session is not Claude Code on the Mac (Cowork, the bridge VM, a claude.ai cloud session), before its first shell command, and before you write a handoff that may be read on one.
+> - `allostatik/knowledge/other-surfaces.md`: when this session is on Cowork, the bridge VM or a claude.ai cloud session, before its first shell command, and before you write a handoff that may be read on one.
 
 ## 2. What moved, by page
 
@@ -97,7 +99,7 @@ These lines are in the new copy's start files and not in the old ones. Every oth
 - (1,060 B) 21. ~~**Name the play-button reading for what it measures**~~ -- **DONE 2026-12-07 (s57-t12)**: the code says ...
 - (214 B) 11. ~~**Cycle the emulator per working session instead of leaving it up**~~ — **DONE 2026-08-28 (s30)**: ...
 
-### Row C: `allostatik/knowledge/tools.md` (8,306 bytes)
+### Row C: `allostatik/knowledge/tools.md` (7,715 bytes)
 
 **Read this before you run a probe, a board builder, `deliver`, a night or a report script, when you look for the script that does a job, and before you give Colby a command for one.**
 
@@ -106,12 +108,12 @@ These lines are in the new copy's start files and not in the old ones. Every oth
 
 - (631 B) - **A piece's ring test board** (s46, D098; s47, D100): `uv run python -m scripts.ring_board KIND --no-goals` ...
 - (289 B) - **Two marbles at one switch** (s48-t4): `uv run python -m scripts.probe_switch_flip --pairs-only --run 3` ...
-- (2,073 B) - **s58 tools.**
-- (900 B) - **s57 tools.**
+- (1,829 B) - **s58 tools.**
+- (786 B) - **s57 tools.**
 - (510 B) - **s52 tools.** `uv run python -m scripts.search_routes [--upload]` generates courses the checker calls ...
 - (728 B) - **s55 tools, reopened.**
 - (1,056 B) - **s55 tools.**
-- (637 B) - **s54 tools.**
+- (404 B) - **s54 tools.**
 - (383 B) - **Two s50 probes** (lone or standard board, uploaded, read by trails and the finish check): `uv run python ...
 - (201 B) - **A level board's drop piece belongs at the level's NW corner** (s58-t17). At the E corner, where ...
 - (144 B) - **`night.json`'s round folders are absolute paths into the worktree that ran them**, so they go stale once ...
@@ -138,7 +140,7 @@ These lines are in the new copy's start files and not in the old ones. Every oth
 - (406 B) - **Getting a file onto the Mac with no folder grant** (s40). The session's folder-access request was refused ...
 - (255 B) - **A cloud session's shell that moves into its copy of the repo loads `CLAUDE.md` and its imports, about ...
 
-### Row E, I: `allostatik/knowledge/render.md` (18,796 bytes)
+### Row E, I: `allostatik/knowledge/render.md` (19,711 bytes)
 
 **Read this before any render, any emulator boot or kill, any `adb` command, before you read or report a render's result, and before any GraviTrax app update or change to `android.MEASURED_APP_VERSION`.**
 
@@ -176,6 +178,11 @@ These lines are in the new copy's start files and not in the old ones. Every oth
 - (1,756 B) - **Do not touch the emulator window while a campaign is running, and do not rotate it at all.** Written as ...
 - (375 B) - **A cold-booted AVD (`-no-snapshot-load`) needs real time before it will drive.** `reset_to_main_menu()` + ...
 - (394 B) - **In the app's editor, a piece sitting directly on a pillar can't be picked up** -- likely, not tested ...
+
+**From `environment.md`, the tool lists: lines about a render**
+
+- (112 B) - `render_course` prints `sidecar saved: <path>`; `<name>.json` is where to read a run's verdict back ...
+- (231 B) - For several codes, `uv run python -m scripts.probe_finish_frames --link CODE ...` plays them all in one ...
 
 ### Row F: `allostatik/knowledge/task-routine.md` (7,223 bytes)
 

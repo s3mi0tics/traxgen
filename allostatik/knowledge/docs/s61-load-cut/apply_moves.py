@@ -17,6 +17,11 @@ Second build (2026-12-28), after a fresh reader's report on the first:
 
 Third build (same day), after the test: the render page states that the trail
 reader reads the standard square only, and holds the `--course` tool note.
+
+Fourth build, after a second reader read the third: the "To stop" paragraph
+stays in view; the drift pointer names the one row that has a rev tag; three
+more lines about a render go to the render page, which also quotes two facts
+from other pages; the after-a-summary rule gets its own line.
 """
 from __future__ import annotations
 
@@ -35,11 +40,17 @@ STALE_NOTE = (
 # The one sentence in the cut that is new and not a pointer. Before the cut, four lines in view said the trail
 # reader reads the standard square only (two tool lists, two plan items' history). The moves took all four out
 # of view, and in the test 5 of 6 sessions then expected a trail reading for the control (0 of 6 before).
+QUOTE_BURST = ('The sparkle count (D105) samples screenshots 0.7 to 1 s apart against a burst of about a second, '
+               'so "finished" is strong and "not finished" is weaker: a gap can straddle the burst.')
+QUOTE_TRAIL_ENDS = ("`scripts.read_trail_ends <frames dir> <manifest> [key]` reads where each trail ends "
+                    "(standard square; pads closer than two cells claim each other's trails)")
 RENDER_FACT = (
-    "**A fact this page's moment needs, added in s61:** the trail reader reads the standard square only "
-    "(`traxgen/trail.py`, `layout_and_hidden`). The control `KN6F459ZR3` is on one plate, so its finish is read "
-    "by the burst, with or without `--course`. A `--course` file gives a trail reading only for a course on the "
-    "standard square."
+    "**Three facts this page's moment needs.** Before s61 they were in view through lines filed elsewhere.\n\n"
+    "- Added in s61: the trail reader reads the standard square only (`traxgen/trail.py`, `layout_and_hidden`). "
+    "The control `KN6F459ZR3` is on one plate, so its finish is read by the burst, with or without `--course`. "
+    "A `--course` file gives a trail reading only for a course on the standard square.\n"
+    f"- Quoted from plan item 24 (`docs/plan-items-s61.md`): {QUOTE_BURST}\n"
+    f"- Quoted from the s52 tool note (`tools.md`): {QUOTE_TRAIL_ENDS}."
 )
 
 # --------------------------------------------------------------------------
@@ -136,6 +147,18 @@ def guard(lines: list[str], marker: str, name: str) -> None:
         raise SystemExit(f"{name}: already moved ({marker!r} is present)")
 
 
+SUMMARY_LINE = ("- **After a long session is summarized, a page read earlier counts as unread.** Open it again at its "
+                "next moment, and a page whose moment was the session's start at once.")
+
+
+def summary_line(lines: list[str]) -> None:
+    """Every pointer in workflow.md leans on this rule, so whichever row lands first writes it."""
+    if SUMMARY_LINE in lines:
+        return
+    i = find(lines, "- **Traxgen sessions don't edit the personal layer.**")
+    lines[i:i] = [SUMMARY_LINE, ""]
+
+
 def add_to_bundle(root: Path, path: str) -> None:
     """The claude.ai chat cannot open a page, so the paste bundle carries it."""
     pi = root / "allostatik/project-instructions.md"
@@ -165,7 +188,7 @@ PLAN_NEW = """\
 3. **Wire polling into `render_course`** — *blast radius* — smallest change that retires the 2026-08-07 stopgap. **s58:** the link load and `after_render_load` are polls, at tolerance 0.05 (s58-t12, t22, t28); a sidecar names each polled step (s58-t32). Still fixed sleeps: `after_load` on the typed route (its screen is the animating main menu, so stillness cannot poll it), the keyboard steps, the cleanup waits and `after_tap`.
 8. **Teach the library the SkyTrax era** — **s57-t4: done for types and parser**, at upstream `e5a3d692e132` (`8d7974a` is gone from upstream history); 31 of 31 v7 corpus files match murmelbahn's dump. `mine_ports.py` and the probe scripts are not committed yet. *relatedness* — one schema-fidelity batch, now real upstream-documented work rather than a byte-skip.
 9. **Re-verify `local_hex_position` honoring under the harness** — promote the tentative finding to resolved or falsify it; the manual-loop evidence is tainted by the clipboard failure. *bake-time* — cheap now that sweeps are routine.
-24. **Keep looking for other finish signals;** **s53: answered** -- (a) the phone's log is silent (s53-t6); (b) is now the deciding check (D117, s53-t7, t8); the burst reads either celebration as a second opinion (D116). Left: the trail on harder cases (order step 2), and (c)/(d) only if the trail fails somewhere.
+24. **Keep looking for other finish signals;** **s53: answered** -- (a) the phone's log is silent (s53-t6); (b) [where the trail ends; standard square only] is now the deciding check (D117, s53-t7, t8); the burst reads either celebration as a second opinion (D116). Left: the trail on harder cases (order step 2), and (c)/(d) only if the trail fails somewhere.
 """.split("\n")
 
 
@@ -213,6 +236,12 @@ ENV_TOOLS = [  # row C
 ENV_TOOLS_STAY = [
     "- Agents in worktrees: add `.claude/worktrees/`",
     "- Workflow and `isolation: worktree` agents put their worktrees",
+    "- `uv run python -m scripts.affected_tests",
+]
+# Three lines inside the tool lists are about a render or its result. They go to the render page.
+ENV_TOOLS_TO_RENDER = [
+    "- `render_course` prints `sidecar saved: <path>`",
+    "- For several codes, `uv run python -m scripts.probe_finish_frames --link CODE",
 ]
 ENV_SURFACES = [  # row D
     "- **`uv run` does not work from the Cowork bridge VM",
@@ -262,10 +291,10 @@ ENV_RENDER = [  # row E
 ENV_POINTER_HEAD = "- **Three pages hold the rest of this file, moved word for word in s61. Open each at its moment. New entries of these kinds go to the pages, not here:**"
 ENV_POINTERS = {
     "E": f"  - `{K}/render.md`: before any render, any emulator boot or kill, any `adb` command, before you read or report a render's result, and before any GraviTrax app update or change to `android.MEASURED_APP_VERSION`. It holds the AVD, the app version, the launch timing and the emulator's gotchas.",
-    "C": f"  - `{K}/tools.md`: before you run a probe, a board builder, `deliver`, a night or a report script, when you look for the script that does a job, and before you give Colby a command for one. The scripts that `workflow.md` and this file name need no look. It holds the tool lists by session, s50 to s58, and two gotchas about boards and nights.",
-    "D": f"  - `{K}/other-surfaces.md`: when this session is not Claude Code on the Mac (Cowork, the bridge VM, a claude.ai cloud session), before its first shell command, and before you write a handoff that may be read on one.",
+    "C": f"  - `{K}/tools.md`: before you run a probe, a board builder, `deliver`, a night or a report script, when you look for the script that does a job, and before you give Colby a command for one. It holds the tool lists by session, s50 to s58, and two gotchas about boards and nights.",
+    "D": f"  - `{K}/other-surfaces.md`: when this session is on Cowork, the bridge VM or a claude.ai cloud session, before its first shell command, and before you write a handoff that may be read on one.",
 }
-COWORK_LINE = f"- **On any surface but Claude Code on the Mac, read `{K}/other-surfaces.md` before the first shell command.** Never run `uv sync` inside the mount: it overwrites the Mac's `.venv` with Linux binaries. `uv run` does not work from the bridge VM either."
+COWORK_LINE = f"- **On Cowork, the bridge VM or a claude.ai cloud session, read `{K}/other-surfaces.md` before the first shell command.** Never run `uv sync` inside the mounted repo: it overwrites the Mac's `.venv` with Linux binaries. `uv run` does not work from the bridge VM either."
 
 
 def env_row(root: Path, row: str, prefixes: list[str], name: str, title: str, when: str) -> None:
@@ -285,6 +314,17 @@ def env_row(root: Path, row: str, prefixes: list[str], name: str, title: str, wh
             stay.append(hits[0].strip())
         i = find(lines, "## Gotchas") + 2
         lines[i:i] = stay
+        to_render: list[str] = []
+        for prefix in ENV_TOOLS_TO_RENDER:
+            hits = [m for m in moved if m.strip().startswith(prefix)]
+            if len(hits) != 1:
+                raise SystemExit(f"expected one tool line starting {prefix!r}")
+            moved.remove(hits[0])
+            to_render.append(hits[0].strip())
+        page(root, f"{K}/render.md", "renders, the emulator and adb",
+             "before any render, any emulator boot or kill, any `adb` command, before you read or report a render's result, and before any GraviTrax app update or change to `android.MEASURED_APP_VERSION`.",
+             "`allostatik/knowledge/environment.md`",
+             [("From `environment.md`, the tool lists: lines about a render", to_render)], close_only=True)
     if not any(line == ENV_POINTER_HEAD for line in lines):
         i = find(lines, "## Runtime") + 1
         lines[i:i] = ["", ENV_POINTER_HEAD]
@@ -315,6 +355,7 @@ F_STAY = [  # kept in view as a second copy, on purpose; the page holds the same
     "2. A result would change the shape of the session's goal",
     "3. Every way forward is hard to undo.",
     "4. Stuck: the same step failed twice",
+    "To stop: put the question in the report's status line",
     "**Continuity.** A `TASK-OPEN` with no `TASK-CLOSED` after it",
 ]
 
@@ -326,7 +367,7 @@ def row_f(root: Path) -> None:
     body = take_section_body(lines, "## Task routine", keep_first_para=False)
     stay = [body[find(body, prefix)] for prefix in F_STAY]
     insert_under_heading(lines, "## Task routine", [
-        f"**The task routine is in `{K}/task-routine.md`. Read it before the first edit of any piece of work, before you write a `TASK-OPEN` or `TASK-CLOSED` line, and before you start a helper agent on a task.** A session's approved goal is cut into tasks. Nothing is edited until the task's `TASK-OPEN` line is in the ledger and committed. Only the session close writes `plan.md`, the record's four folders, `knowledge/environment.md` and `knowledge/resources.md`. After a long session is summarized, a page read earlier counts as unread: open it again at its next moment.",
+        f"**The task routine is in `{K}/task-routine.md`. Read it before the first edit of any piece of work, before you write a `TASK-OPEN` or `TASK-CLOSED` line, before you start a helper agent on a task, and at the close, before you write the log entry: the close folds every report's *For the record*.** A session's approved goal is cut into tasks. Nothing is edited until the task's `TASK-OPEN` line is in the ledger and committed. Only the session close writes `plan.md`, the record's four folders, `knowledge/environment.md` and `knowledge/resources.md`.",
         "",
         "Two parts of the routine stay in view here, because they can come up at any moment. They are a second copy, kept on purpose, word for word; `apply_moves.py` in `knowledge/docs/s61-load-cut/` checked each line against the page when it made the copy.",
         "",
@@ -335,7 +376,10 @@ def row_f(root: Path) -> None:
         *stay[1:5],
         "",
         stay[5],
+        "",
+        stay[6],
     ], skip_para=False)
+    summary_line(lines)
     write(wf, lines)
     page(root, f"{K}/task-routine.md", "the task routine",
          "before the first edit of any piece of work, before a `TASK-OPEN` or `TASK-CLOSED` line, and before starting a helper agent on a task.",
@@ -355,6 +399,7 @@ def row_g(root: Path) -> None:
     insert_under_heading(lines, "## Handoff conventions", [
         f"**This project's handoff conventions are in `{K}/close-additions.md`, under *Handoff conventions*. Read them before you write any handoff, and before you name, deliver or commit one.** If this session cannot push, the handoff waits for Colby's push output.",
     ], skip_para=True)
+    summary_line(lines)
     write(wf, lines)
     page(root, f"{K}/close-additions.md", "this project's close steps and handoff conventions",
          "at the moment you read `allostatik/routines/close.md`, and before you write any handoff.",
@@ -380,8 +425,9 @@ def row_h(root: Path) -> None:
     i = find(lines, "| `allostatik/deployed/claude-ai-project-instructions.md` |") + 1
     lines[i:i] = [
         "",
-        f"**The claude.ai project has two fields, Description and Project instructions, and both rows above are checked. How to compare them, and the check's blind spot, are in `{K}/drift-surfaces.md`. Read it when this surface can read the claude.ai fields, when Colby pastes a field back or says he pasted one, before you edit anything under `allostatik/deployed/`, and before you trust a drift result, pass or fail, from a conversation that has been open a while.** On every row, the global preferences included, compare the rev tag before diffing any body. Do not pass this check from memory of a paste.",
+        f"**The claude.ai project has two fields, Description and Project instructions, and both rows above are checked. How to compare them, and the check's blind spot, are in `{K}/drift-surfaces.md`. Read it at open step 5 when this surface can read the claude.ai fields, when Colby pastes a field back or says he pasted one, before you edit anything under `allostatik/deployed/`, and before you trust a drift result, pass or fail, from a conversation that has been open a while.** On the global-preferences row, compare the `Rev:` tag before diffing any body; the claude.ai fields have no such stamp yet. Do not pass this check from memory of a paste.",
     ]
+    summary_line(lines)
     write(wf, lines)
     page(root, f"{K}/drift-surfaces.md", "the drift-check surfaces: how to compare, and the blind spot",
          "when this surface can read the claude.ai project's fields, when Colby pastes a field back or says he pasted one, before editing anything under `allostatik/deployed/`, and before trusting a drift result from a conversation that has been open a while.",
@@ -408,6 +454,7 @@ def row_i(root: Path) -> None:
         f"{PANEL_STAY} **The three lenses, the measured cost and the worktree rule for the mutation lens are in `{K}/panel.md`. Read it before you start a panel, or any review by fresh agents.**",
         "",
     ]
+    summary_line(lines)
     write(wf, lines)
     page(root, f"{K}/panel.md", "the adversarial panel",
          "before you start a panel, or any review by fresh agents.",
@@ -446,6 +493,10 @@ def main() -> None:
         row_g(root)
     if "H" in rows:
         row_h(root)
+    for quote, source in ((QUOTE_BURST, PLAN_PAGE), (QUOTE_TRAIL_ENDS, f"{K}/tools.md")):
+        src = root / source
+        if (root / f"{K}/render.md").exists() and src.exists() and quote not in src.read_text():
+            raise SystemExit(f"render.md quotes words that are not in {source}: {quote[:60]}")
     print("moved rows:", ",".join(r for r in ALL_ROWS if r in rows))
 
 

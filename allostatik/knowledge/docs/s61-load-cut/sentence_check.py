@@ -63,7 +63,30 @@ def main() -> int:
     print(f"start, the five project files: {a} -> {b} bytes as loaded ({b - a:+d})")
     print(f"pages opened at their moment: {sum((new / n).stat().st_size for n in PAGES if (new / n).exists())} bytes on disk")
     print(f"lines checked: {total}; missing: {len(missing)}")
-    return 1 if missing else 0
+    drift = kept_copies(new)
+    return 1 if missing or drift else 0
+
+
+def kept_copies(new: Path) -> int:
+    """A second copy kept in view on purpose must match the page it copies, line for line."""
+    wf = (new / "allostatik/workflow.md").read_text().split("\n")
+    page = new / "allostatik/knowledge/task-routine.md"
+    marker = [i for i, line in enumerate(wf) if line.startswith("Two parts of the routine stay in view here")]
+    if not marker or not page.exists():
+        print("kept copies: none to check")
+        return 0
+    source = {line.strip() for line in page.read_text().split("\n")}
+    kept = []
+    for line in wf[marker[0] + 1:]:
+        if line.startswith("## ") or line.startswith("<!--"):
+            break
+        if line.strip():
+            kept.append(line.strip())
+    bad = [line for line in kept if line not in source]
+    for line in bad:
+        print(f"KEPT COPY DIFFERS from task-routine.md: {line[:140]}")
+    print(f"kept copies: {len(kept)} lines of the task routine in view; differing from the page: {len(bad)}")
+    return len(bad)
 
 
 if __name__ == "__main__":

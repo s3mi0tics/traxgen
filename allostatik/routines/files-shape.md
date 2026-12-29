@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-routine-files-shape v0.5.0 sha256:0444e1f00736 -->
+<!-- BEGIN allostatik-routine-files-shape v0.6.0 sha256:0444e1f00736 -->
 # Session open step 4, states (a) to (c): the files shape
 
 *Moved word for word from Part 1 of `allostatik/workflow.md`, so "this file" here means `workflow.md`, and a section named here that is not in this file is there. Read at the open, in step 4, when the project has no entry folders. Step 4's opening, state (d) and its check stay in that file.*

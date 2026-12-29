@@ -22,7 +22,7 @@ This is one execution-surface adapter over a shared core. Claude Code auto-loads
 this `CLAUDE.md`; the root `AGENTS.md` is the same pointer for Cursor and other
 agents; both point at the same canonical files rather than copying them.
 
-<!-- BEGIN allostatik v0.5.0 sha256:b3938bde9e9c (managed — updated by the upgrade routine, gated on a verbatim diff; your edits belong outside it. Project additions — an extra canonical file to load, say — go below the END marker, outside the fence) -->
+<!-- BEGIN allostatik v0.6.0 sha256:f663431dc1b4 (managed — updated by the upgrade routine, gated on a verbatim diff; your edits belong outside it. Project additions — an extra canonical file to load, say — go below the END marker, outside the fence) -->
 
 This region is contributed by Allostatik. It declares this as an Allostatik project and lists the project-scope files Claude loads each session. Architectural background for this pattern lives in the methodology's `README.md` — not duplicated here.
 
@@ -44,7 +44,7 @@ These files are loaded into every session for this project:
 
 The record — the project's decisions, observations and session log — is deliberately not listed here. The open routine reads it directly, so that it can read an index of it instead once the record outgrows its budget, or always in the entries shape (`allostatik/workflow.md` → *The record's two shapes*). That switch is a routine's decision, not a manifest's, and keeping it out of this block is what lets a project make it without editing an upstream-owned region.
 
-Loaded when relevant (optional):
+Loaded at every start too, so keep it short (optional):
 
 @allostatik/knowledge/environment.md
 

@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-routine-about v0.5.0 sha256:9ac3e4323653 -->
+<!-- BEGIN allostatik-routine-about v0.6.0 sha256:4ade1e11ec7c -->
 # About the routines
 
 *Moved word for word from Part 1 of `allostatik/workflow.md`, so "this file" here means `workflow.md`, and a section named here that is not in this file is there. Read before you change, skip or turn off anything in Part 1, or when the user asks why the routines are shaped as they are or how their firing is guarded.*
@@ -17,7 +17,7 @@ It comes in two parts:
 **Three layers of catching.** These checks protect the system at three levels, so a miss at one level gets caught at another:
 
 1. **Per-routine** — each routine's own check fails loud in the moment (halt → surface → ask).
-2. **Per-session** — the close's debrief re-checks that the routines actually ran.
+2. **Per-session** — the close's first step looks for this session's open, and the next open looks for the close.
 3. **Across sessions** — the session-open drift-check catches anything the previous close missed.
 
 The principles these routines put into practice — checkpoints, side notes, single- and double-loop correction — live in your global preferences (Layer 1). This file operationalizes them; it doesn't restate them.
@@ -26,5 +26,5 @@ The principles these routines put into practice — checkpoints, side notes, sin
 
 Instruction files are delivery, not enforcement: nothing in a markdown file can *make* a session run a routine. The floor here is **detection within one session** — the session ledger and the open's contract line make a skipped routine loud before its cost compounds — with the human as the last gate: two ten-second checks. Does the first reply show the open's output? Does the close show the routines followed, a session name, and a confirmed save/commit?
 
-Claude Code adds optional *hard* enforcement via hooks — the one surface with true prevention: a `SessionStart` hook can inject the open instruction deterministically, and a `PreToolUse` hook can refuse `Edit`/`Write` until `allostatik/session-ledger.md` holds this session's `OPENED` line (refuse-before-execution, deliberately not context-sensitive). With lanes on: the `PreToolUse` hook waits for the sitting's claim in its lane file, in place of the `OPENED` line. Desktop and Cowork have no hooks; the ledger plus the contract line are the portable floor everywhere.
+Some AI tools add optional *hard* enforcement through hooks, which can refuse a move before it happens; look up whether yours does. In Claude Code, a `SessionStart` hook can inject the open instruction deterministically, and a `PreToolUse` hook can refuse `Edit`/`Write` until `allostatik/session-ledger.md` holds this session's `OPENED` line (refuse-before-execution, deliberately not context-sensitive). With lanes on: the `PreToolUse` hook waits for the sitting's claim in its lane file, in place of the `OPENED` line. The ledger plus the contract line are the portable floor everywhere.
 <!-- END allostatik-routine-about -->

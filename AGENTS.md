@@ -22,7 +22,7 @@ This is one execution-surface adapter over a shared core. Cursor and other
 agents read this `AGENTS.md`; Claude Code auto-loads `CLAUDE.md`; both point at
 the same canonical files rather than copying them.
 
-<!-- BEGIN allostatik v0.5.0 sha256:85189dd85dd1 (managed — updated by the upgrade routine, gated on a verbatim diff; your edits belong outside it. Project additions — an extra canonical file to load, say — go below the END marker, outside the fence) -->
+<!-- BEGIN allostatik v0.6.0 sha256:b559d7a5d67e (managed — updated by the upgrade routine, gated on a verbatim diff; your edits belong outside it. Project additions — an extra canonical file to load, say — go below the END marker, outside the fence) -->
 
 This region is contributed by Allostatik. It declares this as an Allostatik project and lists the project-scope files your AI loads each session. Architectural background for this pattern lives in the methodology's `README.md` — not duplicated here.
 
@@ -36,7 +36,7 @@ Upgrade contract: this block, Part 1 of `allostatik/workflow.md` and the files i
 
 ## Project-scope files — read at session start
 
-This surface has no `@`-import syntax; read these files at the start of every session for this project:
+Read these files now, at the start of every session, unless you can already see their text:
 
 - `allostatik/project-instructions.md`
 - `allostatik/workflow.md`

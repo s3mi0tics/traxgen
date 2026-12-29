@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-routine-offer-lanes v0.5.0 sha256:942cf3668290 -->
+<!-- BEGIN allostatik-routine-offer-lanes v0.6.0 sha256:942cf3668290 -->
 # Offering lanes
 
 *Moved word for word from Part 1 of `allostatik/workflow.md`, so "this file" here means `workflow.md`, and a section named here that is not in this file is there. Read when a project without lanes meets one of the two moments below.*

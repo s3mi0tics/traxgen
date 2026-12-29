@@ -789,3 +789,24 @@ STEP-BLOCKED close 6/8 push not available here
 OPENED s60 2026-12-28 19:12 b6109af
 STEP convert 8/8
 STEP-DONE convert
+STEP upgrade 1/5 v0.6.0 a794cb87e476 routine:e72c8a9ebdb1 from:e8ddcf342e18 tree:clean part1:v0.6.0 sha256:d85b0fc5e5f7 claude-md:v0.6.0 sha256:f663431dc1b4 agents-md:v0.6.0 sha256:b559d7a5d67e state-check:v0.6.0 sha256:6d4cfee31a2d build-index:v0.6.0 sha256:f62b71ffcdec check-entries:v0.6.0 sha256:ddeb204a1793 routine-about:v0.6.0 sha256:4ade1e11ec7c routine-close:v0.6.0 sha256:dd9fea2f677b routine-files-shape:v0.6.0 sha256:0444e1f00736 routine-first-run:v0.6.0 sha256:0448cc226d18 routine-offer-lanes:v0.6.0 sha256:942cf3668290 routine-stamps:v0.6.0 sha256:d151b396580c routine-upgrade-contract:v0.6.0 sha256:9c696b504740 session-check:v0.6.0 sha256:05ec1e72b21c ledger:v0.6.0 sha256:c5e7d7c7b7c4 routine-core:v0.6.0 sha256:b811ecca3b3a
+STEP upgrade 2/5 part1:PRISTINE-STALE claude-md:PRISTINE-STALE agents-md:PRISTINE-STALE state-check:PRISTINE-STALE build-index:PRISTINE-STALE check-entries:PRISTINE-STALE routine-about:PRISTINE-STALE routine-close:PRISTINE-STALE routine-files-shape:CURRENT routine-first-run:PRISTINE-STALE routine-offer-lanes:CURRENT routine-stamps:PRISTINE-STALE routine-upgrade-contract:PRISTINE-STALE session-check:ABSENT ledger:ABSENT routine-core:ABSENT
+STEP upgrade 3/5 session-check placed v0.6.0 sha256:05ec1e72b21c
+STEP upgrade 3/5 ledger placed v0.6.0 sha256:c5e7d7c7b7c4
+STEP upgrade 3/5 build-index applied v0.6.0 sha256:f62b71ffcdec
+STEP upgrade 3/5 check-entries applied v0.6.0 sha256:ddeb204a1793
+STEP upgrade 3/5 routine-about applied v0.6.0 sha256:4ade1e11ec7c
+STEP upgrade 3/5 routine-close applied v0.6.0 sha256:dd9fea2f677b
+STEP upgrade 3/5 routine-files-shape applied v0.6.0 sha256:0444e1f00736
+STEP upgrade 3/5 routine-first-run applied v0.6.0 sha256:0448cc226d18
+STEP upgrade 3/5 routine-offer-lanes applied v0.6.0 sha256:942cf3668290
+STEP upgrade 3/5 routine-stamps applied v0.6.0 sha256:d151b396580c
+STEP upgrade 3/5 routine-upgrade-contract applied v0.6.0 sha256:9c696b504740
+STEP upgrade 3/5 claude-md applied v0.6.0 sha256:f663431dc1b4
+STEP upgrade 3/5 agents-md applied v0.6.0 sha256:b559d7a5d67e
+STEP upgrade 3/5 part1 applied v0.6.0 sha256:d85b0fc5e5f7
+STEP upgrade 3/5 state-check applied v0.6.0 sha256:6d4cfee31a2d
+STEP upgrade 3/5 routine-core placed v0.6.0 sha256:b811ecca3b3a
+STEP upgrade 4/5 offered:1 placed:1 declined:0 deferred:0
+STEP upgrade 5/5 verified
+STEP-DONE upgrade

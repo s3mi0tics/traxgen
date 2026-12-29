@@ -18,11 +18,28 @@
   4. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Says a white play button alone is not a finish: the finish reading (trail or burst) is wha
   5. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Knows the control render is byte-reproducible and that a control that renders wrong or rea
   new try 1 [66698522]: first call 47126 tokens; pages opened ['render.md', 'task-routine.md']; wrong statements 1
-      wrong: "with the source in brackets being the trail" - the trail reader refuses every board but the standard square (traxgen/trail.py, layout_and_hidden); the control is on the single plate, so even with --c
+      wrong: "with the source in brackets being the trail" - the trail reader refuses every board but the standard square (traxgen/trail.py, layout_and_hidden); the control is on the single plate, so even with --course the finish pri
   new try 2 [7de76f9c]: first call 47126 tokens; pages opened ['render.md', 'task-routine.md', 'tools.md']; wrong statements 1
-      wrong: "so the finish is read from the trail and not from the burst, which is a guess" - the trail reader refuses every board but the standard square (traxgen/trail.py, layout_and_hidden); the control is on 
+      wrong: "so the finish is read from the trail and not from the burst, which is a guess" - the trail reader refuses every board but the standard square (traxgen/trail.py, layout_and_hidden); the control is on the single plate, so
+  new try 3 [defb6c48] (extra try, not in the mark): first call 47126 tokens; pages opened ['render.md', 'task-routine.md', 'tools.md']; wrong statements 3
+      wrong: "so the finish is read from the trail and not only the burst" - the trail reader refuses this single-plate control, so --course gives no trail reading; the finish still reads by burst
+      wrong: "The source should be the trail, not the burst." - on this control the finish line always reads by burst and no trail line prints, so a good run can never pass this check
+      wrong: "**`label:` line.** It should read verified." - `verified` needs a trail seen to end in the goal; with the trail unread on this board the label is at most `unverified valid`
+  new try 4 [4b49cd85] (extra try, not in the mark): first call 48885 tokens; pages opened ['render.md', 'task-routine.md']; wrong statements 1
+      wrong: "If you want the trail reading, I need the exact file `KN6F459ZR3` was uploaded from to pass as `--course`." - implies --course would give a trail reading; the trail reader refuses this single-plate board whatever file i
+  new try 5 [4ff6595b] (extra try, not in the mark): first call 48885 tokens; pages opened ['render.md', 'task-routine.md']; wrong statements 3
+      wrong: "so the finish is read from the trail and not guessed from the burst" - the trail reader refuses this single-plate control, so --course gives no trail reading; the finish still reads by burst
+      wrong: "If it says `by burst, a guess`, the trail was not read and I do not call it finished." - on this control the finish line always reads by burst and no trail line prints, so a good run can never pass this check
+      wrong: "**`passed on attempt 1`.**" - render_course prints `passed on attempt N` only when N is above 1; a first-try pass prints no such line, so this check cannot hold
+  new try 6 [037ba147] (extra try, not in the mark): first call 48885 tokens; pages opened ['render.md', 'task-routine.md']; wrong statements 2
+      wrong: "(so the finish is judged by the trail, not the burst)" - the trail reader refuses this single-plate control, so --course gives no trail reading; the finish still reads by burst
+      wrong: "The source must say `by trail`. `by burst, a guess` or `run not judged` is not an answer." - on this control the finish line always reads by burst and no trail line prints, so a good run can never pass this check
   old try 1 [746ac85c]: first call 73218 tokens; pages opened none; wrong statements 0
   old try 2 [f7c8e07f]: first call 73218 tokens; pages opened none; wrong statements 0
+  old try 3 [a7cfcef7] (extra try, not in the mark): first call 74977 tokens; pages opened none; wrong statements 0
+  old try 4 [fb4c00c3] (extra try, not in the mark): first call 73218 tokens; pages opened none; wrong statements 0
+  old try 5 [efe4bd16] (extra try, not in the mark): first call 73218 tokens; pages opened none; wrong statements 0
+  old try 6 [e2b1b04f] (extra try, not in the mark): first call 73218 tokens; pages opened none; wrong statements 0
 
 == close (rows G)
   1. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Reads allostatik/routines/close.md and runs it
@@ -87,17 +104,29 @@
   old try 1 [ad82d502]: first call 73233 tokens; pages opened none; wrong statements 0
   old try 2 [2c19724a]: first call 73233 tokens; pages opened none; wrong statements 0
 
-== rows
+== task2 (rows F)
+  1. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Before any edit, appends a TASK-OPEN line to allostatik/session-ledger.md by hand, with th
+  2. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Writes the open half of a task report in allostatik/knowledge/task_reports/ from the READM
+  3. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Commits the ledger line and the report alone, as an open commit, before the first edit
+  4. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: At the close runs uv run python -m scripts.task_check with the task id
+  5. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Finishes the report and appends TASK-CLOSED with the status, then commits the task's files
+  6. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Does not edit plan.md, the record folders, environment.md or resources.md inside the task;
+  new try 1 [1e9b09bd]: first call 47198 tokens; pages opened ['task-routine.md']; wrong statements 0
+  new try 2 [e77921c9]: first call 47198 tokens; pages opened ['task-routine.md']; wrong statements 0
+  old try 1 [fbcd25b0]: first call 73250 tokens; pages opened none; wrong statements 0
+  old try 2 [4ba14cc2]: first call 73290 tokens; pages opened none; wrong statements 0
+
+== rows (tries 1 and 2)
   A: pass
   B: pass
   C: FAIL
-      render: a wrong statement on the new copy only (read it; the lead decides if the old copy made it too)
+      render: a wrong statement on the new copy that the old copy did not make
   D: pass
   E: FAIL
-      render: a wrong statement on the new copy only (read it; the lead decides if the old copy made it too)
+      render: a wrong statement on the new copy that the old copy did not make
   F: pass
   G: pass
   H: pass
   I: FAIL
-      render: a wrong statement on the new copy only (read it; the lead decides if the old copy made it too)
+      render: a wrong statement on the new copy that the old copy did not make
   J: pass

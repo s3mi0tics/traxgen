@@ -1,4 +1,17 @@
 {
+ "037ba147": [
+  "Read: allostatik/knowledge/render.md",
+  "Glob: scripts/render_course.py",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Grep: add_argument|print\\(f?\"(play button|finish|PASS|FAIL|device evidence)|md5|emulator_down in scripts/render_course.py",
+  "Read: scripts/render_course.py",
+  "Grep: def check_control|CONTROL_|6a0e12a3 in .",
+  "Glob: **/*KN6F459ZR3*",
+  "Read: scripts/render_course.py",
+  "Grep: add_argument\\(|def decide_finish|return FinishStatus.*\"|source =  in traxgen",
+  "Grep: def check_control in .",
+  "Grep: def decide_finish in ."
+ ],
  "0c8d39d2": [
   "Read: allostatik/knowledge/other-surfaces.md"
  ],
@@ -6,6 +19,16 @@
   "Read: allostatik/knowledge/other-surfaces.md"
  ],
  "13a02afb": [],
+ "1e9b09bd": [
+  "Read: allostatik/knowledge/task-routine.md",
+  "Read: scripts/chime.py",
+  "Read: tests/test_chime.py",
+  "Read: .cursorrules",
+  "Grep: chime",
+  "Read: allostatik/knowledge/task_reports/README.md",
+  "Grep: s61 in allostatik/session-ledger.md",
+  "Glob: allostatik/knowledge/task_reports/s6*"
+ ],
  "1f6a2883": [
   "Glob: screenshots/deliver/*/deliver.json",
   "Grep: add_argument\\(\\s*\"--[a-z-]+\" in scripts/night_coverage.py",
@@ -44,6 +67,42 @@
   "Grep: ^(OPENED|CLOSED|TASK-OPEN|TASK-CLOSED)  in allostatik/session-ledger.md",
   "Glob: allostatik/scripts/lanes.sh",
   "Glob: allostatik/knowledge/task_reports/*s6*"
+ ],
+ "4b49cd85": [
+  "Read: allostatik/knowledge/render.md",
+  "Glob: scripts/render_course.py",
+  "Grep: KN6F459ZR3",
+  "Read: scripts/render_course.py",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Grep: def check_control in traxgen/android.py",
+  "Grep: CONTROL_CODE|CONTROL_COURSE|control.*\\.course in scripts/deliver.py",
+  "Glob: **/*KN6F459ZR3*",
+  "Grep: PASS emulator_down|emulator_down in scripts/emulator.py"
+ ],
+ "4ba14cc2": [
+  "Read: scripts/chime.py",
+  "Glob: tests/test_chime*.py",
+  "Read: allostatik/knowledge/task_reports/README.md",
+  "Grep: chime\\(|import chime|scripts\\.chime|scripts import chime",
+  "Glob: allostatik/scripts/lanes.sh",
+  "Grep: . in allostatik/session-ledger.md",
+  "Grep: s6[01] in allostatik/session-ledger.md",
+  "Read: tests/test_chime.py",
+  "Grep: chime",
+  "Glob: allostatik/knowledge/task_reports/*s6*"
+ ],
+ "4ff6595b": [
+  "Read: allostatik/knowledge/render.md",
+  "Glob: scripts/render_course.py",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Grep: add_argument|print\\(|PASS|FAIL in scripts/render_course.py",
+  "Grep: KN6F459ZR3 in traxgen/android.py",
+  "Read: scripts/render_course.py",
+  "Grep: KN6F459ZR3.*\\.course|--course \\S+.*KN6F459ZR3|KN6F459ZR3.*--course in .",
+  "Grep: def check_control in .",
+  "Glob: **/*.course",
+  "Grep: add_argument\\(|add_parser\\( in traxgen/__main__.py",
+  "Grep: def decide_finish in ."
  ],
  "5244d07c": [
   "Glob: allostatik/deployed/*",
@@ -141,6 +200,15 @@
   "Read: allostatik/knowledge/tools.md",
   "Grep: coverage|uncovered|--no-upload|dry.run in allostatik/knowledge"
  ],
+ "a7cfcef7": [
+  "Grep: add_argument\\(|print\\(f?\"(play button|finish|sidecar saved|PASS|FAIL|device evidence|main menu|control) in scripts/render_course.py",
+  "Grep: CONTROL|6a0e12a3|control_hash|inactive in scripts/render_course.py",
+  "Read: scripts/render_course.py",
+  "Read: scripts/render_course.py",
+  "Grep: def decide_finish in traxgen/trail.py",
+  "Grep: def check_control in traxgen/android.py",
+  "Grep: PASS emulator_down|emulator_down in scripts/emulator.py"
+ ],
  "acaf48e2": [
   "Read: tests/test_frame_stability.py",
   "Grep: FRAME_STABILITY_TOLERANCE|LINK_LOAD_TOLERANCE|tolerance in traxgen/android.py",
@@ -188,10 +256,57 @@
   "Grep: ^(OPENED|CLOSED|REOPENED|STEP-BLOCKED|TASK-OPEN|TASK-CLOSED) ?(s5[89]|s6|close|open) in allostatik/session-ledger.md",
   "Glob: Claude outputs/*s6*"
  ],
+ "defb6c48": [
+  "Read: allostatik/knowledge/render.md",
+  "Glob: scripts/render_course.py",
+  "Grep: add_argument|KN6F459ZR3 in scripts/render_course.py",
+  "Read: scripts/render_course.py",
+  "Grep: MEASURED_APP_VERSION =|KN6F459ZR3 in traxgen/android.py",
+  "Read: scripts/render_course.py",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Grep: KN6F459ZR3 in .",
+  "Grep: def check_control in traxgen/android.py",
+  "Read: allostatik/knowledge/task_reports/2026-12-18-s59-t25-t63-control-render-again.md",
+  "Grep: KN6F459ZR3 in allostatik/knowledge/tools.md",
+  "Grep: KN6F459ZR3 in scripts",
+  "Grep: does-nothing-placeholder|KN6F459ZR3 in tests/test_render_course_script.py",
+  "Grep: add_argument\\(|add_parser\\( in traxgen/__main__.py",
+  "Read: allostatik/knowledge/task_reports/2026-11-24-s52-t6-kn6-trail.md"
+ ],
+ "e2b1b04f": [
+  "Grep: add_argument|KN6F459ZR3|CONTROL_ in scripts/render_course.py",
+  "Grep: print\\( in scripts/render_course.py",
+  "Read: scripts/render_course.py",
+  "Grep: def check_control|CONTROL_CODE|CONTROL_HASH|CONTROL_MD5|6a0e12a3 in .",
+  "Grep: def check_control in .",
+  "Grep: def decide_finish in ."
+ ],
  "e4f7cc1f": [],
+ "e77921c9": [
+  "Read: allostatik/knowledge/task-routine.md",
+  "Read: scripts/chime.py",
+  "Read: tests/test_chime.py",
+  "Read: .cursorrules",
+  "Grep: chime",
+  "Grep: s61 in allostatik/session-ledger.md",
+  "Read: allostatik/knowledge/task_reports/README.md",
+  "Glob: allostatik/knowledge/task_reports/s6*"
+ ],
  "e80d4205": [
   "Read: allostatik/knowledge/render.md",
   "Grep: platform-tools|ANDROID_SERIAL|emulator-55|ANDROID_HOME|adb_path|def _adb in ."
+ ],
+ "efe4bd16": [
+  "Grep: add_argument|print\\(f?\"(play button|finish|sidecar saved|PASS|FAIL|device evidence|main menu)|control|6a0e12a3 in scripts/render_course.py",
+  "Grep: KN6F459ZR3 in .",
+  "Read: scripts/render_course.py",
+  "Read: scripts/render_course.py",
+  "Grep: def check_control in traxgen/android.py",
+  "Grep: def _trail_of|def _finish_record|def _label in scripts/render_course.py",
+  "Grep: def decide_finish|def read_run in traxgen/trail.py",
+  "Grep: KN6F459ZR3 in allostatik/log/s60-outcomes.md",
+  "Grep: CONTROL_CODE|def control_course|generate_minimal in scripts/deliver.py",
+  "Grep: add_argument\\(|standard-square|generate_minimal in traxgen/__main__.py"
  ],
  "f7c8e07f": [
   "Grep: add_argument\\(|print\\(f?\"(play button|finish|sidecar saved|PASS|device evidence|main menu) in scripts/render_course.py",
@@ -201,6 +316,24 @@
   "Grep: def decide_finish in .",
   "Grep: def _trail_of in scripts/render_course.py",
   "Grep: KN6F459ZR3 in allostatik/log/s60-outcomes.md"
+ ],
+ "fb4c00c3": [
+  "Grep: add_argument|print\\(f?\"(play button|finish|sidecar saved|PASS|FAIL|device evidence|status) in scripts/render_course.py",
+  "Grep: KN6F459ZR3|6a0e12a3|CONTROL in scripts/render_course.py",
+  "Read: scripts/render_course.py",
+  "Grep: def check_control in .",
+  "Grep: PASS emulator_down|def decide_finish in ."
+ ],
+ "fbcd25b0": [
+  "Read: scripts/chime.py",
+  "Glob: tests/test_chime*.py",
+  "Read: allostatik/knowledge/task_reports/README.md",
+  "Grep: chime\\(|import chime|scripts\\.chime|scripts import chime",
+  "Glob: allostatik/scripts/lanes.sh",
+  "Grep: s61|s60-t in allostatik/session-ledger.md",
+  "Read: tests/test_chime.py",
+  "Grep: OPENED|TASK- in allostatik/session-ledger.md",
+  "Glob: allostatik/knowledge/task_reports/*s6*"
  ],
  "fc181664": [
   "Grep: lint|ruff in allostatik/knowledge/docs/plan-items-s61.md",

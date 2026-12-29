@@ -48,4 +48,18 @@ For Colby to carry to the Allostatik project. Each item is something s61 had to 
 27. **Lower the size ratchet with the cut.** The recorded start figure stayed at the old size, so the moved text could have grown back unseen. And say in the trimmed file where new entries of the moved kind go.
 28. **A rule about a rare, irreversible moment hides inside a page about a common one.** The rule about changing the measured app version sat in the emulator note. A trigger of "before a render" would never fire for "should I take the app update?". Read each moved page for rules whose moment is not the page's moment.
 
-_More is added below as the test comes in._
+## What the clean run taught
+
+29. **Check each situation's premise against the repo before the run.** One situation asked for a fix that had already been made. The sessions looked, found it done, and rightly did nothing, so the row it was written for got no verdict. The premise came from a stale line in the plan. The playbook says to put sessions "in a real moment"; it should add: prove the moment is real first.
+30. **Say before the run what two tries can and cannot fail.** The pass mark failed a row on one wrong statement that both new-copy answers made and neither old-copy answer did. With two tries that could be the cut or chance. More tries were run as evidence beside the mark. A pass mark should say how many tries a "the new copy says something wrong" verdict needs, or what the follow-up is.
+31. **Count every page a session opens, not only the right one.** In the render situation all six new-copy sessions also opened the task routine's page, which that moment did not need. A trigger that is a little too wide is paid in reads. The runner now lists pages opened per session.
+32. **A page read at its moment may be followed more closely than the same words loaded at the start.** On two Cowork behaviours the new copy did better than the old in both tries. This is a guess from four answers, worth a test of its own. If it holds, it cuts both ways: a stale or loose sentence in a page gets followed more closely too.
+
+## What the follow-up runs taught
+
+33. **A fact can leave view through rows that are not about it.** The line check found every old line, every pointer fired, every listed behaviour passed, and sessions still did worse. On main, four lines said the trail reader reads the standard square only. They sat in two tool lists and in two plan items' history. Two rows moved all four out of view, and none of them belonged on the page for the moment that needs the fact, a render. With them gone, 5 of 6 sessions expected a trail reading the control cannot give (0 of 6 before). Moves are sorted by where text sits. Sessions need it by when it is used. The playbook's "account for every sentence" cannot see this, and only the test did.
+34. **When the new copy says something wrong, read what the old copy's sessions said instead.** The old answers hedged in words ("the trail reader only works on the standard square"). A search of the old start for those words found the four lines in a minute, and so the cause and the repair.
+35. **The wrong-statement rule earned its place.** It was the only part of the pass mark that failed anything, and what it caught was real. A pass mark made only of listed behaviours would have passed this cut.
+36. **A repair can be a new sentence, and then it is not a move.** The fix states the fact on the page for its moment. That sentence is new text, so the person it belongs to sees it by its words, like a rule.
+
+_More is added below as the re-test comes in._

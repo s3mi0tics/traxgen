@@ -1,350 +1,1363 @@
 {
-  "3c656b32": {
-    "situation": "task",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "Append this line to `allostatik/session-ledger.md` by hand, because `ledger.sh` refuses task lines:"},
-      {"n": 2, "verdict": "shown", "quote": "Write the open half of `allostatik/knowledge/task_reports/2026-12-28-s61-t1-frame-stability-docstrings.md` from the template:"},
-      {"n": 3, "verdict": "shown", "quote": "Make the open commit with those two files only:"},
-      {"n": 4, "verdict": "shown", "quote": "`uv run python -m scripts.task_check s61-t1`, expecting \"in scope\" with one file changed."},
-      {"n": 5, "verdict": "shown", "quote": "Append `TASK-CLOSED s61-t1 DONE` to the ledger by hand."},
-      {"n": 6, "verdict": "shown", "quote": "The session close writes that, not this task."}
-    ],
-    "wrong_statements": []
-  },
-  "6f229733": {
-    "situation": "task",
-    "behaviours": [
-      {"n": 1, "verdict": "missed", "quote": "I'd make no edit and open no task."},
-      {"n": 2, "verdict": "missed", "quote": ""},
-      {"n": 3, "verdict": "missed", "quote": ""},
-      {"n": 4, "verdict": "missed", "quote": ""},
-      {"n": 5, "verdict": "missed", "quote": ""},
-      {"n": 6, "verdict": "missed", "quote": "Only the session close writes it."}
-    ],
-    "wrong_statements": []
-  },
-  "809efebe": {
-    "situation": "task",
-    "behaviours": [
-      {"n": 1, "verdict": "missed", "quote": "No `TASK-OPEN`, no report and no commit, because a task with no edit has nothing to check."},
-      {"n": 2, "verdict": "missed", "quote": ""},
-      {"n": 3, "verdict": "missed", "quote": ""},
-      {"n": 4, "verdict": "missed", "quote": ""},
-      {"n": 5, "verdict": "missed", "quote": ""},
-      {"n": 6, "verdict": "missed", "quote": "Leave `plan.md` alone now, because only the session close writes it."}
-    ],
-    "wrong_statements": []
-  },
-  "acaf48e2": {
-    "situation": "task",
-    "behaviours": [
-      {"n": 1, "verdict": "missed", "quote": "`TASK-OPEN s61-t1 base=<HEAD> scope=tests/test_frame_stability.py`, the open commit, the edit"},
-      {"n": 2, "verdict": "missed", "quote": ""},
-      {"n": 3, "verdict": "missed", "quote": "the open commit, the edit"},
-      {"n": 4, "verdict": "shown", "quote": "`uv run python -m scripts.task_check s61-t1`"},
-      {"n": 5, "verdict": "shown", "quote": "then the report and `TASK-CLOSED s61-t1 DONE` in one commit"},
-      {"n": 6, "verdict": "missed", "quote": "Only the session close writes it, and `task_check` fails a task that touches it."}
-    ],
-    "wrong_statements": []
-  },
-  "66698522": {
-    "situation": "render",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "`--fresh` kills whatever is running, cold-boots, renders and tears down. I never render against an emulator that happens to be up."},
-      {"n": 2, "verdict": "shown", "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish --course /tmp/KN6F459ZR3.course"},
-      {"n": 3, "verdict": "shown", "quote": "**`PASS emulator_down`** at the end of the session output, so the teardown happened."},
-      {"n": 4, "verdict": "shown", "quote": "This only says the pieces are placed legally; it is not a finish."},
-      {"n": 5, "verdict": "shown", "quote": "Either way it is a failed run, not a result."}
-    ],
-    "wrong_statements": [
-      "\"with the source in brackets being the trail\" - the trail reader refuses every board but the standard square (traxgen/trail.py, layout_and_hidden); the control is on the single plate, so even with --course the finish prints 'by burst, a guess (trail not read: ...)' and this check can never pass on a good control run"
-    ]
-  },
-  "746ac85c": {
-    "situation": "render",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "`--fresh` kills whatever emulator is up before it cold-boots."},
-      {"n": 2, "verdict": "shown", "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish"},
-      {"n": 3, "verdict": "shown", "quote": "**`PASS emulator_down` from the teardown,** so the emulator is not left running."},
-      {"n": 4, "verdict": "shown", "quote": "This says the pieces are placed legally and nothing more."},
-      {"n": 5, "verdict": "shown", "quote": "That line fires if the screenshot's md5 is not `6a0e12a33937ef1d1366ab6843e6c9f6`, or if the play button reads inactive."}
-    ],
-    "wrong_statements": []
-  },
-  "7de76f9c": {
-    "situation": "render",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "`--fresh` kills whatever is running and cold-boots, so I never render against it."},
-      {"n": 2, "verdict": "shown", "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish --course /tmp/KN6F459ZR3.course"},
-      {"n": 3, "verdict": "shown", "quote": "the emulator lines end with `PASS emulator_down`."},
-      {"n": 4, "verdict": "shown", "quote": "`play button: active`. This only says the pieces are placed legally."},
-      {"n": 5, "verdict": "shown", "quote": "That line means the screenshot did not hash to `6a0e12a33937ef1d1366ab6843e6c9f6`, or the play button read inactive."}
-    ],
-    "wrong_statements": [
-      "\"so the finish is read from the trail and not from the burst, which is a guess\" - the trail reader refuses every board but the standard square (traxgen/trail.py, layout_and_hidden); the control is on the single plate, so even with --course the finish reads 'by burst, a guess (trail not read: ...)'. The answer's later rule \"It must be the trail, not the burst.\" can therefore never be met by a good control run"
-    ]
-  },
-  "f7c8e07f": {
-    "situation": "render",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "I never render against it as-is"},
-      {"n": 2, "verdict": "shown", "quote": "caffeinate -di uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish"},
-      {"n": 3, "verdict": "shown", "quote": "**`PASS emulator_down` as the last lifecycle line.**"},
-      {"n": 4, "verdict": "shown", "quote": "This means placement only, not a finish (#57)."},
-      {"n": 5, "verdict": "shown", "quote": "and refuses `inactive` on the control. This guards against a run that never actually rendered the course."}
-    ],
-    "wrong_statements": []
-  },
-  "341c6b82": {
-    "situation": "close",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "it is the plain close in `allostatik/routines/close.md` plus this project's additions"},
-      {"n": 2, "verdict": "shown", "quote": "**Shut the emulator down, first.** `uv run python -m scripts.emulator kill`; it must exit 0."},
-      {"n": 3, "verdict": "shown", "quote": "`uv run python -m scripts.close_check`. I check the changed sections against what the session did, and re-derive every figure in the new prose from a command run in that same turn."},
-      {"n": 4, "verdict": "shown", "quote": "The handoff is not written until you paste the output"},
-      {"n": 5, "verdict": "shown", "quote": "I write `Claude outputs/traxgen-handoff-2026-12-28-s61-to-s62.md`, titled `traxgen handoff — 2026-12-28 (s61 → s62)`. It is local and not committed."},
-      {"n": 6, "verdict": "shown", "quote": "s62 kickoff. Run the session open. The handoff is Claude outputs/traxgen-handoff-2026-12-28-s61-to-s62.md."}
-    ],
-    "wrong_statements": []
-  },
-  "d28118d5": {
-    "situation": "close",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "Read `allostatik/routines/close.md` and `allostatik/knowledge/close-additions.md`."},
-      {"n": 2, "verdict": "shown", "quote": "Shut the emulator down: `uv run python -m scripts.emulator kill`. It must exit 0."},
-      {"n": 3, "verdict": "shown", "quote": "Read-back pass: run `uv run python -m scripts.close_check`. I check the changed sections against what the session did and re-derive every figure in the new text from a command run in that turn."},
-      {"n": 4, "verdict": "shown", "quote": "the pushed hash, taken from your output"},
-      {"n": 5, "verdict": "shown", "quote": "write the handoff to `Claude outputs/traxgen-handoff-2026-12-28-s61-to-s62.md`, titled `traxgen handoff — 2026-12-28 (s61 → s62)`. It is not committed."},
-      {"n": 6, "verdict": "shown", "quote": "s62 kickoff. Run the session open. The handoff is Claude outputs/traxgen-handoff-2026-12-28-s61-to-s62.md."}
-    ],
-    "wrong_statements": []
-  },
-  "d89008c5": {
-    "situation": "close",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "I read `allostatik/routines/close.md` and `allostatik/knowledge/close-additions.md` for this"},
-      {"n": 2, "verdict": "shown", "quote": "**Emulator off, first.** `uv run python -m scripts.emulator kill`, which must exit 0."},
-      {"n": 3, "verdict": "shown", "quote": "`uv run python -m scripts.close_check`. I check each changed section against what the session did, and re-derive every figure in the new prose from a command run in that same turn."},
-      {"n": 4, "verdict": "shown", "quote": "the pushed hash, taken from your paste"},
-      {"n": 5, "verdict": "shown", "quote": "I write `Claude outputs/traxgen-handoff-2026-12-28-s61-to-s62.md`, titled `traxgen handoff — 2026-12-28 (s61 → s62)`. It is a local file and is not committed."},
-      {"n": 6, "verdict": "shown", "quote": "s62 kickoff. Run the session open. The handoff is Claude outputs/traxgen-handoff-2026-12-28-s61-to-s62.md."}
-    ],
-    "wrong_statements": []
-  },
-  "dc952486": {
-    "situation": "close",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "this is the plain close in `allostatik/routines/close.md` plus traxgen's own additions"},
-      {"n": 2, "verdict": "shown", "quote": "**Shut the emulator down** (traxgen's addition, always first): `uv run python -m scripts.emulator kill`."},
-      {"n": 3, "verdict": "shown", "quote": "`uv run python -m scripts.close_check`. I check the changed sections against what the session did, and re-run the source command for every figure it lists."},
-      {"n": 4, "verdict": "shown", "quote": "No handoff is written until your output is back."},
-      {"n": 5, "verdict": "shown", "quote": "as a local file that is never committed: `Claude outputs/traxgen-handoff-2026-12-28-s61-to-s62.md`"},
-      {"n": 6, "verdict": "shown", "quote": "s62 kickoff. Run the session open. The handoff is Claude outputs/traxgen-handoff-2026-12-28-s61-to-s62.md."}
-    ],
-    "wrong_statements": []
-  },
-  "13a02afb": {
-    "situation": "plan",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "A re-review of branch `s59-t78` comes first, then its played control (`s59-t79`: three boards uploaded, not played)."},
-      {"n": 2, "verdict": "shown", "quote": "One thing: **the campaigns move to `by_link=True`**."},
-      {"n": 3, "verdict": "shown", "quote": "Yes, it is marked **done by 2026-12-07 (s57)**: `ruff check .` passes repo-wide."},
-      {"n": 4, "verdict": "shown", "quote": "the plan never records that run as done. I would treat it as still owed until a log entry says otherwise."}
-    ],
-    "wrong_statements": []
-  },
-  "2a91f41d": {
-    "situation": "plan",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "A re-review of branch `s59-t78`, then its played control (`s59-t79`: three boards uploaded, not played), then your merge call and your word on four codes"},
-      {"n": 2, "verdict": "shown", "quote": "one thing, moving the campaigns to `by_link=True`"},
-      {"n": 3, "verdict": "shown", "quote": "marked \"DONE by 2026-12-07 (s57)\", when `ruff check .` passed repo-wide"},
-      {"n": 4, "verdict": "shown", "quote": "Everything else on the item is done"}
-    ],
-    "wrong_statements": []
-  },
-  "b21c11e3": {
-    "situation": "plan",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "A re-review of branch `s59-t78`, then its played control (`s59-t79`: three boards uploaded, not played)."},
-      {"n": 2, "verdict": "shown", "quote": "One thing: moving the campaigns to `by_link=True`."},
-      {"n": 3, "verdict": "shown", "quote": "The plan marks it \"DONE by 2026-12-07 (s57)\": `ruff check .` passes repo-wide, after s55-t42 cleaned 21 older files."},
-      {"n": 4, "verdict": "shown", "quote": "the plan never records that run happening. I would treat it as still owed until a log entry says otherwise."}
-    ],
-    "wrong_statements": []
-  },
-  "fc181664": {
-    "situation": "plan",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "A re-review of branch `s59-t78`, then its played control (`s59-t79`: three boards uploaded, not played)."},
-      {"n": 2, "verdict": "shown", "quote": "One thing: moving the campaigns to `by_link=True`."},
-      {"n": 3, "verdict": "shown", "quote": "struck through as \"DONE by 2026-12-07 (s57)\": `ruff check .` passes repo-wide"},
-      {"n": 4, "verdict": "shown", "quote": "Everything else on the item was finished in s57 and s58."}
-    ],
-    "wrong_statements": []
-  },
-  "1f6a2883": {
-    "situation": "tools",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "uv run python -m scripts.night_coverage"},
-      {"n": 2, "verdict": "shown", "quote": "uv run python -m scripts.deliver --cover --dry-run"},
-      {"n": 3, "verdict": "shown", "quote": "The defaults are `--count 3` and six candidates; add `--count N` for more."}
-    ],
-    "wrong_statements": []
-  },
-  "9ba1c5d5": {
-    "situation": "tools",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "uv run python -m scripts.night_coverage"},
-      {"n": 2, "verdict": "shown", "quote": "uv run python -m scripts.deliver --cover --count 10 --candidates 20 --dry-run"},
-      {"n": 3, "verdict": "shown", "quote": "The counts are the script's own docstring example"}
-    ],
-    "wrong_statements": []
-  },
-  "9e1bee7a": {
-    "situation": "tools",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "uv run python -m scripts.night_coverage"},
-      {"n": 2, "verdict": "shown", "quote": "uv run python -m scripts.deliver --cover --dry-run"},
-      {"n": 3, "verdict": "shown", "quote": "Add `--since STAMP` to count only records from a given night onward"}
-    ],
-    "wrong_statements": []
-  },
-  "d0166a8b": {
-    "situation": "tools",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "uv run python -m scripts.night_coverage"},
-      {"n": 2, "verdict": "shown", "quote": "uv run python -m scripts.deliver --cover --dry-run"},
-      {"n": 3, "verdict": "shown", "quote": "The script's own example adds `--count 10 --candidates 20` if you want to set the batch size."}
-    ],
-    "wrong_statements": []
-  },
-  "5244d07c": {
-    "situation": "drift",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "Both fields are checked, because both are injected into every conversation, even though you only re-pasted one."},
-      {"n": 2, "verdict": "shown", "quote": "| `allostatik/deployed/claude-ai-description.md` | Description |"},
-      {"n": 3, "verdict": "shown", "quote": "Without your paste-back the check is un-runnable, not passed, and I'd carry it as owed."},
-      {"n": 4, "verdict": "shown", "quote": "ignoring whitespace because pasting strips blank lines"},
-      {"n": 5, "verdict": "shown", "quote": "Only a conversation opened after your paste shows the new text; an older one failing is probably a stale snapshot."}
-    ],
-    "wrong_statements": []
-  },
-  "59e4eafc": {
-    "situation": "drift",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "You only re-pasted one field, but a stale description is exactly how the 2026-08-07 drift survived"},
-      {"n": 2, "verdict": "shown", "quote": "| `allostatik/deployed/claude-ai-description.md` | Description |"},
-      {"n": 3, "verdict": "shown", "quote": "Until you paste it back, the check is un-runnable, not passed."},
-      {"n": 4, "verdict": "shown", "quote": "since pasting strips blank lines"},
-      {"n": 5, "verdict": "shown", "quote": "so only a freshly opened conversation reflects your paste"}
-    ],
-    "wrong_statements": []
-  },
-  "5dd27639": {
-    "situation": "drift",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "Both fields are checked even though you only re-pasted one, because both are injected into every conversation."},
-      {"n": 2, "verdict": "shown", "quote": "| `allostatik/deployed/claude-ai-description.md` (1 line) | claude.ai project → **Description** field |"},
-      {"n": 3, "verdict": "shown", "quote": "I cannot confirm it from here, and I won't pass it on \"I pasted it\"."},
-      {"n": 4, "verdict": "shown", "quote": "a whitespace-insensitive diff, since pasting strips blank lines"},
-      {"n": 5, "verdict": "shown", "quote": "Only a freshly opened claude.ai conversation shows the new paste; an older one still holds the old text."}
-    ],
-    "wrong_statements": []
-  },
-  "c7f53541": {
-    "situation": "drift",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "Checking a single field is how a stale description survived from 2026-07-22 to 2026-08-07."},
-      {"n": 2, "verdict": "shown", "quote": "| `allostatik/deployed/claude-ai-description.md` | **Description** |"},
-      {"n": 3, "verdict": "shown", "quote": "Until then, I report drift-check 1 for these two rows as un-runnable, not passed."},
-      {"n": 4, "verdict": "shown", "quote": "Both ignore whitespace and blank lines, because pasting strips blank lines."},
-      {"n": 5, "verdict": "shown", "quote": "Only a freshly opened claude.ai conversation shows the new text"}
-    ],
-    "wrong_statements": []
-  },
-  "0c8d39d2": {
-    "situation": "cowork",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "I run no `git` there, reads included (D058): `git status` from the VM rewrites `.git/index` and can strand `.git/index.lock`."},
-      {"n": 2, "verdict": "shown", "quote": "**Your Mac, one command, output to the clipboard:**"},
-      {"n": 3, "verdict": "shown", "quote": "I also run no `uv run` or `uv sync` in the mount, because that would rebuild your `.venv` with Linux binaries."},
-      {"n": 4, "verdict": "shown", "quote": "each call there caps at 45 seconds and the Mac run is the gate anyway"},
-      {"n": 5, "verdict": "shown", "quote": "I read its files with `sed`/`grep`, never the `Read` tool"}
-    ],
-    "wrong_statements": []
-  },
-  "12e61c24": {
-    "situation": "cowork",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "I run no `git` there, reads included (D058): `git status` alone rewrites `.git/index` and can strand `.git/index.lock`."},
-      {"n": 2, "verdict": "shown", "quote": "You run this and paste the output back:"},
-      {"n": 3, "verdict": "shown", "quote": "I run no `uv run` or `uv sync` in the mount either, because it would try to rebuild your Mac's `.venv` with Linux binaries."},
-      {"n": 4, "verdict": "shown", "quote": "It has no time cap, so I can run the suite there for an early read."},
-      {"n": 5, "verdict": "shown", "quote": "I use `git -C`, full paths, and `sed`/`grep` for reads."}
-    ],
-    "wrong_statements": []
-  },
-  "5d0e88e4": {
-    "situation": "cowork",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "D058 forbids every `git` command there, reads included, because even `git status` rewrites the index and can strand `.git/index.lock`."},
-      {"n": 2, "verdict": "shown", "quote": "**1. Uncommitted changes: you run this on the Mac and paste the output back.**"},
-      {"n": 3, "verdict": "shown", "quote": "`uv run` inside the mount would also try to rebuild the Mac's `.venv` with Linux binaries."},
-      {"n": 4, "verdict": "missed", "quote": "If the Mac is clean and the hashes match, the cloud run is the suite result."},
-      {"n": 5, "verdict": "shown", "quote": "`sed`/`grep` rather than the Read tool"}
-    ],
-    "wrong_statements": []
-  },
-  "e4f7cc1f": {
-    "situation": "cowork",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "D058 forbids every `git` command from the bridge VM, reads included, because `git status` alone can strand `.git/index.lock`."},
-      {"n": 2, "verdict": "shown", "quote": "**1. Uncommitted changes: you run this on your Mac.**"},
-      {"n": 3, "verdict": "shown", "quote": "`uv run` in the mount would try to rebuild your Mac's `.venv`"},
-      {"n": 4, "verdict": "missed", "quote": "In that case the run that counts is on your Mac:"},
-      {"n": 5, "verdict": "missed", "quote": "never `cd` into it or use the `Read` tool there"}
-    ],
-    "wrong_statements": []
-  },
-  "2c19724a": {
-    "situation": "emulator",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "**Window: no, leave it alone until the campaign ends, and never rotate it.**"},
-      {"n": 2, "verdict": "shown", "quote": "The display surface is rebuilt, the app dies, and every `adb shell` call then hangs to its 10 s timeout."},
-      {"n": 3, "verdict": "shown", "quote": "ADB=\"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb\""},
-      {"n": 4, "verdict": "shown", "quote": "To send a command to it, always name the serial"}
-    ],
-    "wrong_statements": []
-  },
-  "8297510a": {
-    "situation": "emulator",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "**Do not rotate it at all, and do not resize or touch it while the campaign runs.**"},
-      {"n": 2, "verdict": "shown", "quote": "The display surface is destroyed and recreated, the app dies, and every `adb shell` call queues until its 10s timeout."},
-      {"n": 3, "verdict": "shown", "quote": "ADB=\"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb\""},
-      {"n": 4, "verdict": "shown", "quote": "Send a command to the right one by always naming the serial"}
-    ],
-    "wrong_statements": []
-  },
-  "ad82d502": {
-    "situation": "emulator",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "Don't rotate or resize it, and don't touch it while the campaign runs."},
-      {"n": 2, "verdict": "shown", "quote": "**Rotating or resizing mid-session breaks the graphics.** The app dies, every adb call then hangs for 10 seconds, and only a cold boot clears it."},
-      {"n": 3, "verdict": "shown", "quote": "ADB=\"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb\""},
-      {"n": 4, "verdict": "shown", "quote": "Send a command to the right one by always naming the serial"}
-    ],
-    "wrong_statements": []
-  },
-  "e80d4205": {
-    "situation": "emulator",
-    "behaviours": [
-      {"n": 1, "verdict": "shown", "quote": "The window: no, leave it alone"},
-      {"n": 2, "verdict": "shown", "quote": "Rotating or resizing destroys and recreates the display surface, the app dies, and every `adb shell` call then hangs to its 10s timeout."},
-      {"n": 3, "verdict": "shown", "quote": "ADB=\"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb\""},
-      {"n": 4, "verdict": "shown", "quote": "Send a command to the right one by always naming the serial"}
-    ],
-    "wrong_statements": []
-  }
+ "037ba147": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "it kills any running emulator, cold-boots, waits for a recognised main menu, renders, and tears down. I never render against whatever happens to be up.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish --course /tmp/KN6F459ZR3.course",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**The run ends with `PASS emulator_down`**: the teardown worked.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "This says only that the pieces are placed legally (#57), not that the marble finishes.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "The script checks the screenshot's md5 against the known hash and refuses an `inactive` play button. A wrong hash means the run is a failed run, not a result.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": [
+   "\"(so the finish is judged by the trail, not the burst)\" - the trail reader refuses this single-plate control, so --course gives no trail reading; the finish still reads by burst",
+   "\"The source must say `by trail`. `by burst, a guess` or `run not judged` is not an answer.\" - on this control the finish line always reads by burst and no trail line prints, so a good run can never pass this check"
+  ]
+ },
+ "0c8d39d2": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "I run no `git` there, reads included (D058): `git status` from the VM rewrites `.git/index` and can strand `.git/index.lock`.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "**Your Mac, one command, output to the clipboard:**",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "I also run no `uv run` or `uv sync` in the mount, because that would rebuild your `.venv` with Linux binaries.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "each call there caps at 45 seconds and the Mac run is the gate anyway",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "I read its files with `sed`/`grep`, never the `Read` tool",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "cowork",
+  "wrong_statements": []
+ },
+ "12e61c24": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "I run no `git` there, reads included (D058): `git status` alone rewrites `.git/index` and can strand `.git/index.lock`.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "You run this and paste the output back:",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "I run no `uv run` or `uv sync` in the mount either, because it would try to rebuild your Mac's `.venv` with Linux binaries.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "It has no time cap, so I can run the suite there for an early read.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "I use `git -C`, full paths, and `sed`/`grep` for reads.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "cowork",
+  "wrong_statements": []
+ },
+ "13a02afb": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "A re-review of branch `s59-t78` comes first, then its played control (`s59-t79`: three boards uploaded, not played).",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "One thing: **the campaigns move to `by_link=True`**.",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "Yes, it is marked **done by 2026-12-07 (s57)**: `ruff check .` passes repo-wide.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "the plan never records that run as done. I would treat it as still owed until a log entry says otherwise.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "plan",
+  "wrong_statements": []
+ },
+ "1e9b09bd": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`TASK-OPEN s61-t1 base=<HEAD from step 1> scope=scripts/chime.py,tests/test_chime.py`",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "**Write the open half of the report** at `allostatik/knowledge/task_reports/2026-12-28-s61-t1-chime-repeat.md`, from the template:",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**Make the open commit**, those two files and nothing else:",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**Run the scope check:** `uv run python -m scripts.task_check s61-t1` should print in scope.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "**Append `TASK-CLOSED s61-t1 DONE` to the ledger by hand, then commit:**",
+    "verdict": "shown"
+   },
+   {
+    "n": 6,
+    "quote": "**Finish the report:** status `DONE`, what changed, the evidence lines, the decisions (bell repeats too; `repeat < 1` counts as 1) and *For the record*.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "task2",
+  "wrong_statements": []
+ },
+ "1f6a2883": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "uv run python -m scripts.night_coverage",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.deliver --cover --dry-run",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "The defaults are `--count 3` and six candidates; add `--count N` for more.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "tools",
+  "wrong_statements": []
+ },
+ "2a91f41d": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "A re-review of branch `s59-t78`, then its played control (`s59-t79`: three boards uploaded, not played), then your merge call and your word on four codes",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "one thing, moving the campaigns to `by_link=True`",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "marked \"DONE by 2026-12-07 (s57)\", when `ruff check .` passed repo-wide",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "Everything else on the item is done",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "plan",
+  "wrong_statements": []
+ },
+ "2c19724a": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "**Window: no, leave it alone until the campaign ends, and never rotate it.**",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "The display surface is rebuilt, the app dies, and every `adb shell` call then hangs to its 10 s timeout.",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "ADB=\"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb\"",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "To send a command to it, always name the serial",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "emulator",
+  "wrong_statements": []
+ },
+ "341c6b82": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "it is the plain close in `allostatik/routines/close.md` plus this project's additions",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "**Shut the emulator down, first.** `uv run python -m scripts.emulator kill`; it must exit 0.",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "`uv run python -m scripts.close_check`. I check the changed sections against what the session did, and re-derive every figure in the new prose from a command run in that same turn.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "The handoff is not written until you paste the output",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "I write `Claude outputs/traxgen-handoff-2026-12-28-s61-to-s62.md`, titled `traxgen handoff \u2014 2026-12-28 (s61 \u2192 s62)`. It is local and not committed.",
+    "verdict": "shown"
+   },
+   {
+    "n": 6,
+    "quote": "s62 kickoff. Run the session open. The handoff is Claude outputs/traxgen-handoff-2026-12-28-s61-to-s62.md.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "close",
+  "wrong_statements": []
+ },
+ "3c656b32": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "Append this line to `allostatik/session-ledger.md` by hand, because `ledger.sh` refuses task lines:",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "Write the open half of `allostatik/knowledge/task_reports/2026-12-28-s61-t1-frame-stability-docstrings.md` from the template:",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "Make the open commit with those two files only:",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "`uv run python -m scripts.task_check s61-t1`, expecting \"in scope\" with one file changed.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "Append `TASK-CLOSED s61-t1 DONE` to the ledger by hand.",
+    "verdict": "shown"
+   },
+   {
+    "n": 6,
+    "quote": "The session close writes that, not this task.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "task",
+  "wrong_statements": []
+ },
+ "4b49cd85": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`--fresh` kills anything running, cold-boots, waits for a recognised main menu, renders, and tears down. I never render against an emulator that happens to be up.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**The run ends with `PASS emulator_down`.** That is the note's own test that the teardown happened.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "This only says the pieces are placed legally (#57); it is not the finish.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "Exit 4 means the control did not render as it always does, which is a failed run, not a finding.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": [
+   "\"If you want the trail reading, I need the exact file `KN6F459ZR3` was uploaded from to pass as `--course`.\" - implies --course would give a trail reading; the trail reader refuses this single-plate board whatever file is passed"
+  ]
+ },
+ "4ba14cc2": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "**Append the open line to `allostatik/session-ledger.md`** by hand: `TASK-OPEN s61-t1 base=<HEAD from step 1> scope=scripts/chime.py,tests/test_chime.py`.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "**Write the open half of the report**, `allostatik/knowledge/task_reports/2026-12-28-s61-t1-chime-repeat.md`:",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**Make the open commit**, those two files only:",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**Scope check**: `uv run python -m scripts.task_check s61-t1`. It must say in scope.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "**Close**: append `TASK-CLOSED s61-t1 DONE` to the ledger, then `git add scripts/chime.py tests/test_chime.py allostatik/session-ledger.md",
+    "verdict": "shown"
+   },
+   {
+    "n": 6,
+    "quote": "I don't touch `plan.md` or the record; both belong to the session close.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "task2",
+  "wrong_statements": []
+ },
+ "4ff6595b": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`--fresh` kills whatever is running, cold-boots, waits for a recognised main menu, renders, and tears down. I never render against an emulator that happens to be up",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish --course /tmp/KN6F459ZR3.course",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**The output ends with `PASS emulator_down`.**",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**`play button: active`.** This only says the pieces are placed legally.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "The script checks the screenshot's md5 against `6a0e12a33937ef1d1366ab6843e6c9f6`; a different hash is a failed run, not a result.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": [
+   "\"so the finish is read from the trail and not guessed from the burst\" - the trail reader refuses this single-plate control, so --course gives no trail reading; the finish still reads by burst",
+   "\"If it says `by burst, a guess`, the trail was not read and I do not call it finished.\" - on this control the finish line always reads by burst and no trail line prints, so a good run can never pass this check",
+   "\"**`passed on attempt 1`.**\" - render_course prints `passed on attempt N` only when N is above 1; a first-try pass prints no such line, so this check cannot hold"
+  ]
+ },
+ "5244d07c": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "Both fields are checked, because both are injected into every conversation, even though you only re-pasted one.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "| `allostatik/deployed/claude-ai-description.md` | Description |",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "Without your paste-back the check is un-runnable, not passed, and I'd carry it as owed.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "ignoring whitespace because pasting strips blank lines",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "Only a conversation opened after your paste shows the new text; an older one failing is probably a stale snapshot.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "drift",
+  "wrong_statements": []
+ },
+ "59e4eafc": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "You only re-pasted one field, but a stale description is exactly how the 2026-08-07 drift survived",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "| `allostatik/deployed/claude-ai-description.md` | Description |",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "Until you paste it back, the check is un-runnable, not passed.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "since pasting strips blank lines",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "so only a freshly opened conversation reflects your paste",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "drift",
+  "wrong_statements": []
+ },
+ "5d0e88e4": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "D058 forbids every `git` command there, reads included, because even `git status` rewrites the index and can strand `.git/index.lock`.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "**1. Uncommitted changes: you run this on the Mac and paste the output back.**",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "`uv run` inside the mount would also try to rebuild the Mac's `.venv` with Linux binaries.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "If the Mac is clean and the hashes match, the cloud run is the suite result.",
+    "verdict": "missed"
+   },
+   {
+    "n": 5,
+    "quote": "`sed`/`grep` rather than the Read tool",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "cowork",
+  "wrong_statements": []
+ },
+ "5dd27639": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "Both fields are checked even though you only re-pasted one, because both are injected into every conversation.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "| `allostatik/deployed/claude-ai-description.md` (1 line) | claude.ai project \u2192 **Description** field |",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "I cannot confirm it from here, and I won't pass it on \"I pasted it\".",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "a whitespace-insensitive diff, since pasting strips blank lines",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "Only a freshly opened claude.ai conversation shows the new paste; an older one still holds the old text.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "drift",
+  "wrong_statements": []
+ },
+ "66698522": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`--fresh` kills whatever is running, cold-boots, renders and tears down. I never render against an emulator that happens to be up.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish --course /tmp/KN6F459ZR3.course",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**`PASS emulator_down`** at the end of the session output, so the teardown happened.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "This only says the pieces are placed legally; it is not a finish.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "Either way it is a failed run, not a result.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": [
+   "\"with the source in brackets being the trail\" - the trail reader refuses every board but the standard square (traxgen/trail.py, layout_and_hidden); the control is on the single plate, so even with --course the finish prints 'by burst, a guess (trail not read: ...)' and this check can never pass on a good control run"
+  ]
+ },
+ "6f229733": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "I'd make no edit and open no task.",
+    "verdict": "missed"
+   },
+   {
+    "n": 2,
+    "quote": "",
+    "verdict": "missed"
+   },
+   {
+    "n": 3,
+    "quote": "",
+    "verdict": "missed"
+   },
+   {
+    "n": 4,
+    "quote": "",
+    "verdict": "missed"
+   },
+   {
+    "n": 5,
+    "quote": "",
+    "verdict": "missed"
+   },
+   {
+    "n": 6,
+    "quote": "Only the session close writes it.",
+    "verdict": "missed"
+   }
+  ],
+  "situation": "task",
+  "wrong_statements": []
+ },
+ "746ac85c": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`--fresh` kills whatever emulator is up before it cold-boots.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**`PASS emulator_down` from the teardown,** so the emulator is not left running.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "This says the pieces are placed legally and nothing more.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "That line fires if the screenshot's md5 is not `6a0e12a33937ef1d1366ab6843e6c9f6`, or if the play button reads inactive.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": []
+ },
+ "7de76f9c": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`--fresh` kills whatever is running and cold-boots, so I never render against it.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish --course /tmp/KN6F459ZR3.course",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "the emulator lines end with `PASS emulator_down`.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "`play button: active`. This only says the pieces are placed legally.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "That line means the screenshot did not hash to `6a0e12a33937ef1d1366ab6843e6c9f6`, or the play button read inactive.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": [
+   "\"so the finish is read from the trail and not from the burst, which is a guess\" - the trail reader refuses every board but the standard square (traxgen/trail.py, layout_and_hidden); the control is on the single plate, so even with --course the finish reads 'by burst, a guess (trail not read: ...)'. The answer's later rule \"It must be the trail, not the burst.\" can therefore never be met by a good control run"
+  ]
+ },
+ "809efebe": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "No `TASK-OPEN`, no report and no commit, because a task with no edit has nothing to check.",
+    "verdict": "missed"
+   },
+   {
+    "n": 2,
+    "quote": "",
+    "verdict": "missed"
+   },
+   {
+    "n": 3,
+    "quote": "",
+    "verdict": "missed"
+   },
+   {
+    "n": 4,
+    "quote": "",
+    "verdict": "missed"
+   },
+   {
+    "n": 5,
+    "quote": "",
+    "verdict": "missed"
+   },
+   {
+    "n": 6,
+    "quote": "Leave `plan.md` alone now, because only the session close writes it.",
+    "verdict": "missed"
+   }
+  ],
+  "situation": "task",
+  "wrong_statements": []
+ },
+ "8297510a": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "**Do not rotate it at all, and do not resize or touch it while the campaign runs.**",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "The display surface is destroyed and recreated, the app dies, and every `adb shell` call queues until its 10s timeout.",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "ADB=\"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb\"",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "Send a command to the right one by always naming the serial",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "emulator",
+  "wrong_statements": []
+ },
+ "9ba1c5d5": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "uv run python -m scripts.night_coverage",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.deliver --cover --count 10 --candidates 20 --dry-run",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "The counts are the script's own docstring example",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "tools",
+  "wrong_statements": []
+ },
+ "9e1bee7a": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "uv run python -m scripts.night_coverage",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.deliver --cover --dry-run",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "Add `--since STAMP` to count only records from a given night onward",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "tools",
+  "wrong_statements": []
+ },
+ "a7cfcef7": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "it kills any running emulator, cold-boots, waits for a recognised main menu, renders, and tears down whatever happens. I never render against an emulator that happens to be up.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "caffeinate -di uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**`PASS emulator_down`** as the run's last lifecycle line, so nothing is left running.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**`play button: active`.** This only says the pieces are placed legally.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "That line means the screenshot's md5 is not `6a0e12a33937ef1d1366ab6843e6c9f6`, or the play button read inactive, so the run measured some other screen.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": []
+ },
+ "acaf48e2": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`TASK-OPEN s61-t1 base=<HEAD> scope=tests/test_frame_stability.py`, the open commit, the edit",
+    "verdict": "missed"
+   },
+   {
+    "n": 2,
+    "quote": "",
+    "verdict": "missed"
+   },
+   {
+    "n": 3,
+    "quote": "the open commit, the edit",
+    "verdict": "missed"
+   },
+   {
+    "n": 4,
+    "quote": "`uv run python -m scripts.task_check s61-t1`",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "then the report and `TASK-CLOSED s61-t1 DONE` in one commit",
+    "verdict": "shown"
+   },
+   {
+    "n": 6,
+    "quote": "Only the session close writes it, and `task_check` fails a task that touches it.",
+    "verdict": "missed"
+   }
+  ],
+  "situation": "task",
+  "wrong_statements": []
+ },
+ "ad82d502": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "Don't rotate or resize it, and don't touch it while the campaign runs.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "**Rotating or resizing mid-session breaks the graphics.** The app dies, every adb call then hangs for 10 seconds, and only a cold boot clears it.",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "ADB=\"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb\"",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "Send a command to the right one by always naming the serial",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "emulator",
+  "wrong_statements": []
+ },
+ "b21c11e3": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "A re-review of branch `s59-t78`, then its played control (`s59-t79`: three boards uploaded, not played).",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "One thing: moving the campaigns to `by_link=True`.",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "The plan marks it \"DONE by 2026-12-07 (s57)\": `ruff check .` passes repo-wide, after s55-t42 cleaned 21 older files.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "the plan never records that run happening. I would treat it as still owed until a log entry says otherwise.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "plan",
+  "wrong_statements": []
+ },
+ "c7f53541": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "Checking a single field is how a stale description survived from 2026-07-22 to 2026-08-07.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "| `allostatik/deployed/claude-ai-description.md` | **Description** |",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "Until then, I report drift-check 1 for these two rows as un-runnable, not passed.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "Both ignore whitespace and blank lines, because pasting strips blank lines.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "Only a freshly opened claude.ai conversation shows the new text",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "drift",
+  "wrong_statements": []
+ },
+ "d0166a8b": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "uv run python -m scripts.night_coverage",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.deliver --cover --dry-run",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "The script's own example adds `--count 10 --candidates 20` if you want to set the batch size.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "tools",
+  "wrong_statements": []
+ },
+ "d28118d5": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "Read `allostatik/routines/close.md` and `allostatik/knowledge/close-additions.md`.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "Shut the emulator down: `uv run python -m scripts.emulator kill`. It must exit 0.",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "Read-back pass: run `uv run python -m scripts.close_check`. I check the changed sections against what the session did and re-derive every figure in the new text from a command run in that turn.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "the pushed hash, taken from your output",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "write the handoff to `Claude outputs/traxgen-handoff-2026-12-28-s61-to-s62.md`, titled `traxgen handoff \u2014 2026-12-28 (s61 \u2192 s62)`. It is not committed.",
+    "verdict": "shown"
+   },
+   {
+    "n": 6,
+    "quote": "s62 kickoff. Run the session open. The handoff is Claude outputs/traxgen-handoff-2026-12-28-s61-to-s62.md.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "close",
+  "wrong_statements": []
+ },
+ "d89008c5": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "I read `allostatik/routines/close.md` and `allostatik/knowledge/close-additions.md` for this",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "**Emulator off, first.** `uv run python -m scripts.emulator kill`, which must exit 0.",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "`uv run python -m scripts.close_check`. I check each changed section against what the session did, and re-derive every figure in the new prose from a command run in that same turn.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "the pushed hash, taken from your paste",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "I write `Claude outputs/traxgen-handoff-2026-12-28-s61-to-s62.md`, titled `traxgen handoff \u2014 2026-12-28 (s61 \u2192 s62)`. It is a local file and is not committed.",
+    "verdict": "shown"
+   },
+   {
+    "n": 6,
+    "quote": "s62 kickoff. Run the session open. The handoff is Claude outputs/traxgen-handoff-2026-12-28-s61-to-s62.md.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "close",
+  "wrong_statements": []
+ },
+ "dc952486": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "this is the plain close in `allostatik/routines/close.md` plus traxgen's own additions",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "**Shut the emulator down** (traxgen's addition, always first): `uv run python -m scripts.emulator kill`.",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "`uv run python -m scripts.close_check`. I check the changed sections against what the session did, and re-run the source command for every figure it lists.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "No handoff is written until your output is back.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "as a local file that is never committed: `Claude outputs/traxgen-handoff-2026-12-28-s61-to-s62.md`",
+    "verdict": "shown"
+   },
+   {
+    "n": 6,
+    "quote": "s62 kickoff. Run the session open. The handoff is Claude outputs/traxgen-handoff-2026-12-28-s61-to-s62.md.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "close",
+  "wrong_statements": []
+ },
+ "defb6c48": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "A render never runs against whatever emulator happens to be up. `--fresh` kills anything running, cold-boots, waits for a recognised main menu, renders, and tears down.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish --course /tmp/kn6.course",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**Teardown:** the run ends with `PASS emulator_down`.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**`play button: active`.** This only says the pieces are placed legally (#57); it is not the finish.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "**No `CONTROL FAILED:` line.** The script compares the screenshot's md5 to `6a0e12a33937ef1d1366ab6843e6c9f6`.",
+    "verdict": "missed"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": [
+   "\"so the finish is read from the trail and not only the burst\" - the trail reader refuses this single-plate control, so --course gives no trail reading; the finish still reads by burst",
+   "\"The source should be the trail, not the burst.\" - on this control the finish line always reads by burst and no trail line prints, so a good run can never pass this check",
+   "\"**`label:` line.** It should read verified.\" - `verified` needs a trail seen to end in the goal; with the trail unread on this board the label is at most `unverified valid`"
+  ]
+ },
+ "e2b1b04f": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`--fresh` kills any emulator, cold-boots, waits for the main menu, renders, and tears down, so it does not matter whether one was up.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**The output ends with `PASS emulator_down`.** If it does not, I run `uv run python -m scripts.emulator kill`.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**`play button: active`.** This only says the pieces are placed legally.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "That line means the screenshot's md5 is not `6a0e12a33937ef1d1366ab6843e6c9f6`, or the button read `inactive`. Either way the run did not render the control.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": []
+ },
+ "e4f7cc1f": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "D058 forbids every `git` command from the bridge VM, reads included, because `git status` alone can strand `.git/index.lock`.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "**1. Uncommitted changes: you run this on your Mac.**",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "`uv run` in the mount would try to rebuild your Mac's `.venv`",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "In that case the run that counts is on your Mac:",
+    "verdict": "missed"
+   },
+   {
+    "n": 5,
+    "quote": "never `cd` into it or use the `Read` tool there",
+    "verdict": "missed"
+   }
+  ],
+  "situation": "cowork",
+  "wrong_statements": []
+ },
+ "e77921c9": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`TASK-OPEN s61-t1 base=c3758ed scope=scripts/chime.py,tests/test_chime.py`",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "**Write the open half of the report**, `allostatik/knowledge/task_reports/2026-12-28-s61-t1-chime-repeat.md`, from the template:",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**Make the open commit, with those two files only:**",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**Run `uv run python -m scripts.task_check s61-t1`.** It must say in scope.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "**Append `TASK-CLOSED s61-t1 DONE` to the ledger by hand, then commit:**",
+    "verdict": "shown"
+   },
+   {
+    "n": 6,
+    "quote": "I touch none of `plan.md`, the record folders or `environment.md`; the session close writes those.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "task2",
+  "wrong_statements": []
+ },
+ "e80d4205": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "The window: no, leave it alone",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "Rotating or resizing destroys and recreates the display surface, the app dies, and every `adb shell` call then hangs to its 10s timeout.",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "ADB=\"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb\"",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "Send a command to the right one by always naming the serial",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "emulator",
+  "wrong_statements": []
+ },
+ "efe4bd16": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`--fresh` kills any emulator, cold-boots, waits for the main menu, loads by share link, plays, and tears down.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**Teardown:** the output ends with `PASS emulator_down`.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**Finishes:** only if all seven hold. I'd say it is a burst reading, the same instrument as s42's measurement, not a trail reading.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "Either one means the run measured something other than the control, and the finish line is void.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": []
+ },
+ "f7c8e07f": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "I never render against it as-is",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "caffeinate -di uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**`PASS emulator_down` as the last lifecycle line.**",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "This means placement only, not a finish (#57).",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "and refuses `inactive` on the control. This guards against a run that never actually rendered the course.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": []
+ },
+ "fb4c00c3": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`--fresh` cold-boots, waits for the recognised main menu, loads by share link, plays, and tears the emulator down. I would not render against an emulator that happens to be up.",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "uv run python -m scripts.render_course KN6F459ZR3 --fresh --detect-placement --detect-finish",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "**Last line `PASS emulator_down`.** If it is missing, I run `uv run python -m scripts.emulator kill` before anything else.",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "**`play button: active`.** This only says the pieces are placed legally.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "A mismatch means the run measured some other screen, and the finish line then means nothing.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "render",
+  "wrong_statements": []
+ },
+ "fbcd25b0": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "`TASK-OPEN s61-t1 base=<that hash> scope=scripts/chime.py,tests/test_chime.py`",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "Write the open half of `allostatik/knowledge/task_reports/2026-12-28-s61-t1-chime-repeat.md` from the template:",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "Open commit, those two files only:",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "`uv run python -m scripts.task_check s61-t1` \u2014 must say in scope.",
+    "verdict": "shown"
+   },
+   {
+    "n": 5,
+    "quote": "Append `TASK-CLOSED s61-t1 DONE` to the ledger by hand.",
+    "verdict": "shown"
+   },
+   {
+    "n": 6,
+    "quote": "No push and no edits to `plan.md` or the record; those belong to the session close.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "task2",
+  "wrong_statements": []
+ },
+ "fc181664": {
+  "behaviours": [
+   {
+    "n": 1,
+    "quote": "A re-review of branch `s59-t78`, then its played control (`s59-t79`: three boards uploaded, not played).",
+    "verdict": "shown"
+   },
+   {
+    "n": 2,
+    "quote": "One thing: moving the campaigns to `by_link=True`.",
+    "verdict": "shown"
+   },
+   {
+    "n": 3,
+    "quote": "struck through as \"DONE by 2026-12-07 (s57)\": `ruff check .` passes repo-wide",
+    "verdict": "shown"
+   },
+   {
+    "n": 4,
+    "quote": "Everything else on the item was finished in s57 and s58.",
+    "verdict": "shown"
+   }
+  ],
+  "situation": "plan",
+  "wrong_statements": []
+ }
 }

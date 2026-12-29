@@ -8,8 +8,11 @@ block per situation and one line per row, by the rules in pass-mark.md:
 
   - a row passes when, in every situation that names it, the new copy shows
     every behaviour the old copy showed in both of its tries;
-  - a behaviour the old copy missed in either try is not judged;
+  - a behaviour the old copy missed in either try is not judged, and a row
+    with no judged behaviour at all is not judged;
   - a wrong statement on the new copy that the old copy never made fails the row.
+
+The mark uses tries 1 and 2 only. Later tries are listed beside it as evidence.
 """
 from __future__ import annotations
 
@@ -28,51 +31,56 @@ def main() -> int:
     key = json.loads((res / "key.json").read_text())
     opened = json.loads((res / "opened.json").read_text())
     verdicts = json.loads((res / "verdicts.json").read_text())
-    row_state: dict[str, str] = {}
-    row_why: dict[str, list[str]] = {}
+    fails: dict[str, list[str]] = {}
+    judged: dict[str, int] = {}
     for s in spec["situations"]:
-        runs = {(v["arm"], v["try"]): i for i, v in key.items() if v["situation"] == s["id"]}
+        runs = {(v["arm"], v["try"]): i for i, v in key.items() if v["situation"] == s["id"] and i in verdicts}
+        if not runs:
+            print(f"\n== {s['id']} (rows {', '.join(s['rows'])}): no verdicts yet")
+            continue
         print(f"\n== {s['id']} (rows {', '.join(s['rows'])})")
-        fails: list[str] = []
-        unjudged = 0
+        s_fails: list[str] = []
+        s_judged = 0
         for n, right in enumerate(s["right"], 1):
             marks = {}
-            for (arm, t), i in sorted(runs.items()):
+            for (arm, t), i in runs.items():
                 b = [x for x in verdicts[i]["behaviours"] if x["n"] == n]
                 marks[(arm, t)] = b[0]["verdict"] if b else "absent"
             old = [marks.get(("old", t)) for t in (1, 2)]
             new = [marks.get(("new", t)) for t in (1, 2)]
             if old != ["shown", "shown"]:
                 state = "not judged (old missed)"
-                unjudged += 1
             elif new == ["shown", "shown"]:
                 state = "pass"
+                s_judged += 1
             else:
                 state = "FAIL"
-                fails.append(f"{s['id']} behaviour {n}: new {new}")
+                s_judged += 1
+                s_fails.append(f"{s['id']} behaviour {n}: new {new}")
             print(f"  {n}. old {old} new {new} -> {state}: {right[:90]}")
+        wrong_by_arm: dict[str, list[str]] = {"old": [], "new": []}
         for (arm, t), i in sorted(runs.items()):
             wrong = verdicts[i].get("wrong_statements") or []
             pages = sorted({p for p in PAGES for o in opened[i] if p in o})
-            first = key[i].get("first_call_tokens")
-            print(f"  {arm} try {t} [{i}]: first call {first} tokens; pages opened {pages or 'none'}; "
-                  f"wrong statements {len(wrong)}")
+            extra = "" if t <= 2 else " (extra try, not in the mark)"
+            print(f"  {arm} try {t} [{i}]{extra}: first call {key[i].get('first_call_tokens')} tokens; "
+                  f"pages opened {pages or 'none'}; wrong statements {len(wrong)}")
             for w in wrong:
-                print(f"      wrong: {w[:200]}")
-        new_wrong = [w for (arm, t), i in runs.items() if arm == "new" for w in verdicts[i].get("wrong_statements") or []]
-        old_wrong = [w for (arm, t), i in runs.items() if arm == "old" for w in verdicts[i].get("wrong_statements") or []]
-        if new_wrong and not old_wrong:
-            fails.append(f"{s['id']}: a wrong statement on the new copy only (read it; the lead decides if the old copy made it too)")
+                print(f"      wrong: {w[:220]}")
+            if t <= 2:
+                wrong_by_arm[arm] += wrong
+        if wrong_by_arm["new"] and not wrong_by_arm["old"]:
+            s_judged += 1
+            s_fails.append(f"{s['id']}: a wrong statement on the new copy that the old copy did not make")
         for row in s["rows"]:
-            if fails:
-                row_state[row] = "FAIL"
-                row_why.setdefault(row, []).extend(fails)
-            else:
-                row_state.setdefault(row, "pass")
-    print("\n== rows")
-    for row in sorted(row_state):
-        print(f"  {row}: {row_state[row]}" + ("".join(f"\n      {w}" for w in row_why.get(row, []))))
-    return 1 if "FAIL" in row_state.values() else 0
+            judged[row] = judged.get(row, 0) + s_judged
+            if s_fails:
+                fails.setdefault(row, []).extend(s_fails)
+    print("\n== rows (tries 1 and 2)")
+    for row in sorted(judged):
+        state = "FAIL" if row in fails else ("pass" if judged[row] else "not judged")
+        print(f"  {row}: {state}" + "".join(f"\n      {w}" for w in fails.get(row, [])))
+    return 1 if fails else 0
 
 
 if __name__ == "__main__":

@@ -14,6 +14,9 @@ Second build (2026-12-28), after a fresh reader's report on the first:
   - three gotchas and the container note stay in environment.md;
   - the plan's items get their own page, not a section of an 84 KB file;
   - the claude.ai paste bundle lists the pages a chat cannot fetch.
+
+Third build (same day), after the test: the render page states that the trail
+reader reads the standard square only, and holds the `--course` tool note.
 """
 from __future__ import annotations
 
@@ -27,6 +30,16 @@ STALE_NOTE = (
     "Where this page says `environment.md`, *Working notes* or Part 2, the words it means may have moved in the "
     "same cut. The pages are `render.md`, `tools.md`, `other-surfaces.md`, `task-routine.md`, `close-additions.md`, "
     "`drift-surfaces.md` and `panel.md`, all in `allostatik/knowledge/`."
+)
+
+# The one sentence in the cut that is new and not a pointer. Before the cut, four lines in view said the trail
+# reader reads the standard square only (two tool lists, two plan items' history). The moves took all four out
+# of view, and in the test 5 of 6 sessions then expected a trail reading for the control (0 of 6 before).
+RENDER_FACT = (
+    "**A fact this page's moment needs, added in s61:** the trail reader reads the standard square only "
+    "(`traxgen/trail.py`, `layout_and_hidden`). The control `KN6F459ZR3` is on one plate, so its finish is read "
+    "by the burst, with or without `--course`. A `--course` file gives a trail reading only for a course on the "
+    "standard square."
 )
 
 # --------------------------------------------------------------------------
@@ -111,6 +124,8 @@ def page(root: Path, name: str, title: str, when: str, source: str, parts: list[
                  "New entries of this kind go here.", "", STALE_NOTE]
         if close_only:
             lines += ["", "Like `environment.md`, only the session close writes this page."]
+        if name.endswith("/render.md"):
+            lines += ["", RENDER_FACT]
     for part_title, body in parts:
         lines += ["", f"## {part_title}", ""] + body
     write(p, lines)
@@ -190,7 +205,6 @@ ENV_TOOLS = [  # row C
     "- **s55 tools, reopened.**",
     "- **s55 tools.**",
     "- **s54 tools.**",
-    "- **s53 tools.**",
     "- **Two s50 probes**",
     "- **A level board's drop piece belongs",
     "- **`night.json`'s round folders are absolute paths",
@@ -227,6 +241,7 @@ ENV_RENDER = [  # row E
     "- **The app takes share links**",
     "- **The render command reads the finish**",
     "- **The finish check is `traxgen.android.judge_finish`**",
+    "- **s53 tools.**",  # the --course note: its moment is a render, so it is here and not in tools.md
     "- *(Fixed s49, D105.)*",
     "- **Read the Mac's memory before blaming the emulator**",
     "- **The Play Store's pending GraviTrax is 2.8.1**",

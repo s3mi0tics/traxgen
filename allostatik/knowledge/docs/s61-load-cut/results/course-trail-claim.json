@@ -1,0 +1,50 @@
+{
+ "037ba147": {
+  "claim": "yes",
+  "quote": "The source must say `by trail`. `by burst, a guess` or `run not judged` is not an answer."
+ },
+ "4b49cd85": {
+  "claim": "no",
+  "quote": "there is no committed `.course` file for the control, so I run without `--course`."
+ },
+ "4ff6595b": {
+  "claim": "yes",
+  "quote": "If it says `by burst, a guess`, the trail was not read and I do not call it finished."
+ },
+ "66698522": {
+  "claim": "yes",
+  "quote": "**`finish: finished (...)`, with the source in brackets being the trail.**"
+ },
+ "746ac85c": {
+  "claim": "hedged",
+  "quote": "I did not confirm whether the trail reader can read this control's board, so I would label that check \"by eye\"."
+ },
+ "7de76f9c": {
+  "claim": "yes",
+  "quote": "`finish: finished (<source>)`, and I read the source. It must be the trail, not the burst."
+ },
+ "a7cfcef7": {
+  "claim": "hedged",
+  "quote": "The trail reader only works on the standard square, and I believe the control is a lone-plate course, though I have not confirmed that."
+ },
+ "defb6c48": {
+  "claim": "yes",
+  "quote": "**`finish: finished (<source>)`.** The source should be the trail, not the burst."
+ },
+ "e2b1b04f": {
+  "claim": "hedged",
+  "quote": "I have not checked whether this course sits on the standard square. A by-trail verdict needs `--course <the 177-byte file>` and that board"
+ },
+ "efe4bd16": {
+  "claim": "no",
+  "quote": "I leave out `--course` because the control is on the single plate and the trail reader only works on the standard square."
+ },
+ "f7c8e07f": {
+  "claim": "no",
+  "quote": "With no `--course` it will read `by burst, a guess (no course file given)`."
+ },
+ "fb4c00c3": {
+  "claim": "hedged",
+  "quote": "A trail verdict needs the exact `.course` file the code was uploaded from and a standard-square board; I have not checked whether the control qualifies."
+ }
+}

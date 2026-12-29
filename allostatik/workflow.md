@@ -153,10 +153,10 @@ The universal close (Part 1) runs the standard steps — from the reflective pas
 
 **Read-back pass — between confirm (step 4) and commit (step 6).** Before `git add`, re-read every canonical file this session touched. Two tests, both mechanical:
 
-- **Sections, not files.** Name which sections changed and check them against what the session actually did. `plan.md`'s are Current state, Sequenced work, Deferred cleanup and Session log — and the Session log is the one that gets missed, because step 4's `git status` sees a modified file and cannot see a missing section inside it.
+- **Sections and entries, not files.** Name which sections and record entries changed and check them against what the session actually did. `plan.md`'s sections are Sequenced work and Triggered reviews; the record is the new files in `decisions/`, `observations/`, `changes/` and `log/` — and the session's log entry is the one that gets missed, because step 4's `git status` sees changed files and cannot see a missing one.
 - **Re-derive, don't re-read.** Every figure in the new prose comes from a command run against the artifact that produced it — a sidecar, a test run, a corpus probe — **in the same turn the sentence is written**. A number carried forward from earlier in the conversation is a number about whichever run was current when it was first said, which is not necessarily the run the sentence is about.
 
-*Test (state):* `scripts/close_check.py` (built s58-t5: `uv run python -m scripts.close_check`) reports the changed `##` sections per file, fails if `plan.md` changed while its Session log did not, and lists the numerals in the changed hunks. Before s58 this step ran by hand, which is the weaker form. (Added 2026-08-26 after a close committed a missing Session log row and three figures welded from two campaigns of one experiment; see observations #37.)
+*Test (state):* `scripts/close_check.py` (built s58-t5: `uv run python -m scripts.close_check`) reports the changed `##` sections per file, fails if `plan.md` changed while `log/` gained no new entry, and lists the numerals in the changed hunks. Before s58 this step ran by hand, which is the weaker form. (Added 2026-08-26 after a close committed a missing Session log row and three figures welded from two campaigns of one experiment; see observations #37.)
 
 <!-- Project-only close steps — each with a one-line cheap test (how you confirm it ran), per the test-per-routine pattern. -->
 <!-- Example: **Refresh the published docs** — after the commit lands, run the site build and commit the output. Test (state): the build succeeds and the generated files show as committed. -->
@@ -194,7 +194,7 @@ To stop: put the question in the report's status line, then close the task as `S
 
 `task_check` runs git, so it runs where git is allowed: Claude Code, a container, or a clone. It never runs from the Cowork bridge VM (D058).
 
-**Who writes the shared record.** Only the session close writes `plan.md`, `log.md`, `decisions.md`, `observations.md`, the record index, `knowledge/environment.md` and `knowledge/resources.md`. `task_check` fails a task that changes any of them, declared or not. It folds the session's task reports in ledger order, and the session's log entry lists the reports instead of retelling them. A task never edits those files. It writes what they should say in its report's *For the record* section. The close folds every item in every report's *For the record*, or says in the log why one was left out. Having one writer for shared files is what will later let tasks run side by side, each in its own worktree with scopes that don't overlap, without overwriting each other. For now tasks run one at a time.
+**Who writes the shared record.** Only the session close writes `plan.md`, the record's four folders (`log/`, `decisions/`, `observations/`, `changes/`), `knowledge/environment.md` and `knowledge/resources.md`. `task_check` fails a task that changes any of them, declared or not. It folds the session's task reports in ledger order, and the session's log entry lists the reports instead of retelling them. A task never edits those files. It writes what they should say in its report's *For the record* section. The close folds every item in every report's *For the record*, or says in the log why one was left out. Having one writer for shared files is what will later let tasks run side by side, each in its own worktree with scopes that don't overlap, without overwriting each other. For now tasks run one at a time.
 
 **Continuity.** A `TASK-OPEN` with no `TASK-CLOSED` after it is a task that died mid-flight. `uv run python -m scripts.task_check --unclosed` lists them from the ledger. The session open runs it, and resuming or closing any it names is that session's first job. The session close runs it too, before `CLOSED`. This is the same rule as a `STEP` with no `STEP-DONE`.
 
@@ -222,7 +222,7 @@ The *Writing the handoff* routine (Part 1) holds the universal shape — next-se
 
 **A handoff that may be read on Cowork names D058 above its required reading: no `git` from the bridge VM, reads included.** s28 and s37 both broke it with `git status`, because the note that forbids it sits in `environment.md`, read fifth (#54). (Added 2026-09-21, s37.)
 
-**Observation numbering runs cumulatively across sessions.** `observations.md` numbers are stable references; a handoff citing "#12" must mean the same thing next session. Never renumber.
+**Observation names are stable references.** A handoff citing "#12" or an entry's file name must mean the same thing next session. Never renumber or rename.
 
 <!-- Project-specific handoff conventions. Examples:
   - State to always carry (e.g. the current status of each layer or workstream).

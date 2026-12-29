@@ -1,6 +1,6 @@
 # traxgen — Plan
 
-This file holds the project's **direction**: what's in flight, where it's going, and in what order it gets there. Where things stand is the newest `log.md` entry's (since s58, Allostatik 0.3.16); s58's entry also holds this file's old *Current state* and *Open questions*, moved there verbatim. The architecture — what a layer is, how the pieces compose — lives in `CLAUDE.md` and the README. The project's purpose and direction live in `project-instructions.md` and `vision.md`. This file is the live state in between.
+This file holds the project's **direction**: what's in flight, where it's going, and in what order it gets there. Where things stand is the newest log entry's, `log/s<N>-outcomes.md` (since s58, Allostatik 0.3.16); s58's entry also holds this file's old *Current state* and *Open questions*, moved there verbatim. The architecture — what a layer is, how the pieces compose — lives in `CLAUDE.md` and the README. The project's purpose and direction live in `project-instructions.md` and `vision.md`. This file is the live state in between.
 
 ---
 
@@ -10,9 +10,9 @@ Keep this file current at session close, as part of the close routine in `workfl
 
 - **Item completed?** Remove it from Sequenced work in flight.
 - **New work surfaced?** Add it to Sequenced work, naming its sequencing strategy.
-- **Session done?** Append an entry to the Session log.
+- **Session done?** Write the session's entry: a new file, `log/s<N>-outcomes.md`.
 
-This file is **operational state** only. Don't duplicate `decisions.md` (locked choices) or `observations.md` (recurring process patterns) — point at them, and let each be the source of truth for its own domain.
+This file is **operational state** only. Don't duplicate the session log (where things stand), the decisions (locked choices) or the observations (recurring process patterns) — point at them, and let each be the source of truth for its own domain.
 
 ## Phase 1 definition of done
 
@@ -90,14 +90,15 @@ This file is **operational state** only. Don't duplicate `decisions.md` (locked 
 
 ## Session log
 
-Session log → allostatik/log.md (moved s31, v0.3.7 upgrade).
+Session log → `allostatik/log/`, one file per entry (moved out of this file s31; one file per entry since s59).
 
 ## Cross-references
 
 - `project-instructions.md` — identity, purpose, mode, and domain context (Layer 2).
 - `workflow.md` — the session routines (open, drift-check, close, capture, handoff).
-- `decisions.md` — locked choices, with the reasoning behind them.
-- `observations.md` — recurring process patterns.
+- `log/` — the session log, one file per entry; the close writes one per session and the next open reads the newest.
+- `decisions/` — locked choices, with the reasoning behind them, one file each.
+- `observations/` — recurring process patterns, one file each; what happens to an entry later is a file in `changes/`.
 - `vision.md` — the project's longer-arc direction.
 - `knowledge/` — project-scope reference material (Layer 3).
 - `docs/refs/` (repo) — the project's committed reference corpus, indexed by its README.

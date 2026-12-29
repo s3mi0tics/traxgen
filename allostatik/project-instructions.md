@@ -11,9 +11,9 @@ Edit at the project-scope location above; sync to the paste destination per your
 
 This project's current state lives in files in the `allostatik/` folder — not in these instructions, which describe the *system*, not where it currently is. On a filesystem surface (Claude Code, Cursor, Claude Desktop with file access) those files load from the repo, and `workflow.md` holds the full routines. These two rituals are the short version:
 
-**Opening.** Before answering anything that depends on current state — "where are we," "what's next," the status of any work — load the `allostatik/` files if you don't already have them, then run the open checks: is `plan.md`'s session log current (if it's behind, a prior close was skipped — backfill it before new work), and do the deployed surfaces still match canonical? Don't reconstruct state from these instructions alone.
+**Opening.** Before answering anything that depends on current state — "where are we," "what's next," the status of any work — load the `allostatik/` files if you don't already have them, then run the open checks: is the session log current (`sh allostatik/scripts/check-entries.sh fresh`; if it's behind, a prior close was skipped — backfill it before new work), and do the deployed surfaces still match canonical? Don't reconstruct state from these instructions alone.
 
-**Closing.** When a session wraps up, update the canonical files for whatever changed (`plan.md`, `decisions.md`, `observations.md`) and confirm the writes landed **before** producing any handoff — the handoff *points at* those files, it doesn't carry state. This is what makes each session build on the last rather than start over.
+**Closing.** When a session wraps up, update the canonical files for whatever changed (`plan.md`, and the record: new files in `decisions/`, `observations/`, `changes/` and `log/`) and confirm the writes landed **before** producing any handoff — the handoff *points at* those files, it doesn't carry state. This is what makes each session build on the last rather than start over.
 
 *(Full open/close routines — the four drift-checks, capture, and handoff shape — live in `allostatik/workflow.md`, which loads alongside these files.)*
 
@@ -48,19 +48,20 @@ Bundle command to load the project's canonical files into a new conversation. Pr
     allostatik/project-instructions.md \
     allostatik/plan.md \
     allostatik/workflow.md \
-    allostatik/decisions-and-observations-index.md \
     allostatik/vision.md \
     allostatik/session-ledger.md ; do
     echo "===== FILE: $f ====="
     cat "$f"
     echo ""
   done
-  echo "===== FILE: allostatik/log.md (newest entry) ====="
-  grep -E '^- \*\*[0-9]{4}-' allostatik/log.md | tail -n 1
+  echo "===== the record index, built; to read an entry, ask for it by its folder and name ====="
+  sh allostatik/scripts/build-index.sh
+  echo "===== the newest log entry ====="
+  cat "$(ls allostatik/log/s*-outcomes.md | sort -V | tail -n 1)"
 } 2>&1 | tee >(pbcopy)
 ```
 
-(The record loads through its index since s32, D069. This list matched the deployed field's only from s33 -- it had still named the two record files.)
+(The record loads through its index since s32, D069; since s59 the index is built, not saved. The deployed field's copy of this list is behind as of s60.)
 
 ## Other files available on request
 

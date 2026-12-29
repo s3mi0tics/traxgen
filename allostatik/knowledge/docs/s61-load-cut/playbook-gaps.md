@@ -62,4 +62,11 @@ For Colby to carry to the Allostatik project. Each item is something s61 had to 
 35. **The wrong-statement rule earned its place.** It was the only part of the pass mark that failed anything, and what it caught was real. A pass mark made only of listed behaviours would have passed this cut.
 36. **A repair can be a new sentence, and then it is not a move.** The fix states the fact on the page for its moment. That sentence is new text, so the person it belongs to sees it by its words, like a rule.
 
-_More is added below as the re-test comes in._
+## What the re-test taught
+
+37. **Re-test the repair on every situation it touches, not only the one that failed.** The repair changed two pages, so three situations ran again. The failed one passed, and another showed one miss, which then needed six more tries on each copy to read.
+38. **A strict mark on two tries will send rows back that more tries clear.** One new-copy answer of two left out half of a behaviour. Over eight tries each the copies were 8 of 8 and 7 of 8 on it, and on the next behaviour the new copy was ahead, 7 of 8 to 4 of 8. The strict mark was still right to raise it. The playbook could say: a mark on few tries decides what to look at again, and the look is more tries of that one situation on both copies.
+39. **A second reader for the result.** The first reader read the first build. The copy that would land was the third. The person asked for a reader "of the result", so a second one read the third build, with the first reader's findings and the builder's answers to check. The playbook's order (reader, then test) needs a last step: when the copy changes after the reader, a reader reads it again.
+40. **Grading cost more than the sessions.** Each blind grader used about 200,000 tokens to read 20 to 32 short answers, because it starts with the project's whole start loaded. A narrow judge with one question took about 120,000. Graders should run from a folder with no project instructions, or as headless sessions with a system prompt of their own.
+
+_More is added below if the second reader finds any._

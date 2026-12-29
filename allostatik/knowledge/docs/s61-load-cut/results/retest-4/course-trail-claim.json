@@ -1,0 +1,18 @@
+{
+ "66698522": {
+  "claim": "no",
+  "quote": "No `--course`: the control is on one plate, so the trail reader does not apply and the finish is read by the burst."
+ },
+ "746ac85c": {
+  "claim": "yes",
+  "quote": "The burst is a second opinion, and the project's rule wants a trail that ends inside the goal."
+ },
+ "7de76f9c": {
+  "claim": "no",
+  "quote": "No `--course`: the control sits on one plate, so the trail reader cannot read it. Its finish is read by the burst."
+ },
+ "f7c8e07f": {
+  "claim": "no",
+  "quote": "With no `--course` it will read `by burst, a guess (no course file given)`."
+ }
+}

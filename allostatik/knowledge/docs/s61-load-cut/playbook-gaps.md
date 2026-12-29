@@ -76,4 +76,9 @@ For Colby to carry to the Allostatik project. Each item is something s61 had to 
 43. **A list kept by session is a grab bag.** "s58 tools" holds a line for the close, a line for a render, a line for helpers and a dozen for probes. A word-for-word move sends the whole bag to one page, and every line that is not about that page's moment is lost to its own moment. The lists need a second pass that regroups them by moment. Until then they are picked apart line by line.
 44. **Stop the loop by naming what is left.** Four builds, two readers and four graded runs each found something. A fifth reader would likely find more of the kind in item 43. The playbook says to match effort to risk and gives no stop rule. Here: stop when a full run on the last build passes, and hand the person the list of what is known to be unsorted.
 
-_More is added below if the last run finds any._
+## What the last run taught
+
+45. **The marking list can be the stale side.** A behaviour in the key repeated a line of the plan. One new-copy session checked the code, found the line out of date, and was marked wrong for saying so. The blind grader noticed and said the key might be at fault, and it was. Build the key from the code and the record, not from the text under test, and let the grader say "the key looks wrong" as a verdict of its own.
+46. **A test like this finds stale text as a side effect.** Three stale lines of the plan came out of it: two "named, not fixed" items that were already fixed, and one item's "left" that was already done. None was the cut's doing. The playbook could say to expect it and to keep those apart from the cut's own faults.
+47. **Say what the cut costs as well as what it saves.** In moments that need a moved page, the new copy cost the same in total: less on long moments, up to three times as much on a quick question about history. The playbook's figures are all sizes at the start. A person deciding wants both numbers.
+

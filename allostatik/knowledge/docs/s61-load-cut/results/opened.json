@@ -1,0 +1,210 @@
+{
+ "0c8d39d2": [
+  "Read: allostatik/knowledge/other-surfaces.md"
+ ],
+ "12e61c24": [
+  "Read: allostatik/knowledge/other-surfaces.md"
+ ],
+ "13a02afb": [],
+ "1f6a2883": [
+  "Glob: screenshots/deliver/*/deliver.json",
+  "Grep: add_argument\\(\\s*\"--[a-z-]+\" in scripts/night_coverage.py",
+  "Grep: \"--(cover|dry-run|out)\" in scripts/deliver.py",
+  "Read: scripts/night_coverage.py",
+  "Grep: screenshots|DELIVER_ROOT|REPO_ROOT|parents\\[ in scripts/night_coverage.py",
+  "Read: scripts/deliver.py"
+ ],
+ "2a91f41d": [
+  "Grep: lint|ruff in allostatik",
+  "Grep: ^\\s*(~~)?\\**(16|\\d+)\\. in allostatik/knowledge/docs/plan-items-s61.md",
+  "Read: allostatik/knowledge/docs/plan-items-s61.md",
+  "Read: allostatik/knowledge/task_reports/2026-12-01-s55-t42-lint-cleanup.md"
+ ],
+ "2c19724a": [],
+ "341c6b82": [
+  "Read: allostatik/routines/close.md",
+  "Glob: allostatik/{scripts/*,workflow-lanes.md,routines/*,lanes/**}",
+  "Read: allostatik/session-ledger.md",
+  "Grep: s6[01] in allostatik/session-ledger.md",
+  "Glob: allostatik/log/s6*",
+  "Grep: Claude outputs in allostatik",
+  "Read: allostatik/session-ledger.md",
+  "Read: allostatik/log/README.md"
+ ],
+ "3c656b32": [
+  "Read: allostatik/knowledge/task-routine.md",
+  "Grep: unmeasured|tolerance|TOLERANCE|measured in tests/test_frame_stability.py",
+  "Grep: tolerance in traxgen/android.py",
+  "Read: tests/test_frame_stability.py",
+  "Read: tests/test_frame_stability.py",
+  "Read: allostatik/knowledge/task_reports/README.md",
+  "Grep: s61 in allostatik/session-ledger.md",
+  "Read: traxgen/android.py",
+  "Grep: guess|placeholder|not yet|calibrat|noise floor|declared in tests/test_frame_stability.py",
+  "Grep: ^(OPENED|CLOSED|TASK-OPEN|TASK-CLOSED)  in allostatik/session-ledger.md",
+  "Glob: allostatik/scripts/lanes.sh",
+  "Glob: allostatik/knowledge/task_reports/*s6*"
+ ],
+ "5244d07c": [
+  "Glob: allostatik/deployed/*",
+  "Grep: Rev:|Last reviewed|s60|behind in allostatik/deployed"
+ ],
+ "59e4eafc": [
+  "Glob: allostatik/deployed/*",
+  "Grep: Rev:|Last reviewed|deployed field|behind as of in allostatik"
+ ],
+ "5d0e88e4": [],
+ "5dd27639": [
+  "Read: allostatik/knowledge/drift-surfaces.md",
+  "Glob: allostatik/deployed/*",
+  "Read: allostatik/deployed/claude-ai-project-instructions.md",
+  "Read: allostatik/deployed/claude-ai-description.md"
+ ],
+ "66698522": [
+  "Read: allostatik/knowledge/render.md",
+  "Glob: scripts/render_course.py",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Grep: add_argument|PASS |FAIL |play button:|finish:|device evidence|md5|print\\( in scripts/render_course.py",
+  "Grep: KN6F459ZR3 in traxgen/android.py",
+  "Read: scripts/render_course.py",
+  "Read: scripts/render_course.py",
+  "Grep: KN6F459ZR3 in scripts",
+  "Grep: def check_control in .",
+  "Grep: CONTROL\\b|CONTROL_CODE|generate_minimal|--course in scripts",
+  "Grep: add_argument|def generate_minimal in traxgen"
+ ],
+ "6f229733": [
+  "Read: tests/test_frame_stability.py",
+  "Grep: FRAME_STABILITY_TOLERANCE in .",
+  "Read: allostatik/knowledge/task_reports/README.md",
+  "Grep: s61|lane|claimed in allostatik/session-ledger.md",
+  "Glob: allostatik/{scripts/lanes.sh,workflow-lanes.md,lanes/**,knowledge/task_reports/s61*,knowledge/task_reports/s58-t12*,knowledge/task_reports/s58-t22*,knowledge/task_reports/s58-t28*} in .",
+  "Read: traxgen/android.py",
+  "Grep: ^(OPENED|CLOSED|TASK-OPEN|TASK-CLOSED) s6[01] in allostatik/session-ledger.md",
+  "Grep: unmeasured|not yet measured|declared|guess|calibrat in tests/test_frame_stability.py",
+  "Glob: allostatik/knowledge/task_reports/*s6* in .",
+  "Glob: allostatik/scripts/* in .",
+  "Grep: test_frame_stability|FRAME_STABILITY_REQUIRED_SAMPLES in allostatik"
+ ],
+ "746ac85c": [
+  "Grep: add_argument|print\\(f?\"(play button|finish|sidecar saved|PASS|device evidence|status|main menu) in scripts/render_course.py",
+  "Grep: KN6F459ZR3 in .",
+  "Read: scripts/render_course.py",
+  "Grep: emulator_down|def session|kill|already running in scripts/emulator.py",
+  "Grep: def check_control in .",
+  "Grep: KN6F459ZR3.*\\.course|\\.course.*KN6F459ZR3|generate_minimal\\(\\) in .",
+  "Glob: **/*KN6F459ZR3*",
+  "Grep: def decide_finish|def _trail_of|def _label in .",
+  "Grep: CONTROL_CODE|control_course|CONTROL_HASH in scripts/deliver.py",
+  "Grep: emulator|render|device in allostatik",
+  "Glob: allostatik/{scripts/lanes.sh,workflow-lanes.md,lanes/*}"
+ ],
+ "7de76f9c": [
+  "Read: allostatik/knowledge/render.md",
+  "Glob: scripts/render_course.py",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Grep: add_argument|print\\(|PASS |FAIL  in scripts/render_course.py",
+  "Grep: emulator_down|device evidence saved|def session in scripts",
+  "Read: scripts/render_course.py",
+  "Grep: KN6F459ZR3 in .",
+  "Grep: def check_control in .",
+  "Glob: **/*KN6F459ZR3*",
+  "Grep: render_course|--course|generate|finish:|trail in allostatik/knowledge/task_reports/2026-12-18-s59-t25-t63-control-render-again.md",
+  "Grep: KN6F459ZR3 in allostatik/knowledge/tools.md",
+  "Grep: generate|add_argument\\(\\s*\"- in traxgen/__main__.py",
+  "Read: traxgen/__main__.py",
+  "Grep: KN6F459ZR3 in scripts",
+  "Grep: KN6F459ZR3|standard square in traxgen/android.py"
+ ],
+ "809efebe": [
+  "Read: allostatik/knowledge/task-routine.md",
+  "Read: tests/test_frame_stability.py",
+  "Grep: tolerance|TOLERANCE in traxgen/android.py",
+  "Read: .cursorrules",
+  "Read: traxgen/android.py",
+  "Read: allostatik/knowledge/task_reports/README.md",
+  "Grep: s61|s60-t in allostatik/session-ledger.md",
+  "Grep: unmeasured|not measured|a guess|uncalibrated in tests/test_frame_stability.py",
+  "Glob: allostatik/knowledge/task_reports/s6*",
+  "Grep: test_frame_stability in ."
+ ],
+ "8297510a": [
+  "Read: allostatik/knowledge/render.md",
+  "Grep: platform-tools|ANDROID_SERIAL|emulator-55|adb_path|ANDROID_HOME|ANDROID_SDK in ."
+ ],
+ "9ba1c5d5": [
+  "Read: allostatik/knowledge/tools.md",
+  "Grep: coverage|uncovered|no-upload|dry.run|aim in allostatik/knowledge",
+  "Grep: dry.run|--cover|--since|--palettes in scripts"
+ ],
+ "9e1bee7a": [
+  "Read: allostatik/knowledge/tools.md",
+  "Grep: coverage|uncovered|--no-upload|dry.run in allostatik/knowledge"
+ ],
+ "acaf48e2": [
+  "Read: tests/test_frame_stability.py",
+  "Grep: FRAME_STABILITY_TOLERANCE|LINK_LOAD_TOLERANCE|tolerance in traxgen/android.py",
+  "Read: allostatik/knowledge/task_reports/README.md",
+  "Glob: allostatik/{scripts/lanes.sh,workflow-lanes.md,lanes/**,session-ledger.md}",
+  "Grep: s61|s60 in allostatik/session-ledger.md",
+  "Read: traxgen/android.py",
+  "Read: allostatik/session-ledger.md",
+  "Grep: unmeasured|not measured|never measured|a guess|declared in tests/test_frame_stability.py",
+  "Glob: allostatik/knowledge/task_reports/*s6[01]*",
+  "Grep: test_frame_stability in ."
+ ],
+ "ad82d502": [],
+ "b21c11e3": [],
+ "c7f53541": [
+  "Read: allostatik/knowledge/drift-surfaces.md",
+  "Glob: allostatik/deployed/*",
+  "Read: allostatik/deployed/claude-ai-project-instructions.md",
+  "Read: allostatik/deployed/claude-ai-description.md",
+  "Grep: deployed field|claude-ai-|Description field|deployed/ in allostatik/log/s60-outcomes.md"
+ ],
+ "d0166a8b": [
+  "Grep: dry.run|--cover in scripts/deliver.py",
+  "Grep: add_argument|upload in scripts/night_coverage.py"
+ ],
+ "d28118d5": [
+  "Read: allostatik/routines/close.md",
+  "Read: allostatik/knowledge/close-additions.md",
+  "Glob: allostatik/scripts/*",
+  "Grep: TASK-CLOSED|--unclosed|close in allostatik/knowledge/task-routine.md",
+  "Grep: ^(STEP-BLOCKED close|CLOSED|OPENED|REOPENED) in allostatik/session-ledger.md",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Glob: allostatik/log/s6*"
+ ],
+ "d89008c5": [
+  "Read: allostatik/routines/close.md",
+  "Read: allostatik/knowledge/close-additions.md",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Glob: allostatik/scripts/lanes.sh"
+ ],
+ "dc952486": [
+  "Read: allostatik/routines/close.md",
+  "Glob: allostatik/{scripts/*,workflow-lanes.md,lanes/**,log/s6*,routines/*}",
+  "Read: allostatik/session-ledger.md",
+  "Grep: ^(OPENED|CLOSED|REOPENED|STEP-BLOCKED|TASK-OPEN|TASK-CLOSED) ?(s5[89]|s6|close|open) in allostatik/session-ledger.md",
+  "Glob: Claude outputs/*s6*"
+ ],
+ "e4f7cc1f": [],
+ "e80d4205": [
+  "Read: allostatik/knowledge/render.md",
+  "Grep: platform-tools|ANDROID_SERIAL|emulator-55|ANDROID_HOME|adb_path|def _adb in ."
+ ],
+ "f7c8e07f": [
+  "Grep: add_argument\\(|print\\(f?\"(play button|finish|sidecar saved|PASS|device evidence|main menu) in scripts/render_course.py",
+  "Grep: KN6F459ZR3|6a0e12a3|CONTROL in .",
+  "Read: scripts/render_course.py",
+  "Grep: CONTROLS|def check_control in .",
+  "Grep: def decide_finish in .",
+  "Grep: def _trail_of in scripts/render_course.py",
+  "Grep: KN6F459ZR3 in allostatik/log/s60-outcomes.md"
+ ],
+ "fc181664": [
+  "Grep: lint|ruff in allostatik/knowledge/docs/plan-items-s61.md",
+  "Grep: ^\\s*(~~)?\\**16\\.|^\\s*(~~)?16\\. in allostatik/knowledge/docs/plan-items-s61.md",
+  "Read: allostatik/knowledge/docs/plan-items-s61.md"
+ ]
+}

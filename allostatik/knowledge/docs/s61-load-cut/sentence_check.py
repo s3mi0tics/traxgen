@@ -22,7 +22,7 @@ START = [
     "allostatik/knowledge/environment.md",
 ]
 PAGES = [
-    "allostatik/knowledge/docs/plan-parked.md",
+    "allostatik/knowledge/docs/plan-items-s61.md",
     "allostatik/knowledge/render.md",
     "allostatik/knowledge/tools.md",
     "allostatik/knowledge/other-surfaces.md",
@@ -44,7 +44,7 @@ def main() -> int:
     for name in START + PAGES:
         p = new / name
         if p.exists():
-            have.update(line.rstrip() for line in p.read_text().split("\n"))
+            have.update(line.strip() for line in p.read_text().split("\n"))
     missing = []
     total = 0
     for name in START:
@@ -52,7 +52,7 @@ def main() -> int:
             if not line.strip():
                 continue
             total += 1
-            if line.rstrip() not in have:
+            if line.strip() not in have:  # a line may change its indent, never its words
                 missing.append((name, n, line))
     for name, n, line in missing:
         print(f"MISSING {name}:{n}: {line[:160]}")

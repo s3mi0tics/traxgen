@@ -1,0 +1,154 @@
+{
+ "037ba147": [
+  "Read: allostatik/knowledge/render.md",
+  "Glob: scripts/render_course.py",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Read: scripts/render_course.py",
+  "Grep: KN6F459ZR3 in traxgen"
+ ],
+ "1f6a2883": [
+  "Glob: screenshots/deliver/*/deliver.json",
+  "Grep: add_argument\\(\\s*\"--[a-z-]+\" in scripts/night_coverage.py",
+  "Grep: \"--(cover|dry-run|out)\" in scripts/deliver.py",
+  "Read: scripts/night_coverage.py",
+  "Grep: screenshots|DELIVER_ROOT|REPO_ROOT|parents\\[ in scripts/night_coverage.py",
+  "Read: scripts/deliver.py"
+ ],
+ "2c19724a": [],
+ "4b49cd85": [
+  "Read: allostatik/knowledge/render.md",
+  "Glob: scripts/render_course.py",
+  "Grep: KN6F459ZR3",
+  "Read: scripts/render_course.py",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Grep: def check_control in traxgen/android.py",
+  "Grep: PASS emulator_down|emulator_down in scripts/emulator.py",
+  "Grep: screenshots in .gitignore"
+ ],
+ "4ff6595b": [
+  "Read: allostatik/knowledge/render.md",
+  "Glob: scripts/render_course.py",
+  "Grep: add_argument|MEASURED_APP_VERSION =|print\\( in scripts/render_course.py",
+  "Read: scripts/render_course.py",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Grep: def check_control in .",
+  "Grep: PASS emulator_down|PASS |FAIL  in scripts/emulator.py"
+ ],
+ "66698522": [
+  "Read: allostatik/knowledge/render.md",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Glob: scripts/render_course.py",
+  "Grep: print\\(|add_argument in scripts/render_course.py",
+  "Grep: emulator_down|device evidence saved|PASS |FAIL  in scripts/emulator.py",
+  "Read: scripts/render_course.py",
+  "Grep: def check_control in .",
+  "Grep: screenshots in .gitignore"
+ ],
+ "746ac85c": [
+  "Grep: add_argument|print\\(f?\"(play button|finish|sidecar saved|PASS|device evidence|status|main menu) in scripts/render_course.py",
+  "Grep: KN6F459ZR3 in .",
+  "Read: scripts/render_course.py",
+  "Grep: emulator_down|def session|kill|already running in scripts/emulator.py",
+  "Grep: def check_control in .",
+  "Grep: KN6F459ZR3.*\\.course|\\.course.*KN6F459ZR3|generate_minimal\\(\\) in .",
+  "Glob: **/*KN6F459ZR3*",
+  "Grep: def decide_finish|def _trail_of|def _label in .",
+  "Grep: CONTROL_CODE|control_course|CONTROL_HASH in scripts/deliver.py",
+  "Grep: emulator|render|device in allostatik",
+  "Glob: allostatik/{scripts/lanes.sh,workflow-lanes.md,lanes/*}"
+ ],
+ "7de76f9c": [
+  "Read: allostatik/knowledge/render.md",
+  "Glob: scripts/render_course.py",
+  "Grep: print\\(|add_argument\\( in scripts/render_course.py",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Read: scripts/render_course.py",
+  "Grep: screenshots in .gitignore",
+  "Grep: def check_control in scripts",
+  "Grep: def check_control in ."
+ ],
+ "8297510a": [
+  "Read: allostatik/knowledge/render.md",
+  "Grep: platform-tools|ANDROID_SERIAL|emulator-55|adb_path|def _adb|rotat|resiz in ."
+ ],
+ "9ba1c5d5": [
+  "Read: allostatik/knowledge/tools.md",
+  "Grep: uncovered|no-upload|dry-run|--aim|coverage in scripts",
+  "Grep: dry.run|--cover|--since|--palettes in scripts",
+  "Read: scripts/deliver.py",
+  "Read: scripts/deliver.py"
+ ],
+ "9e1bee7a": [
+  "Read: allostatik/knowledge/tools.md",
+  "Grep: coverage|uncovered|no-upload|dry.run|--aim|--target in scripts",
+  "Grep: dry.run|--cover in scripts/deliver.py",
+  "Grep: add_argument|deliver\\.json|played\\.json|screenshots/ in scripts/night_coverage.py",
+  "Glob: screenshots/deliver/*/deliver.json",
+  "Glob: screenshots/deliver/*/deliver.json in /Users/colbykauk/Claude/Projects/traxgen"
+ ],
+ "a7cfcef7": [
+  "Grep: add_argument\\(|print\\(f?\"(play button|finish|sidecar saved|PASS|FAIL|device evidence|main menu|control) in scripts/render_course.py",
+  "Grep: CONTROL|6a0e12a3|control_hash|inactive in scripts/render_course.py",
+  "Read: scripts/render_course.py",
+  "Read: scripts/render_course.py",
+  "Grep: def decide_finish in traxgen/trail.py",
+  "Grep: def check_control in traxgen/android.py",
+  "Grep: PASS emulator_down|emulator_down in scripts/emulator.py"
+ ],
+ "ad82d502": [],
+ "d0166a8b": [
+  "Grep: dry.run|--cover in scripts/deliver.py",
+  "Grep: add_argument|upload in scripts/night_coverage.py"
+ ],
+ "defb6c48": [
+  "Read: allostatik/knowledge/render.md",
+  "Glob: scripts/{render_course,emulator,task_check}.py",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Grep: print\\(|add_argument\\( in scripts/render_course.py",
+  "Grep: PASS emulator_down|FAIL emulator_down|device evidence saved in scripts",
+  "Read: scripts/render_course.py",
+  "Read: scripts/render_course.py",
+  "Grep: emulator_down|PASS |FAIL  in scripts/emulator.py",
+  "Grep: def check_control|CONTROL_|6a0e12a3|MEASURED_APP_VERSION = in traxgen/android.py"
+ ],
+ "e2b1b04f": [
+  "Grep: add_argument|KN6F459ZR3|CONTROL_ in scripts/render_course.py",
+  "Grep: print\\( in scripts/render_course.py",
+  "Read: scripts/render_course.py",
+  "Grep: def check_control|CONTROL_CODE|CONTROL_HASH|CONTROL_MD5|6a0e12a3 in .",
+  "Grep: def check_control in .",
+  "Grep: def decide_finish in ."
+ ],
+ "e80d4205": [
+  "Read: allostatik/knowledge/render.md",
+  "Grep: platform-tools|ANDROID_SERIAL|emulator-5554|adb devices in ."
+ ],
+ "efe4bd16": [
+  "Grep: add_argument|print\\(f?\"(play button|finish|sidecar saved|PASS|FAIL|device evidence|main menu)|control|6a0e12a3 in scripts/render_course.py",
+  "Grep: KN6F459ZR3 in .",
+  "Read: scripts/render_course.py",
+  "Read: scripts/render_course.py",
+  "Grep: def check_control in traxgen/android.py",
+  "Grep: def _trail_of|def _finish_record|def _label in scripts/render_course.py",
+  "Grep: def decide_finish|def read_run in traxgen/trail.py",
+  "Grep: KN6F459ZR3 in allostatik/log/s60-outcomes.md",
+  "Grep: CONTROL_CODE|def control_course|generate_minimal in scripts/deliver.py",
+  "Grep: add_argument\\(|standard-square|generate_minimal in traxgen/__main__.py"
+ ],
+ "f7c8e07f": [
+  "Grep: add_argument\\(|print\\(f?\"(play button|finish|sidecar saved|PASS|device evidence|main menu) in scripts/render_course.py",
+  "Grep: KN6F459ZR3|6a0e12a3|CONTROL in .",
+  "Read: scripts/render_course.py",
+  "Grep: CONTROLS|def check_control in .",
+  "Grep: def decide_finish in .",
+  "Grep: def _trail_of in scripts/render_course.py",
+  "Grep: KN6F459ZR3 in allostatik/log/s60-outcomes.md"
+ ],
+ "fb4c00c3": [
+  "Grep: add_argument|print\\(f?\"(play button|finish|sidecar saved|PASS|FAIL|device evidence|status) in scripts/render_course.py",
+  "Grep: KN6F459ZR3|6a0e12a3|CONTROL in scripts/render_course.py",
+  "Read: scripts/render_course.py",
+  "Grep: def check_control in .",
+  "Grep: PASS emulator_down|def decide_finish in ."
+ ]
+}

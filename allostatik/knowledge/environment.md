@@ -4,7 +4,7 @@ Project-runtime environment context. Machine-wide setup lives in the user-scope 
 
 > **Never put secrets here.** Env-var *names*, ports, and URLs are fine; actual keys, tokens, passwords, and credentials are not — these files are meant to be committed.
 
-**Last updated:** 2026-12-28 (s59)
+**Last updated:** 2026-12-28 (s60)
 
 ## Runtime
 
@@ -89,7 +89,7 @@ Project-runtime environment context. Machine-wide setup lives in the user-scope 
   - `uv run python -m scripts.occlusion_census [--no-search] [--stride N]`, about 33 minutes with the search; run `--no-search` first (s57-t20).
   - `render_course` prints `sidecar saved: <path>`; `<name>.json` is where to read a run's verdict back (s57-t5).
   - `read_ring_board` takes the first run whose stop square showed, or refuses; `read_ring_board CROSS` needs `8NN7VNHLIA` played first (s57-t10).
-- **s52 tools.** `uv run python -m scripts.search_routes [--upload]` generates courses the checker calls VALID (manifest `screenshots/ring_board/routes.json`); `scripts.probe_goal_basin` builds the basin board; `scripts.read_trail_ends <frames dir> <manifest> [key]` reads where each trail ends (standard square; pads closer than two cells claim each other's trails). `sh allostatik/scripts/state-check.sh` is the open's clean-start check (D109); this session's auto-mode classifier refused to run it, so Colby runs it.
+- **s52 tools.** `uv run python -m scripts.search_routes [--upload]` generates courses the checker calls VALID (manifest `screenshots/ring_board/routes.json`); `scripts.probe_goal_basin` builds the basin board; `scripts.read_trail_ends <frames dir> <manifest> [key]` reads where each trail ends (standard square; pads closer than two cells claim each other's trails). `sh allostatik/scripts/session-check.sh open` runs the open's checks since v0.6.0 (s60), the clean start (`state-check.sh`, D109) among them.
 - **s55 tools, reopened.**
   - `route_search.sample_routes(...)`, deliver's picker.
   - `scripts.deliver` plays the control `KN6F459ZR3` and the planted miss `NEJM79WSO7` before its candidates in each boot; `--no-controls` skips them (s55-t73).

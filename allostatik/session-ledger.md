@@ -810,3 +810,5 @@ STEP upgrade 3/5 routine-core placed v0.6.0 sha256:b811ecca3b3a
 STEP upgrade 4/5 offered:1 placed:1 declined:0 deferred:0
 STEP upgrade 5/5 verified
 STEP-DONE upgrade
+CLOSED s60 2026-12-28 20:57
+STEP-BLOCKED close 6/8 push not available here

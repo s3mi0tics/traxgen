@@ -15,7 +15,7 @@ This project's current state lives in files in the `allostatik/` folder — not 
 
 **Closing.** When a session wraps up, update the canonical files for whatever changed (`plan.md`, and the record: new files in `decisions/`, `observations/`, `changes/` and `log/`) and confirm the writes landed **before** producing any handoff — the handoff *points at* those files, it doesn't carry state. This is what makes each session build on the last rather than start over.
 
-*(Full open/close routines — the four drift-checks, capture, and handoff shape — live in `allostatik/workflow.md`, which loads alongside these files.)*
+*(The open, capture and the drift-checks' short form live in `allostatik/workflow.md`, which loads alongside these files. The close and the handoff shape are in `allostatik/routines/close.md`; drift-checks 2 to 4 are written out in `allostatik/routines/stamps.md`.)*
 
 ## Mode
 
@@ -48,6 +48,8 @@ Bundle command to load the project's canonical files into a new conversation. Pr
     allostatik/project-instructions.md \
     allostatik/plan.md \
     allostatik/workflow.md \
+    allostatik/routines/close.md \
+    allostatik/routines/stamps.md \
     allostatik/vision.md \
     allostatik/session-ledger.md ; do
     echo "===== FILE: $f ====="

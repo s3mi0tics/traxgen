@@ -1,0 +1,70 @@
+"""Does every line of the old start files still stand somewhere in the new copy?
+
+Usage: python3 -B sentence_check.py <old root> <new root>
+
+Reads the five files a session loads at its start from the old checkout, and
+looks for each non-blank line, whole, in the new checkout's start files and
+in the pages the moves made. Prints each line that stands nowhere, and the
+sizes of both starts as loaded (block HTML comments stripped).
+Exits 1 when a line is missing.
+"""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+START = [
+    "CLAUDE.md",
+    "allostatik/project-instructions.md",
+    "allostatik/workflow.md",
+    "allostatik/plan.md",
+    "allostatik/knowledge/environment.md",
+]
+PAGES = [
+    "allostatik/knowledge/docs/plan-parked.md",
+    "allostatik/knowledge/render.md",
+    "allostatik/knowledge/tools.md",
+    "allostatik/knowledge/other-surfaces.md",
+    "allostatik/knowledge/task-routine.md",
+    "allostatik/knowledge/close-additions.md",
+    "allostatik/knowledge/drift-surfaces.md",
+    "allostatik/knowledge/panel.md",
+]
+COMMENT = re.compile(r"<!--.*?-->", re.S)
+
+
+def loaded(root: Path, names: list[str]) -> int:
+    return sum(len(COMMENT.sub("", (root / n).read_text()).encode()) for n in names)
+
+
+def main() -> int:
+    old, new = Path(sys.argv[1]), Path(sys.argv[2])
+    have: set[str] = set()
+    for name in START + PAGES:
+        p = new / name
+        if p.exists():
+            have.update(line.rstrip() for line in p.read_text().split("\n"))
+    missing = []
+    total = 0
+    for name in START:
+        for n, line in enumerate((old / name).read_text().split("\n"), 1):
+            if not line.strip():
+                continue
+            total += 1
+            if line.rstrip() not in have:
+                missing.append((name, n, line))
+    for name, n, line in missing:
+        print(f"MISSING {name}:{n}: {line[:160]}")
+    for name in START:
+        a, b = loaded(old, [name]), loaded(new, [name])
+        print(f"{name}: {a} -> {b} bytes as loaded ({b - a:+d})")
+    a, b = loaded(old, START), loaded(new, START)
+    print(f"start, the five project files: {a} -> {b} bytes as loaded ({b - a:+d})")
+    print(f"pages opened at their moment: {sum((new / n).stat().st_size for n in PAGES if (new / n).exists())} bytes on disk")
+    print(f"lines checked: {total}; missing: {len(missing)}")
+    return 1 if missing else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

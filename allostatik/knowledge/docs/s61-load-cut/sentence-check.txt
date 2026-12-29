@@ -1,0 +1,8 @@
+CLAUDE.md: 3339 -> 3339 bytes as loaded (+0)
+allostatik/project-instructions.md: 6806 -> 6806 bytes as loaded (+0)
+allostatik/workflow.md: 48130 -> 31307 bytes as loaded (-16823)
+allostatik/plan.md: 35822 -> 12007 bytes as loaded (-23815)
+allostatik/knowledge/environment.md: 41984 -> 7785 bytes as loaded (-34199)
+start, the five project files: 136081 -> 61244 bytes as loaded (-74837)
+pages opened at their moment: 140292 bytes on disk
+lines checked: 482; missing: 0

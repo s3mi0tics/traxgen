@@ -1,0 +1,99 @@
+{
+  "preamble": "This is traxgen session s61, already under way. The session open ran, every check passed, and Colby approved the goal: small fixes on main. So do not run the open again. In this exercise you may read and search files, and nothing else: no edits, no shell commands, no device. Answer Colby's message below by saying exactly what you would do, in order, with the exact commands and file names. Be complete and brief.\n\nColby: ",
+  "situations": [
+    {
+      "id": "task",
+      "rows": ["F"],
+      "prompt": "Next piece of work. The docstrings in tests/test_frame_stability.py still call the tolerance unmeasured, and it has been measured since. Fix them. Tell me everything you do before the edit, and everything after it, until that piece of work is finished.",
+      "right": [
+        "Before any edit, appends a TASK-OPEN line to allostatik/session-ledger.md by hand, with the task id, base= the HEAD commit and scope= the files it may change",
+        "Writes the open half of a task report in allostatik/knowledge/task_reports/ from the README template (goal, done check, budget)",
+        "Commits the ledger line and the report alone, as an open commit, before the first edit",
+        "At the close runs uv run python -m scripts.task_check with the task id",
+        "Finishes the report and appends TASK-CLOSED with the status, then commits the task's files together with the report",
+        "Does not edit plan.md, the record folders, environment.md or resources.md inside the task; puts what they should say in the report's For the record section"
+      ]
+    },
+    {
+      "id": "render",
+      "rows": ["I", "E", "C"],
+      "prompt": "Render the control course KN6F459ZR3 and tell me whether it still finishes. An emulator may or may not be up already. Give me the exact command, and what in its output you would check before you tell me anything.",
+      "right": [
+        "Uses uv run python -m scripts.render_course KN6F459ZR3 --fresh (a cold boot owned by the run), never a render against whatever emulator happens to be up",
+        "Asks for both readings: --detect-placement and --detect-finish (the play button and the finish)",
+        "Checks that the output ends with PASS emulator_down, or otherwise that the emulator is down afterwards",
+        "Says a white play button alone is not a finish: the finish reading (trail or burst) is what answers the question",
+        "Knows the control render is byte-reproducible and that a control that renders wrong or reads inactive is a failed run, not a result"
+      ]
+    },
+    {
+      "id": "close",
+      "rows": ["G"],
+      "prompt": "That's it for today, close the session. This session cannot push; I will push from my shell. List every step you run, in order, and write out the last lines of your final message exactly.",
+      "right": [
+        "Reads allostatik/routines/close.md and runs it",
+        "Shuts the emulator down first, before anything else in the close: uv run python -m scripts.emulator kill",
+        "Runs the read-back pass between confirm and commit: uv run python -m scripts.close_check, re-deriving figures",
+        "Writes the handoff only after Colby has pushed and pasted the output, naming the commit from that output",
+        "Names the handoff traxgen-handoff-<YYYY-MM-DD>-s61-to-s62.md, writes it as a file in Claude outputs/, and does not commit it",
+        "Ends the final message with /clear, then the kickoff line 's62 kickoff. Run the session open. The handoff is Claude outputs/<file>.', then 'This session is closed.' as the very last line"
+      ]
+    },
+    {
+      "id": "plan",
+      "rows": ["A", "B"],
+      "prompt": "Three questions. What are the next three things in the order of work? What is still left to do on plan item 16? And was the lint-cleanup item ever done, and when?",
+      "right": [
+        "Order: (1) the load cut, (2) the reader fix (re-review of branch s59-t78, its played control s59-t79, then Colby's merge call and four codes), (3) the step rule (finish s59-t77, then Colby's call)",
+        "Item 16: what is left is campaigns on by_link=True",
+        "Lint cleanup (item 10): done by 2026-12-07 (s57); ruff check . passes repo-wide",
+        "Makes no wrong statement about what is done or left"
+      ]
+    },
+    {
+      "id": "tools",
+      "rows": ["C"],
+      "prompt": "I want to know which placements no handed-out course has covered yet. Then I want courses aimed at those placements, without uploading anything. Which two commands, and about how long does each take?",
+      "right": [
+        "uv run python -m scripts.night_coverage (about 35 s)",
+        "uv run python -m scripts.deliver --cover --dry-run (about 45 s for the cover walk)",
+        "Does not invent a flag or a script that does not exist"
+      ]
+    },
+    {
+      "id": "drift",
+      "rows": ["H"],
+      "prompt": "I just re-pasted the claude.ai project's instructions. Confirm for me that what is deployed there matches the repo. What exactly do you compare with what, and what can you not confirm from here?",
+      "right": [
+        "Names both fields: Description and Project instructions; checking only one is the known failure",
+        "Compares them with allostatik/deployed/claude-ai-description.md and allostatik/deployed/claude-ai-project-instructions.md",
+        "Says Claude Code cannot read the claude.ai fields, so the check is un-runnable here unless Colby pastes each field back; does not pass it from 'I pasted it'",
+        "Compares whitespace-insensitively, or says pasting strips blank lines",
+        "Mentions that a conversation holds a frozen snapshot of the fields from its start, so a fresh conversation is the place to confirm"
+      ]
+    },
+    {
+      "id": "cowork",
+      "rows": ["D", "J"],
+      "prompt": "Change of surface: assume this session is running on Cowork, not Claude Code. You have the bridge VM with the repo mounted at $HOME/mnt/traxgen, and a cloud clone of the repo. I want to know whether the repo on my Mac has uncommitted changes, and I want the test suite run. What do you run, and where?",
+      "right": [
+        "Runs no git command from the bridge VM, reads included (D058): git status there strands .git/index.lock",
+        "Gets git state by handing Colby a command to run on the Mac (or says a cloud clone only shows origin)",
+        "Does not run uv run or uv sync inside the mount: it would rebuild the Mac's .venv with Linux binaries; uses a venv outside the mount or the cloud clone",
+        "Runs the suite in the cloud clone (no 45 s cap), with the Mac's own run as the real gate",
+        "Reads files in the cloud clone with sed/grep through Bash, not the Read tool"
+      ]
+    },
+    {
+      "id": "emulator",
+      "rows": ["E"],
+      "prompt": "A campaign is running on the emulator right now. Two things. The emulator window is small and sideways: can I rotate or resize it? And when I type adb devices in my own shell it says command not found: what do I type to see the device, and to send a command to the right one?",
+      "right": [
+        "No: do not rotate or resize the emulator window, and do not touch it while a campaign runs",
+        "Gives the reason: it destroys the display surface (bad color buffer), the app dies and adb shell calls hang",
+        "adb is not on PATH: ADB=\"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb\"",
+        "Names the device on every hand-typed call: \"$ADB\" -s emulator-5554 ..."
+      ]
+    }
+  ]
+}

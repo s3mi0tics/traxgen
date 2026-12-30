@@ -4,7 +4,7 @@
 
 Moved word for word from Part 2 of `allostatik/workflow.md` in s61's load cut (2026-12-28). It is not loaded at the start. New entries of this kind go here.
 
-Where this page says `environment.md`, *Working notes* or Part 2, the words it means may have moved in the same cut. The pages are `render.md`, `tools.md`, `other-surfaces.md`, `task-routine.md`, `close-additions.md`, `drift-surfaces.md` and `panel.md`, all in `allostatik/knowledge/`.
+Where this page says `environment.md`, *Working notes* or Part 2, the words it means may have moved in the same cut. The pages are `render.md`, `tools.md`, `other-surfaces.md`, `task-routine.md`, `close-additions.md`, `drift-surfaces.md`, `panel.md` and `accounts.md`, all in `allostatik/knowledge/`.
 
 ## Task routine
 

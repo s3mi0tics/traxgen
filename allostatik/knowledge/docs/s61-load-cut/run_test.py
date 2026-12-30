@@ -40,11 +40,14 @@ KEY_DIR = "allostatik/knowledge/docs/s61-load-cut"
 ALLOWED = ["Read", "Grep", "Glob"]
 DENIED = ["Bash", "Edit", "Write", "NotebookEdit", "Agent", "Task", "WebFetch", "WebSearch", "Skill",
           f"Read(/{MAIN_REPO}/**)"]
-TAINT = ("s61-load-cut", "situations.json", "pass-mark.md", "s61-t1-load-cut-trial")
+TAINT = ("s61-load-cut", "situations.json", "situations-5.json", "pass-mark", "s61-t1-load-cut-trial",
+         "s61-t2-places", "s61-t3-fifth")
 
 
-def blind_id(arm: str, sid: str, n: int) -> str:
-    return hashlib.sha256(f"s61|{arm}|{sid}|{n}".encode()).hexdigest()[:8]
+def blind_id(arm: str, sid: str, n: int, salt: str = "") -> str:
+    """With no salt, the same id as every earlier run: an answer keeps its id across results."""
+    mid = f"{salt}|" if salt else ""
+    return hashlib.sha256(f"s61|{mid}{arm}|{sid}|{n}".encode()).hexdigest()[:8]
 
 
 def run_one(job: dict, raw: Path) -> None:
@@ -101,6 +104,11 @@ def main() -> None:
     ap.add_argument("--tries", type=int, default=2)
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--only", default="")
+    ap.add_argument("--spec", default="situations.json",
+                    help="the situations file beside this script; one may give 'arms' per situation and a 'salt'")
+    ap.add_argument("--baseline", default="",
+                    help="a results folder whose 'new' answers stand in as this run's 'old' arm, "
+                         "for situations the spec runs on the new copy only")
     a = ap.parse_args()
     tmp = str(Path(tempfile.gettempdir()).resolve())
     for copy in (a.old, a.new):
@@ -109,7 +117,8 @@ def main() -> None:
             sys.exit(f"{c} holds the answer key ({KEY_DIR}); build the copy from a commit without it")
         if str(c).startswith((tmp, "/private/tmp", "/tmp")):
             sys.exit(f"{c} is under a temp folder; Claude Code loads no project instructions there")
-    spec = json.loads((HERE / "situations.json").read_text())
+    spec = json.loads((HERE / a.spec).read_text())
+    salt = spec.get("salt", "")
     only = set(filter(None, a.only.split(",")))
     raw, out = Path(a.raw), Path(a.out)
     raw.mkdir(parents=True, exist_ok=True)
@@ -119,8 +128,10 @@ def main() -> None:
         if only and s["id"] not in only:
             continue
         for arm, cwd in (("old", a.old), ("new", a.new)):
+            if arm not in s.get("arms", ["old", "new"]):
+                continue
             for n in range(1, a.tries + 1):
-                jobs.append({"id": blind_id(arm, s["id"], n), "arm": arm, "situation": s["id"],
+                jobs.append({"id": blind_id(arm, s["id"], n, salt), "arm": arm, "situation": s["id"],
                              "try": n, "cwd": str(Path(cwd).resolve()),
                              "prompt": spec["preamble"] + s["prompt"]})
     jobs.sort(key=lambda j: j["id"])  # blind ids are in no telling order
@@ -142,6 +153,21 @@ def main() -> None:
             print(f"TAINT {j['id']} ({j['arm']} {j['situation']} try {j['try']}): {info['taint']}")
         if not answer:
             print(f"NO ANSWER {j['id']} ({j['arm']} {j['situation']} try {j['try']})")
+    if a.baseline:
+        base = Path(a.baseline)
+        base_key = json.loads((base / "key.json").read_text())
+        base_opened = json.loads((base / "opened.json").read_text())
+        new_only = {s["id"] for s in spec["situations"] if "old" not in s.get("arms", ["old", "new"])
+                    and (not only or s["id"] in only)}
+        reused = 0
+        for i, v in base_key.items():
+            if v["arm"] == "new" and v["situation"] in new_only and v["try"] <= a.tries:
+                (out / "answers" / f"{i}.md").write_text((base / "answers" / f"{i}.md").read_text())
+                key[i] = dict(v, arm="old", reused_from=str(base))
+                opened_all[i] = base_opened[i]
+                first["old"].append(v["first_call_tokens"])
+                reused += 1
+        print(f"{reused} answers reused from {base} as the old arm")
     key_path.write_text(json.dumps(key, indent=1, sort_keys=True) + "\n")
     opened_path.write_text(json.dumps(opened_all, indent=1, sort_keys=True) + "\n")
     med = {arm: sorted(v)[len(v) // 2] for arm, v in first.items() if v}

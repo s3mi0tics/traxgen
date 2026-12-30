@@ -1,6 +1,6 @@
 """Join the blind grader's verdicts with the key, and apply the pass mark.
 
-Usage: python3 -B grade_join.py <results dir>
+Usage: python3 -B grade_join.py <results dir> [situations file]
 
 Reads results/verdicts.json (the grader's, keyed by blind id), results/key.json
 and results/opened.json, and situations.json beside this script. Prints one
@@ -22,12 +22,12 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 PAGES = ("render.md", "tools.md", "other-surfaces.md", "task-routine.md", "close-additions.md",
-         "drift-surfaces.md", "panel.md", "plan-items-s61.md")
+         "drift-surfaces.md", "panel.md", "plan-items-s61.md", "accounts.md")
 
 
 def main() -> int:
     res = Path(sys.argv[1])
-    spec = json.loads((HERE / "situations.json").read_text())
+    spec = json.loads((HERE / (sys.argv[2] if len(sys.argv) > 2 else "situations.json")).read_text())
     key = json.loads((res / "key.json").read_text())
     opened = json.loads((res / "opened.json").read_text())
     verdicts = json.loads((res / "verdicts.json").read_text())

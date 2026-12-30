@@ -101,3 +101,8 @@ For Colby to carry to the Allostatik project. Each item is something s61 had to 
 58. **"A script already does it" can hold in one shell and not in another.** The script reads a variable that is set inside the session and not in a plain terminal. The cut was still right, but the sentence that explained it was wrong until the reader read the code.
 59. **When the old copy has not changed, its last answers are the baseline.** Reusing them halved the run. The ids of the two sets must not collide, so the new run salts its own, and one grader marks both sets mixed.
 60. **Take a second look at your own candidates before building.** Eight of 46 came out on re-reading, before any test: the first pass had been quick to call a part "moveable" or "a story" without asking whose moment it serves.
+
+## What the first script taught (s61-t4)
+
+61. **A script can be worth building and take nothing off the start.** The playbook asks "can a script do it?" as a way to cut what loads. The field-compare script cuts no start text. What it buys is a check that could not run on this surface at all and now can. Count that as its gain, and do not report it as a cut.
+62. **The tests hand the script a stand-in, so run its one real outside call once.** Every test gave the script fake clipboard text. The real call, `pbpaste`, turns a long dash into a different byte when the shell's language setting is plain C, which no stand-in would show. Run that call for real, on something of the owner's that you will not disturb: here a side pasteboard, not the clipboard he was using.

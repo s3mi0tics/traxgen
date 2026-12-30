@@ -106,3 +106,8 @@ For Colby to carry to the Allostatik project. Each item is something s61 had to 
 
 61. **A script can be worth building and take nothing off the start.** The playbook asks "can a script do it?" as a way to cut what loads. The field-compare script cuts no start text. What it buys is a check that could not run on this surface at all and now can. Count that as its gain, and do not report it as a cut.
 62. **The tests hand the script a stand-in, so run its one real outside call once.** Every test gave the script fake clipboard text. The real call, `pbpaste`, turns a long dash into a different byte when the shell's language setting is plain C, which no stand-in would show. Run that call for real, on something of the owner's that you will not disturb: here a side pasteboard, not the clipboard he was using.
+
+## What the second script taught (s61-t5)
+
+63. **A script can hold a refusal.** Place 2 asks whether the tool can refuse the wrong move, and place 3 whether a script can do the step. One script did both: it prints the handoff's exact forms, and prints none of them until everything is committed and pushed. When the wrong move is "too early", look for the script the right move already needs, and let it say no.
+64. **A warning in view did not stop the mistake it warns about.** The start text says a certain git command "takes one name", with the session where that went wrong. While building this script I typed that same wrong command and got that same error. The words had loaded at every start, this one included. That is the playbook's case for place 3, measured once more: the text was remembered by no one, and the script cannot forget.

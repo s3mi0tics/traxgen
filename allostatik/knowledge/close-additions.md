@@ -29,8 +29,18 @@ Where this page says `environment.md`, *Working notes* or Part 2, the words it m
 
 **The handoff names its commit with this command, run after the push** (Part 1, *What every handoff carries*, v0.3.14): `git -C ~/Claude/Projects/traxgen rev-parse --short HEAD && git -C ~/Claude/Projects/traxgen rev-parse --short origin/main` (`--short` takes one name, so the s52 form failed with "Needed a single revision"; fixed s54). Two equal hashes are the pushed state; the handoff names that hash, and the next open checks it first. When Colby pushes, the hash comes from his pasted push output, per *Closing-protocol additions*. (s52.)
 
-**Handoff files stay local.** They are artifacts, not canonical state — nothing in a handoff is the source of truth for anything, so a committed handoff goes stale the moment `plan.md` moves. Don't commit them.
-
 **A handoff that may be read on Cowork names D058 above its required reading: no `git` from the bridge VM, reads included.** s28 and s37 both broke it with `git status`, because the note that forbids it sits in `environment.md`, read fifth (#54). (Added 2026-09-21, s37.)
 
 **Observation names are stable references.** A handoff citing "#12" or an entry's file name must mean the same thing next session. Never renumber or rename.
+
+## Living document discipline
+
+*Moved word for word from `allostatik/plan.md` in s61 (the fifth build). "This file" below means `plan.md`, which only the close writes.*
+
+Keep this file current at session close, as part of the close routine in `workflow.md` — that routine owns the *how*; this is just what to touch here:
+
+- **Item completed?** Remove it from Sequenced work in flight.
+- **New work surfaced?** Add it to Sequenced work, naming its sequencing strategy.
+- **Session done?** Write the session's entry: a new file, `log/s<N>-outcomes.md`.
+
+This file is **operational state** only. Don't duplicate the session log (where things stand), the decisions (locked choices) or the observations (recurring process patterns) — point at them, and let each be the source of truth for its own domain.

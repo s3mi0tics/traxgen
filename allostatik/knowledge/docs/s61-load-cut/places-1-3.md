@@ -34,9 +34,9 @@ Each line below says something a script, git or a later fix has made untrue or u
 
 - **File:** `allostatik/plan.md`
 - **Size:** 170 bytes
-- **Why:** The script already picks the Max account's folder by itself. `default_project_dir` reads `$CLAUDE_CONFIG_DIR` (`scripts/night_tokens.py`, lines 38 to 44, s59), and this session's shell has it set to the `.claude-max` folder.
+- **Why:** The script already picks the Max account's folder by itself. `default_project_dir` reads `$CLAUDE_CONFIG_DIR` (`scripts/night_tokens.py`, lines 38 to 44, s59), and this session's shell has it set to the `.claude-max` folder. From a plain terminal, where that variable is not set, the script still reads the old account's folder; the accounts page says so in its header.
 - **Second look (s61-t3):** cut in the fifth build.
-- **What does its job afterwards:** The script.
+- **What does its job afterwards:** The script, inside a `claude-max` session; the accounts page's header for a plain terminal.
 - **Its words:**
 
 ````text

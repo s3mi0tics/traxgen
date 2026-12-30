@@ -43,3 +43,16 @@ The `.gitignore` line (`task_check` lists untracked files with `--exclude-standa
 ## What this cost and bought
 
 One agent, about ten minutes. Of 23 cuts it sent three back and changed three more. Every one of those had passed the line check, and none is touched by a test situation.
+
+## The same reader on the repairs
+
+The reader was shown the rebuilt copy (`s61-trial-5b`, commit `bcf4bef`) against the one it had read, and asked three things: is each finding repaired, did a repair do harm, and is anything else worse.
+
+- **Findings 1, 3, 4, 5 and 6: repaired.** Finding 7: the three small ones that were taken are repaired. Finding 2, the script guard, stays open for the landing.
+- **Harm from the repairs: none.** Every new sentence checked out against the files.
+- **Three loose ends it named:**
+  1. The accounts page said the `night_tokens` flag is set by the script "by itself since s59". That holds only where `CLAUDE_CONFIG_DIR` is set, which is inside a `claude-max` session. From a plain terminal the script still reads the old account's folder. **Taken:** the page's header now says both (third go, commit `58d4f47`). This one sentence changed after the last test session ran; it is on a page, not at the start, and the lead checked it against `scripts/night_tokens.py`, lines 38 to 44.
+  2. "No longer used" stands only in `environment.md`. Nothing in `changes/` names D090 or D091, so the record's index still lists both as standing, and `render.md` still says "through a narrow door (which one is open: `plan.md`'s order line)". **For the close:** a decision that retires the container, and the plan item that takes out what is left of it.
+  3. `environment.md` still says "Last updated: 2026-12-28 (s60)". **For the close**, which writes that line.
+- It also noted that the two tables under *Drift-check surfaces* now sit back to back, since the sentence between them was cut (T3). Left as it is.
+- **Anything else worse than the fourth build: nothing new.**

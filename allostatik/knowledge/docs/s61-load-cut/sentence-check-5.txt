@@ -4,6 +4,6 @@ allostatik/workflow.md: 34487 -> 31905 bytes as loaded (-2582)
 allostatik/plan.md: 13533 -> 9713 bytes as loaded (-3820)
 allostatik/knowledge/environment.md: 9431 -> 6586 bytes as loaded (-2845)
 start, the five project files: 67816 -> 58503 bytes as loaded (-9313)
-pages opened at their moment: 92003 bytes on disk
+pages opened at their moment: 92135 bytes on disk
 lines checked: 350; cut or changed on purpose and listed: 41; missing: 0
 kept copies: 7 lines of the task routine in view; differing from the page: 0

@@ -61,8 +61,10 @@ CANDIDATES = [
      [(P, "- `scripts/night_tokens.py` defaults to", "-Users-colbykauk-Claude-Projects-traxgen`.")],
      "The script already picks the Max account's folder by itself. `default_project_dir` "
      "reads `$CLAUDE_CONFIG_DIR` (`scripts/night_tokens.py`, lines 38 to 44, s59), and "
-     "this session's shell has it set to the `.claude-max` folder.",
-     "The script.", True),
+     "this session's shell has it set to the `.claude-max` folder. From a plain terminal, "
+     "where that variable is not set, the script still reads the old account's folder; the "
+     "accounts page says so in its header.",
+     "The script, inside a `claude-max` session; the accounts page's header for a plain terminal.", True),
     ("S2", "done", "The `night_tokens` flag, in the environment file",
      [(E, "  - `scripts.night_tokens` needs `--project-dir", "(plan.md, *Named, not fixed*).")],
      "The same fact as S1, said a second time.", "The script.", True),

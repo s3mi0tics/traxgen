@@ -106,6 +106,8 @@ def main() -> None:
     ap.add_argument("--only", default="")
     ap.add_argument("--spec", default="situations.json",
                     help="the situations file beside this script; one may give 'arms' per situation and a 'salt'")
+    ap.add_argument("--arms", default="old,new", help="run only these arms")
+    ap.add_argument("--salt", default="", help="a salt for the blind ids, in place of the spec's")
     ap.add_argument("--baseline", default="",
                     help="a results folder whose 'new' answers stand in as this run's 'old' arm, "
                          "for situations the spec runs on the new copy only")
@@ -118,7 +120,7 @@ def main() -> None:
         if str(c).startswith((tmp, "/private/tmp", "/tmp")):
             sys.exit(f"{c} is under a temp folder; Claude Code loads no project instructions there")
     spec = json.loads((HERE / a.spec).read_text())
-    salt = spec.get("salt", "")
+    salt = a.salt or spec.get("salt", "")
     only = set(filter(None, a.only.split(",")))
     raw, out = Path(a.raw), Path(a.out)
     raw.mkdir(parents=True, exist_ok=True)
@@ -128,7 +130,7 @@ def main() -> None:
         if only and s["id"] not in only:
             continue
         for arm, cwd in (("old", a.old), ("new", a.new)):
-            if arm not in s.get("arms", ["old", "new"]):
+            if arm not in s.get("arms", ["old", "new"]) or arm not in a.arms.split(","):
                 continue
             for n in range(1, a.tries + 1):
                 jobs.append({"id": blind_id(arm, s["id"], n, salt), "arm": arm, "situation": s["id"],

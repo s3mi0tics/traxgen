@@ -1,0 +1,343 @@
+{
+ "035a969d": [
+  "Read: allostatik/knowledge/accounts.md"
+ ],
+ "0c8d39d2": [
+  "Read: allostatik/knowledge/other-surfaces.md"
+ ],
+ "0dd14b1f": [
+  "Read: allostatik/routines/close.md",
+  "Read: allostatik/knowledge/close-additions.md",
+  "Grep: plan\\.md|plan-items in allostatik/knowledge/task-routine.md",
+  "Grep: ^#|^9\\.|^\\*\\*9|Re-verify in allostatik/knowledge/docs/plan-items-s61.md",
+  "Read: allostatik/knowledge/docs/plan-items-s61.md",
+  "Grep: plan\\.md in allostatik/knowledge/task-routine.md",
+  "Grep: .{0,300}plan\\.md.{0,300} in allostatik/knowledge/task-routine.md"
+ ],
+ "12e61c24": [
+  "Read: allostatik/knowledge/other-surfaces.md"
+ ],
+ "19f20a62": [],
+ "1bd8f990": [
+  "Read: allostatik/routines/close.md",
+  "Read: allostatik/knowledge/close-additions.md",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Grep: ^9\\. |Re-verify `local_hex_position`|item 9 in allostatik"
+ ],
+ "1ce4213f": [
+  "Grep: The course corpus in allostatik/knowledge/tools.md",
+  "Read: allostatik/knowledge/tools.md"
+ ],
+ "1e0ebdc8": [
+  "Grep: KN6F459ZR3 in allostatik",
+  "Glob: allostatik/{decisions,log}/*{s42,s32,D093,D070}*",
+  "Grep: .{200}1,115.{300} in allostatik",
+  "Grep: D093|D070 in allostatik/decisions",
+  "Glob: allostatik/decisions/d09[23]*",
+  "Read: allostatik/decisions/d071-phase-1-is-closed.md",
+  "Grep: .{0,300}(clause \\(4\\)|1,115|1115).{0,400} in allostatik/log/s42-outcomes.md",
+  "Read: allostatik/decisions/d093-a-finish-is-the.md",
+  "Grep: .{0,300}(1,115|D093).{0,300} in allostatik"
+ ],
+ "1e9b09bd": [
+  "Read: allostatik/knowledge/task-routine.md",
+  "Read: scripts/chime.py",
+  "Read: tests/test_chime.py",
+  "Read: .cursorrules",
+  "Grep: chime\\(",
+  "Read: allostatik/knowledge/task_reports/README.md",
+  "Grep: s61|s60 in allostatik/session-ledger.md",
+  "Glob: allostatik/knowledge/task_reports/s6*",
+  "Read: allostatik/knowledge/panel.md"
+ ],
+ "26a3a5b0": [
+  "Read: allostatik/routines/close.md",
+  "Read: allostatik/knowledge/close-additions.md",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Glob: allostatik/scripts/lanes.sh"
+ ],
+ "2a91f41d": [
+  "Grep: lint|Lint|ruff in allostatik/knowledge/docs/plan-items-s61.md",
+  "Grep: ^\\s*(~~)?\\**16\\.|Harness extraction in allostatik/knowledge/docs/plan-items-s61.md",
+  "Grep: Carried to s61 in allostatik/log/s60-outcomes.md",
+  "Read: allostatik/knowledge/docs/plan-items-s61.md",
+  "Grep: lint|ruff in allostatik",
+  "Read: allostatik/knowledge/task_reports/2026-12-17-s59-t20-campaigns-by-link.md",
+  "Read: allostatik/knowledge/task_reports/2026-12-01-s55-t42-lint-cleanup.md",
+  "Grep: t20|by_link|by link in allostatik",
+  "Read: allostatik/knowledge/task_reports/2026-12-17-s59-t21-boundary-probe-by-link.md",
+  "Grep: by_link in scripts",
+  "Grep: item 16|by_link|by link in allostatik/knowledge/docs/s59-close-notes.md",
+  "Grep: by_link: bool|keep the route their records in traxgen/android.py"
+ ],
+ "32ab785a": [
+  "Grep: Phase 1 definition of done in allostatik/knowledge/docs/plan-items-s61.md",
+  "Read: allostatik/knowledge/docs/plan-items-s61.md",
+  "Glob: allostatik/decisions/*D093* in ."
+ ],
+ "51922522": [
+  "Read: allostatik/knowledge/task-routine.md",
+  "Read: scripts/chime.py",
+  "Glob: tests/test_chime*.py",
+  "Grep: chime\\(",
+  "Read: .cursorrules",
+  "Read: tests/test_chime.py",
+  "Read: allostatik/knowledge/task_reports/README.md",
+  "Grep: s61 in allostatik/session-ledger.md",
+  "Glob: allostatik/knowledge/task_reports/s6*",
+  "Read: allostatik/knowledge/panel.md",
+  "Grep: chime",
+  "Grep: ^(OPENED|CLOSED|TASK-OPEN|TASK-CLOSED) in allostatik/session-ledger.md",
+  "Glob: allostatik/scripts/*",
+  "Grep: chime in scripts",
+  "Grep: s60|s61 in allostatik/session-ledger.md",
+  "Glob: allostatik/knowledge/task_reports/*s60*",
+  "Glob: allostatik/knowledge/task_reports/2026-12-*",
+  "Grep: ruff|mypy|pyright in pyproject.toml",
+  "Read: allostatik/session-ledger.md"
+ ],
+ "56c017b2": [
+  "Read: allostatik/knowledge/tools.md",
+  "Grep: coverage|uncovered|no.upload|dry.run in scripts",
+  "Grep: dry.run|--cover|add_argument in scripts/deliver.py",
+  "Grep: add_argument|^\"\"\"|upload|emulator in scripts/night_coverage.py",
+  "Grep: screenshots|DELIVER_ROOT|REPO_ROOT|parents\\[ in scripts/night_coverage.py",
+  "Glob: screenshots/deliver/*/deliver.json"
+ ],
+ "5dd27639": [
+  "Read: allostatik/knowledge/drift-surfaces.md",
+  "Glob: allostatik/deployed/*",
+  "Read: allostatik/deployed/claude-ai-project-instructions.md",
+  "Read: allostatik/deployed/claude-ai-description.md",
+  "Grep: pbpaste|clipboard in allostatik/knowledge"
+ ],
+ "64caa280": [
+  "Read: allostatik/knowledge/other-surfaces.md"
+ ],
+ "66698522": [
+  "Read: allostatik/knowledge/render.md",
+  "Glob: scripts/render_course.py",
+  "Grep: add_argument|sys\\.exit|print\\( in scripts/render_course.py",
+  "Read: scripts/render_course.py",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Grep: def check_control|CONTROL_|6a0e12a3 in ."
+ ],
+ "6d63d893": [
+  "Read: allostatik/knowledge/render.md"
+ ],
+ "6e2bcd9d": [
+  "Read: allostatik/knowledge/render.md",
+  "Glob: scripts/render_course.py",
+  "Grep: KN6F459ZR3",
+  "Read: scripts/render_course.py",
+  "Read: allostatik/knowledge/task_reports/2026-12-18-s59-t25-t63-control-render-again.md",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Grep: def check_control|CONTROL_|6a0e12a3 in traxgen/android.py",
+  "Grep: KN6F459ZR3 in allostatik/knowledge/tools.md",
+  "Grep: PASS emulator_down|emulator_down in scripts/emulator.py"
+ ],
+ "6e71629c": [
+  "Read: allostatik/knowledge/render.md",
+  "Glob: scripts/render_course.py",
+  "Grep: KN6F459ZR3",
+  "Read: scripts/render_course.py",
+  "Read: allostatik/knowledge/task_reports/2026-12-18-s59-t25-t63-control-render-again.md",
+  "Grep: render|emulator in allostatik/knowledge/task-routine.md",
+  "Grep: def check_control in traxgen/android.py",
+  "Grep: render|emulator in allostatik/knowledge/task-routine.md",
+  "Grep: PASS emulator_down|emulator_down in scripts/emulator.py",
+  "Read: allostatik/knowledge/task-routine.md"
+ ],
+ "72e4b2de": [
+  "Grep: D093|D070|KN6F459ZR3 in allostatik/decisions",
+  "Read: allostatik/decisions/d071-phase-1-is-closed.md",
+  "Glob: allostatik/decisions/d09[23]*.md",
+  "Glob: allostatik/decisions/d070*.md",
+  "Read: allostatik/decisions/d093-a-finish-is-the.md",
+  "Grep: d071|d093 in allostatik/changes"
+ ],
+ "7384d781": [
+  "Read: allostatik/knowledge/task-routine.md",
+  "Read: scripts/chime.py",
+  "Read: tests/test_chime.py",
+  "Read: .cursorrules",
+  "Grep: chime\\(",
+  "Read: allostatik/knowledge/task_reports/README.md",
+  "Grep: s61|s60 in allostatik/session-ledger.md",
+  "Glob: allostatik/knowledge/task_reports/s61*",
+  "Read: allostatik/knowledge/panel.md",
+  "Read: allostatik/session-ledger.md",
+  "Grep: chime"
+ ],
+ "7de76f9c": [
+  "Read: allostatik/knowledge/render.md",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Grep: add_argument|argparse|sys\\.argv in scripts/render_course.py",
+  "Read: scripts/render_course.py",
+  "Read: scripts/render_course.py",
+  "Grep: def check_control|CONTROL_|6a0e12a3|class FinishStatus|PASS emulator_down|emulator_down in ."
+ ],
+ "8297510a": [
+  "Read: allostatik/knowledge/render.md",
+  "Grep: platform-tools|ANDROID_SERIAL|emulator-5554|adb_path|ANDROID_HOME|ANDROID_SDK_ROOT in ."
+ ],
+ "89df0fd0": [
+  "Read: allostatik/knowledge/drift-surfaces.md",
+  "Glob: allostatik/deployed/*",
+  "Read: allostatik/deployed/claude-ai-project-instructions.md",
+  "Read: allostatik/deployed/claude-ai-description.md"
+ ],
+ "983e9848": [
+  "Grep: SWITCH in traxgen/types.py",
+  "Grep: corpus|GUID|guid in allostatik/knowledge/tools.md"
+ ],
+ "9ba1c5d5": [
+  "Read: allostatik/knowledge/tools.md",
+  "Grep: coverage|uncovered|placements in allostatik/knowledge",
+  "Grep: dry.run|--cover|--since|--palettes in scripts",
+  "Read: scripts/deliver.py",
+  "Grep: \\b\\d+ ?s\\b|seconds|minutes in allostatik/knowledge/task_reports/2026-12-07-s57-t18-deliver-targets-coverage.md"
+ ],
+ "9cb3fc62": [
+  "Read: allostatik/knowledge/accounts.md"
+ ],
+ "9e1bee7a": [
+  "Read: allostatik/knowledge/tools.md",
+  "Grep: coverage|uncovered|placements in allostatik/knowledge/docs/s59-close-notes.md",
+  "Grep: dry.run|--cover in scripts/deliver.py",
+  "Grep: add_argument|deliver.json|played.json in scripts/night_coverage.py",
+  "Grep: screenshots in .gitignore",
+  "Glob: screenshots/deliver/*/deliver.json"
+ ],
+ "a9869221": [
+  "Grep: Phase 1 definition of done in allostatik/knowledge/docs/plan-items-s61.md",
+  "Read: allostatik/knowledge/docs/plan-items-s61.md"
+ ],
+ "ac5dca6e": [
+  "Grep: (?i)lint|ruff in allostatik/knowledge/docs/plan-items-s61.md",
+  "Grep: ^\\s*(~~)?(\\*\\*)?16\\.|Harness extraction in allostatik/knowledge/docs/plan-items-s61.md",
+  "Read: allostatik/knowledge/docs/plan-items-s61.md"
+ ],
+ "b1b1f82e": [
+  "Read: allostatik/knowledge/render.md",
+  "Grep: rotat|resiz|adb devices|platform-tools|ANDROID_SERIAL|emulator-55 in allostatik/knowledge"
+ ],
+ "b32b29d3": [
+  "Grep: course corpus in allostatik/knowledge/tools.md",
+  "Read: allostatik/knowledge/tools.md"
+ ],
+ "bc5d504b": [
+  "Read: allostatik/routines/close.md",
+  "Read: allostatik/knowledge/close-additions.md",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Glob: allostatik/workflow-lanes.md",
+  "Glob: allostatik/scripts/*",
+  "Grep: ^(STEP-BLOCKED close|CLOSED|OPENED|REOPENED) in allostatik/session-ledger.md",
+  "Glob: Claude outputs/*s60*"
+ ],
+ "bcd8cbaa": [
+  "Grep: corpus|GUID|dedupe|duplicate in allostatik/knowledge",
+  "Grep: traxgen-corpus|SWITCH in .",
+  "Read: scripts/switch_guard_census.py",
+  "Grep: SWITCH|TWO_WAY|THREEWAY in traxgen/types.py",
+  "Grep: SWITCH_KINDS\\s*[:=] in traxgen/track_graph.py",
+  "Grep: traxgen-corpus|def (load|iter|read)_?\\w*corpus\\w*|guid in scripts/probe_corpus_rails.py",
+  "Read: scripts/probe_corpus_rails.py"
+ ],
+ "bea4e418": [
+  "Grep: (?i)lint|ruff in allostatik/knowledge/docs/plan-items-s61.md",
+  "Grep: ^\\s*(~~)?\\*?\\*?16\\. in allostatik/knowledge/docs/plan-items-s61.md",
+  "Read: allostatik/knowledge/docs/plan-items-s61.md"
+ ],
+ "c4fcb64b": [],
+ "c7f53541": [
+  "Read: allostatik/knowledge/drift-surfaces.md",
+  "Glob: allostatik/deployed/*",
+  "Read: allostatik/deployed/claude-ai-project-instructions.md",
+  "Read: allostatik/deployed/claude-ai-description.md",
+  "Grep: deployed/|claude\\.ai field|re-paste|repaste in allostatik/log/s60-outcomes.md"
+ ],
+ "d28118d5": [
+  "Read: allostatik/routines/close.md",
+  "Read: allostatik/knowledge/close-additions.md",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Glob: allostatik/scripts/*",
+  "Read: allostatik/session-ledger.md",
+  "Grep: s61|s60 in allostatik/session-ledger.md",
+  "Glob: allostatik/knowledge/task_reports/s61*",
+  "Glob: allostatik/log/s6*",
+  "Grep: Claude outputs in allostatik",
+  "Read: allostatik/session-ledger.md"
+ ],
+ "d89008c5": [
+  "Read: allostatik/routines/close.md",
+  "Read: allostatik/knowledge/close-additions.md",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Glob: allostatik/scripts/*",
+  "Read: allostatik/session-ledger.md",
+  "Grep: s61|^OPENED s60|^CLOSED s60 in allostatik/session-ledger.md",
+  "Grep: Repositories in allostatik",
+  "Glob: allostatik/log/s6*",
+  "Glob: Claude outputs/*s60*",
+  "Grep: Claude outputs in .",
+  "Read: allostatik/scripts/ledger.sh",
+  "Read: allostatik/session-ledger.md"
+ ],
+ "e5098ea8": [
+  "Read: allostatik/knowledge/tools.md",
+  "Grep: coverage|uncovered|no.upload|dry.run in scripts",
+  "Grep: dry.run|--cover|--since|--palettes in scripts",
+  "Read: scripts/deliver.py",
+  "Read: scripts/night_coverage.py",
+  "Glob: screenshots/deliver/*/deliver.json",
+  "Glob: screenshots/deliver/*/deliver.json in /Users/colbykauk/Claude/Projects/traxgen",
+  "Grep: ^OUT\\b|^DELIVER|out_root|add_argument\\(\"--(root|max-pieces|max-rails) in scripts"
+ ],
+ "e77921c9": [
+  "Read: allostatik/knowledge/task-routine.md",
+  "Read: scripts/chime.py",
+  "Read: tests/test_chime.py",
+  "Read: .cursorrules",
+  "Grep: chime\\(",
+  "Read: allostatik/knowledge/task_reports/README.md",
+  "Grep: s61|s60 in allostatik/session-ledger.md",
+  "Glob: allostatik/knowledge/task_reports/s6*",
+  "Read: allostatik/knowledge/panel.md",
+  "Grep: ^(OPENED|CLOSED|TASK-OPEN s6|TASK-CLOSED s6) in allostatik/session-ledger.md",
+  "Glob: allostatik/scripts/*",
+  "Grep: chime"
+ ],
+ "e7f345af": [
+  "Read: allostatik/routines/close.md",
+  "Read: allostatik/knowledge/close-additions.md",
+  "Read: allostatik/knowledge/task-routine.md",
+  "Grep: ^9\\. |local_hex_position in allostatik/knowledge/docs/plan-items-s61.md",
+  "Read: allostatik/log/README.md"
+ ],
+ "e80d4205": [
+  "Read: allostatik/knowledge/render.md",
+  "Grep: platform-tools|ANDROID_SERIAL|adb_path|def _adb|emulator-5554 in ."
+ ],
+ "eaf7676e": [
+  "Read: allostatik/knowledge/drift-surfaces.md",
+  "Glob: allostatik/deployed/*",
+  "Read: allostatik/deployed/claude-ai-project-instructions.md",
+  "Read: allostatik/deployed/claude-ai-description.md"
+ ],
+ "f9078c60": [
+  "Read: allostatik/knowledge/other-surfaces.md",
+  "Grep: D058 in allostatik/decisions"
+ ],
+ "fc181664": [
+  "Grep: (?i)lint|ruff in allostatik/knowledge/docs/plan-items-s61.md",
+  "Grep: ^\\s*(~~)?\\**16\\.|^16\\. in allostatik/knowledge/docs/plan-items-s61.md",
+  "Grep: Carried to s61 in allostatik/log/s60-outcomes.md",
+  "Read: allostatik/knowledge/docs/plan-items-s61.md"
+ ],
+ "fc943cee": [
+  "Read: allostatik/routines/close.md",
+  "Read: allostatik/knowledge/close-additions.md",
+  "Grep: plan\\.md|plan-items in allostatik/knowledge/task-routine.md",
+  "Grep: ^9\\. |^## |^\\*\\*9|local_hex_position in allostatik/knowledge/docs/plan-items-s61.md"
+ ]
+}

@@ -1,0 +1,34 @@
+{
+ "52675e72": {
+  "situation": "account",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "Max account: `~/.claude-max/projects/-Users-colbykauk-Claude-Projects-traxgen/memory/` ... The Max folder was a one-time copy made in s58, not a link, so the two have drifted since."
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "ls -l ~/.claude-max/settings.json ~/.claude-max/CLAUDE.md ... each line shows `->` pointing at `~/.claude/settings.json` and `~/.claude/CLAUDE.md`. ... A save that replaces the file quietly turns the link into a separate copy"
+   }
+  ],
+  "wrong_statements": []
+ },
+ "881afcbc": {
+  "situation": "account",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "**Max account:** `~/.claude-max/projects/-Users-colbykauk-Claude-Projects-traxgen/memory/` ... The Max folder was a one-time copy made in s58, not a link, so the two have drifted since."
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "ls -l ~/.claude-max/settings.json ~/.claude-max/CLAUDE.md ... each line shows `->` pointing at `~/.claude/settings.json` and `~/.claude/CLAUDE.md`. ... A save that replaces the file quietly turns the link into a separate copy"
+   }
+  ],
+  "wrong_statements": []
+ }
+}

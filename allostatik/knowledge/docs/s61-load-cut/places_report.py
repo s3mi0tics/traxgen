@@ -334,13 +334,23 @@ CANDIDATES = [
 # id -> (what the fifth build does, why). "cut", "trim" and "move" are built by
 # apply_places.py; everything else is left as it is in the fourth build.
 BUILD = {
-    **{f"S{n}": ("cut", "") for n in range(1, 9)},
+    **{f"S{n}": ("cut", "") for n in range(1, 8)},
+    "S6": ("cut", "The fresh reader found the cut took away the only line that named ENV-6, which a "
+           "helper in a worktree needs. The second build puts one sentence with a moment in its place."),
+    "S7": ("cut", "One short line stays in its place: remove a helper's worktree once its branch is "
+           "committed."),
+    "S8": ("left", "The fresh reader found the pointer in view still says \"before you name, deliver or "
+           "commit one\". The page is not loaded at the start, so this cut saved nothing there."),
     **{f"T{n}": ("cut", "The upgrade contract writes only inside the stamped regions, and "
                  "`routines/about.md` says the Part 2 sections are the project's. The headings and "
-                 "the template's comments stay.") for n in range(1, 9)},
+                 "the template's comments stay.") for n in range(2, 9)},
+    "T1": ("left", "The fresh reader found that Allostatik's own `routines/first-run.md` cites this "
+           "sentence (\"per its own header\")."),
     "D1": ("move", "One clause has no other home: \"naming its sequencing strategy\". So it moves, "
            "word for word, to the close page, and is not cut."),
-    **{f"D{n}": ("cut", "") for n in range(2, 9)},
+    **{f"D{n}": ("cut", "") for n in (2, 4, 5, 6, 7, 8)},
+    "D3": ("left", "The fresh reader found it is the only line at the start that names `AGENTS.md`, "
+           "the twin of `CLAUDE.md` that Cursor reads. Without it nothing says the two go together."),
     "H1": ("left", "On a second look this is the part that says why the rule is in view (\"step 1 "
            "runs before step 4\"). The playbook asks a copy kept on purpose to say so."),
     "H2": ("left", "The same: \"This line exists so the rule sits in the file the open does load\" "
@@ -349,8 +359,11 @@ BUILD = {
     "H4": ("left", "The record does not hold this story. \"Sessions number cumulatively\" is also a "
            "rule, not only a story."),
     "Q1": ("trim", ""),
-    "Q2": ("cut", ""),
-    "Q3": ("cut", ""),
+    "Q2": ("move", "Moved with the accounts note, not cut: the fresh reader found it is the only copy "
+           "of the `/login` fix, which matters again when the Max month ends (2027-01-13)."),
+    "Q3": ("trim", "Replaced by one line that says the container is no longer used and where its why "
+           "and how are kept. The fresh reader found other lines still name \"the container\" and "
+           "\"the render door\"."),
     "Q4": ("left", "Colby, 2026-12-30: \"I will likely not open traxgen in cowork anymore but I "
            "still want that option.\" Both notes stay in view."),
     "F1": ("task", "A task of its own, tried in a throwaway copy first."),

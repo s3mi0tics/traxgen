@@ -32,11 +32,28 @@ ACCOUNTS = "allostatik/knowledge/accounts.md"
 TOOLS = "allostatik/knowledge/tools.md"
 PLAN_PAGE = "allostatik/knowledge/docs/plan-items-s61.md"
 GITIGNORE = ".gitignore"
+R_PAGES = ("allostatik/knowledge/render.md", "allostatik/knowledge/tools.md",
+           "allostatik/knowledge/other-surfaces.md", "allostatik/knowledge/task-routine.md",
+           "allostatik/knowledge/close-additions.md", "allostatik/knowledge/drift-surfaces.md",
+           "allostatik/knowledge/panel.md", "allostatik/knowledge/docs/plan-items-s61.md")
 
-BLOCK = ("S1", "S2", "S3", "S4", "S6", "S7", "S8", "T2", "T3", "T4", "T5", "T6", "T7", "T8",
-         "D2", "D3", "D4", "D5", "D6", "D7", "D8", "Q2", "Q3")
-INLINE = ("S5", "T1", "Q1")
-MOVES = ("D1", "M1", "M2", "M3")
+BLOCK = ("S1", "S2", "S3", "S4", "S6", "S7", "T2", "T3", "T4", "T5", "T6", "T7", "T8",
+         "D2", "D4", "D5", "D6", "D7", "D8", "Q3")
+INLINE = ("S5", "Q1")
+MOVES = ("D1", "M1", "M2", "M3")  # Q2 goes with M2
+
+# A line put in the place of a cut one. The cut lines are still listed as cut.
+IN_PLACE = {
+    "S7": "- Remove a helper agent's worktree (`git worktree remove`) once its branch is committed.",
+    "Q3": ("- **The container and its render door are no longer used** (Colby, 2026-12-30, s61). Renders "
+           "run in Claude Code on this Mac. Why they were built is in D090 and D091, and how they ran is "
+           "in `.devcontainer/README.md`."),
+}
+PAGES_LINE_OLD = "`drift-surfaces.md` and `panel.md`, all in `allostatik/knowledge/`"
+PAGES_LINE_NEW = "`drift-surfaces.md`, `panel.md` and `accounts.md`, all in `allostatik/knowledge/`"
+THREE_OLD = "- **Three pages hold the rest of this file, moved word for word in s61."
+THREE_NEW = "- **Four pages hold the rest of this file, moved word for word in s61."
+FOURTH_BULLET = "  - `allostatik/knowledge/accounts.md`: its moments are in the accounts note below."
 
 MOVED_NOTE = "*Moved word for word from `{src}` in s61 (the fifth build).{extra}*"
 
@@ -46,12 +63,15 @@ PHASE1_IN_VIEW = (
     "definition of done*, word for word. Read them before you answer a question about Phase 1 or "
     "its clauses. **Phase 2's target is the generator** -- see Sequenced work."
 )
+ACCOUNTS_MOMENTS = (
+    "before you change or check a settings file or a login, before you look for or copy memory notes "
+    "or conversation records, before you export a key or token for Claude or run it headless, and "
+    "when someone asks which account a terminal is on"
+)
 ACCOUNTS_IN_VIEW = (
     "  - **The alias, the linked settings file, where the memory notes and conversation records sit, "
-    "and what overrides a login are in `allostatik/knowledge/accounts.md`, moved word for word in "
-    "s61. Read it before you change or check a settings file or a login, before you look for or "
-    "copy memory notes or conversation records, and when someone asks which account a terminal is "
-    "on.**"
+    "what overrides a login, and the `/login` fix are in `allostatik/knowledge/accounts.md`, moved "
+    f"word for word in s61. Read it {ACCOUNTS_MOMENTS}.**"
 )
 CORPUS_IN_VIEW = (
     "- **The course corpus lives at `~/Claude/Projects/traxgen-corpus/`**, outside the repo. What "
@@ -61,17 +81,24 @@ CORPUS_IN_VIEW = (
 )
 ACCOUNTS_HEAD = (
     "# traxgen: the two Claude accounts on this Mac\n\n"
-    "**Read this before you change or check a settings file or a login, before you look for or "
-    "copy memory notes or conversation records, and when someone asks which account a terminal is "
-    "on.**\n\n"
+    f"**Read this {ACCOUNTS_MOMENTS}.**\n\n"
     "Moved word for word from `allostatik/knowledge/environment.md` in s61's load cut (the fifth "
     "build, 2026-12-30). It is not loaded at the start. New entries of this kind go here. The "
-    "note's last bullet, on usage limits, stays in `environment.md`.\n\n"
+    "note's last bullet, on usage limits, stays in `environment.md`.{cut_note}\n\n"
+    "{settled_note}"
     "Like `environment.md`, only the session close writes this page.\n\n"
     "## From `environment.md`\n\n"
 )
+ACCOUNTS_CUT_NOTE = (" One bullet was cut, not moved: a flag for `night_tokens`, which the script has "
+                     "set by itself since s59.")
+ACCOUNTS_SETTLED_NOTE = (
+    "The bullet *Open at s58's close* was settled on 2026-12-30 (Colby, s61): the Max folder is "
+    "signed in to the Max account, and pstack is loaded there. It stays for the `/login` fix it "
+    "names.\n\n"
+)
 ENV6_OLD = "Its ENV-6 corrects the gotcha below about agent shells; its ENV-4 says how to read `deliver.json`."
-ENV6_NEW = "Its ENV-4 says how to read `deliver.json`."
+ENV6_NEW = ("**Read its ENV-5 and ENV-6 before you work in a git worktree, or brief a helper agent that "
+            "will.** Its ENV-4 says how to read `deliver.json`.")
 IGNORE_LINES = (
     "\n# Agent worktrees (s61): without this line `task_check` counts them as changed files.\n"
     ".claude/worktrees/\n"
@@ -179,7 +206,11 @@ def main() -> None:
         i, j = find(text, start, end, cid)
         log["cut"].append({"id": cid, "name": names[cid], "file": name,
                            "bytes": len(text[i:j].encode()), "lines": whole_lines(text, i, j)})
-        tree.put(name, cut_block(text, i, j, cid))
+        if cid in IN_PLACE:
+            tree.put(name, text[:i] + IN_PLACE[cid] + text[j:])
+            log["added"].append({"id": cid, "file": name, "text": IN_PLACE[cid]})
+        else:
+            tree.put(name, cut_block(text, i, j, cid))
 
     for cid in INLINE:
         if cid not in wanted:
@@ -205,7 +236,8 @@ def main() -> None:
         text = text.replace(ENV6_OLD, ENV6_NEW)
         log["changed"].append({"id": "S6", "name": "The pointer that named the gotcha S6 cut", "file": E,
                                "bytes": len(ENV6_OLD) - len(ENV6_NEW),
-                               "took_out": "Its ENV-6 corrects the gotcha below about agent shells; (and \"its\" becomes \"Its\")",
+                               "took_out": "Its ENV-6 corrects the gotcha below about agent shells; (and \"its\" becomes \"Its\"). "
+                                           "Put in: " + ENV6_NEW.split(" Its ENV-4")[0],
                                "old": old_line.strip(), "new": text[a:text.find("\n", a)].strip()})
         tree.put(E, text)
 
@@ -246,15 +278,33 @@ def main() -> None:
         h0, h1 = find(text, "- **Two Claude accounts on this Mac, one per terminal (s58).**",
                       "(Claude Max) from s59.", "M2 head")
         head = text[h0:h1]
-        i, j = find(text, "  - `claude-max` is an alias in `~/.zshrc`", "neither is set (checked 2026-12-15).", "M2")
+        with_login = "Q2" in wanted and "  - **Open at s58's close:**" in text
+        i, j = find(text, "  - `claude-max` is an alias in `~/.zshrc`",
+                    "was not confirmed." if with_login else "neither is set (checked 2026-12-15).", "M2")
         words = text[i:j]
         if "  - Max usage:" in words:
             sys.exit("M2: the usage bullet must stay in view")
-        tree.put(E, text[:i] + ACCOUNTS_IN_VIEW + text[j:])
-        tree.put(ACCOUNTS, ACCOUNTS_HEAD + head + "\n" + words + "\n")
+        text = text[:i] + ACCOUNTS_IN_VIEW + text[j:]
+        if text.count(THREE_OLD) != 1:
+            sys.exit("M2: the line that counts the pages is not there once")
+        text = text.replace(THREE_OLD, THREE_NEW)
+        k = text.index("  - `allostatik/knowledge/other-surfaces.md`:")
+        k = text.index("\n", k)
+        text = text[:k] + "\n" + FOURTH_BULLET + text[k:]
+        tree.put(E, text)
+        log["changed"].append({"id": "M2", "name": "The line that counts the pages", "file": E, "bytes": -1 - len(FOURTH_BULLET),
+                               "took_out": "\"Three\" became \"Four\", and one bullet was added: " + FOURTH_BULLET.strip(),
+                               "old": THREE_OLD + " Open each at its moment. New entries of these kinds go to the pages, not here:**",
+                               "new": THREE_NEW + " Open each at its moment. New entries of these kinds go to the pages, not here:**"})
+        page_head = ACCOUNTS_HEAD.format(cut_note=ACCOUNTS_CUT_NOTE if "S2" in wanted else "",
+                                         settled_note=ACCOUNTS_SETTLED_NOTE if with_login else "")
+        tree.put(ACCOUNTS, page_head + head + "\n" + words + "\n")
+        for page in R_PAGES:
+            if PAGES_LINE_OLD in tree.get(page):
+                tree.put(page, tree.get(page).replace(PAGES_LINE_OLD, PAGES_LINE_NEW))
         log["moved"].append({"id": "M2", "name": names["M2"], "from": E, "to": ACCOUNTS,
                              "bytes": len(words.encode()) - len(ACCOUNTS_IN_VIEW.encode()),
-                             "new_in_view": ACCOUNTS_IN_VIEW.strip(), "new_on_page": ACCOUNTS_HEAD.strip()})
+                             "new_in_view": ACCOUNTS_IN_VIEW.strip(), "new_on_page": page_head.strip()})
 
     if "M3" in wanted:
         (name, start, end), = spans["M3"]
@@ -294,7 +344,7 @@ def report(log: dict, before: dict[str, int], after: dict[str, int]) -> None:
     for c in log["cut"]:
         out.append(f"| {c['id']} | {c['name']} | `{c['file']}` | {c['bytes']:,} |")
     out.append("\n## Lines changed\n")
-    out.append("Each is a line that lost some words. Nothing was reworded, but for one capital letter in S6's.\n")
+    out.append("Each is a line that lost some words. Two of them also gained words, which are shown.\n")
     for c in log["changed"]:
         out.append(f"### {c['id']}. {c['name']} (`{c['file']}`)\n")
         out.append("Taken out:\n\n````text\n" + c["took_out"] + "\n````\n")

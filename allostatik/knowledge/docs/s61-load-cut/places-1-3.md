@@ -105,7 +105,7 @@ s58's close moved this file's old order lines (s40 to s57) to `log.md`'s s58 ent
 - **File:** `allostatik/knowledge/environment.md`
 - **Size:** 310 bytes
 - **Why:** `knowledge/docs/s59-close-notes.md`, ENV-6, says this gotcha is out of date: joined commands, pipes, redirects and heredocs ran in seven s59 tasks, and only a `cd ... &&` chain was refused, once. The line in view still says the opposite, and the note that corrects it is not loaded.
-- **Second look (s61-t3):** cut in the fifth build.
+- **Second look (s61-t3):** cut in the fifth build. The fresh reader found the cut took away the only line that named ENV-6, which a helper in a worktree needs. The second build puts one sentence with a moment in its place.
 - **What does its job afterwards:** ENV-6. If you want one line in view, it should be the corrected one.
 - **Its words:**
 
@@ -119,7 +119,7 @@ s58's close moved this file's old order lines (s40 to s57) to `log.md`'s s58 ent
 - **File:** `allostatik/knowledge/environment.md`
 - **Size:** 328 bytes
 - **Why:** Git can do this by itself with one line, `.claude/worktrees/`, in the committed `.gitignore`. Today that line sits only in this checkout's `.git/info/exclude`, which a new clone does not get, so the rule has to be remembered. (This is a "fire": the tool does it.)
-- **Second look (s61-t3):** cut in the fifth build.
+- **Second look (s61-t3):** cut in the fifth build. One short line stays in its place: remove a helper's worktree once its branch is committed.
 - **What does its job afterwards:** `.gitignore`. "Remove them once their branches are committed" is housekeeping the ignore line does not do; it could stay as one short line.
 - **Its words:**
 
@@ -134,7 +134,7 @@ s58's close moved this file's old order lines (s40 to s57) to `log.md`'s s58 ent
 - **File:** `allostatik/knowledge/close-additions.md`
 - **Size:** 212 bytes (not counted in the totals)
 - **Why:** `.gitignore` line 61 already ignores `Claude outputs/`, so git will not add a handoff unless forced.
-- **Second look (s61-t3):** cut in the fifth build.
+- **Second look (s61-t3):** left as it is. The fresh reader found the pointer in view still says "before you name, deliver or commit one". The page is not loaded at the start, so this cut saved nothing there.
 - **What does its job afterwards:** `.gitignore`.
 - **Its words:**
 
@@ -153,7 +153,7 @@ This text came with the template. It tells the person filling in a section what 
 - **File:** `allostatik/workflow.md`
 - **Size:** 197 bytes
 - **Why:** Addressed to the person setting the project up.
-- **Second look (s61-t3):** cut in the fifth build. The upgrade contract writes only inside the stamped regions, and `routines/about.md` says the Part 2 sections are the project's. The headings and the template's comments stay.
+- **Second look (s61-t3):** left as it is. The fresh reader found that Allostatik's own `routines/first-run.md` cites this sentence ("per its own header").
 - **What does its job afterwards:** Nothing.
 - **Its words:**
 
@@ -326,7 +326,7 @@ Session log → `allostatik/log/`, one file per entry (moved out of this file s3
 - **File:** `CLAUDE.md`
 - **Size:** 259 bytes
 - **Why:** It explains why the file is short. No step depends on it.
-- **Second look (s61-t3):** cut in the fifth build.
+- **Second look (s61-t3):** left as it is. The fresh reader found it is the only line at the start that names `AGENTS.md`, the twin of `CLAUDE.md` that Cursor reads. Without it nothing says the two go together.
 - **What does its job afterwards:** Nothing.
 - **Its words:**
 
@@ -493,7 +493,7 @@ Being mid-course is not a reason to reach for browser automation:
 - **File:** `allostatik/knowledge/environment.md`
 - **Size:** 279 bytes
 - **Why:** This session runs from the Max folder with pstack loaded, so the plugin half is settled. Colby, 2026-12-30: "I am signed into the max account on this session"; his `/status` showed a Claude Max login.
-- **Second look (s61-t3):** cut in the fifth build.
+- **Second look (s61-t3):** moved in the fifth build. Moved with the accounts note, not cut: the fresh reader found it is the only copy of the `/login` fix, which matters again when the Max month ends (2027-01-13).
 - **What does its job afterwards:** Nothing is needed.
 - **Its words:**
 
@@ -507,7 +507,7 @@ Being mid-course is not a reason to reach for browser automation:
 - **File:** `allostatik/knowledge/environment.md`
 - **Size:** 630 bytes
 - **Why:** The same file says further down that Claude Code on this Mac renders in-session (s41). Colby, 2026-12-30: "I don think I need the container anymore. too complicated to try and run the emulator". Retiring it for good is more than this note: decisions D090 and D091, `.devcontainer/`, `scripts/render_door.py`, three deny rules and two folders on the Mac. That is a plan item of its own.
-- **Second look (s61-t3):** cut in the fifth build.
+- **Second look (s61-t3):** trimmed in the fifth build. Replaced by one line that says the container is no longer used and where its why and how are kept. The fresh reader found other lines still name "the container" and "the render door".
 - **What does its job afterwards:** D090 and D091 hold the why; `.devcontainer/README.md` holds the how.
 - **Its words:**
 

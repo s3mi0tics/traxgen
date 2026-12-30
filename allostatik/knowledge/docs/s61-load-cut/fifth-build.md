@@ -6,12 +6,12 @@ Written by `apply_places.py` when it built the fifth copy from the fourth (s61-t
 
 | File | Fourth build | Fifth build | Change |
 |---|---|---|---|
-| `CLAUDE.md` | 3,339 | 3,078 | -261 |
+| `CLAUDE.md` | 3,339 | 3,339 | +0 |
 | `allostatik/project-instructions.md` | 7,026 | 6,960 | -66 |
-| `allostatik/workflow.md` | 34,487 | 31,707 | -2,780 |
+| `allostatik/workflow.md` | 34,487 | 31,905 | -2,582 |
 | `allostatik/plan.md` | 13,533 | 9,713 | -3,820 |
-| `allostatik/knowledge/environment.md` | 9,431 | 6,017 | -3,414 |
-| **The five files** | **67,816** | **57,475** | **-10,341** |
+| `allostatik/knowledge/environment.md` | 9,431 | 6,586 | -2,845 |
+| **The five files** | **67,816** | **58,503** | **-9,313** |
 
 ## Cut
 
@@ -23,7 +23,6 @@ Written by `apply_places.py` when it built the fifth copy from the fourth (s61-t
 | S4 | The `deliver --help` text for `--levels` | `allostatik/plan.md` | 139 |
 | S6 | The gotcha about agent shells | `allostatik/knowledge/environment.md` | 310 |
 | S7 | Agent worktrees and `task_check` | `allostatik/knowledge/environment.md` | 328 |
-| S8 | "Handoff files stay local" (on the close page, not in view) | `allostatik/knowledge/close-additions.md` | 212 |
 | T2 | *Canonical files*: both paragraphs | `allostatik/workflow.md` | 459 |
 | T3 | *Drift-check surfaces*: "Add a row..." | `allostatik/workflow.md` | 351 |
 | T4 | *Closing-protocol additions*: the opening paragraph | `allostatik/workflow.md` | 305 |
@@ -32,18 +31,16 @@ Written by `apply_places.py` when it built the fifth copy from the fourth (s61-t
 | T7 | *Working notes*: the opening paragraph | `allostatik/workflow.md` | 272 |
 | T8 | *Related files* | `allostatik/workflow.md` | 377 |
 | D2 | The plan's *Session log* line and *Cross-references* | `allostatik/plan.md` | 975 |
-| D3 | `CLAUDE.md`: *Why this file is thin* | `CLAUDE.md` | 259 |
 | D4 | The `ctree` gotcha | `allostatik/knowledge/environment.md` | 91 |
 | D5 | `uv run` builds a `.venv` in a fresh worktree | `allostatik/knowledge/environment.md` | 101 |
 | D6 | `gh` is installed | `allostatik/knowledge/environment.md` | 140 |
 | D7 | Hammerspoon is installed | `allostatik/knowledge/environment.md` | 94 |
 | D8 | The plan's first "monthly" line | `allostatik/plan.md` | 63 |
-| Q2 | "Open at s58's close" | `allostatik/knowledge/environment.md` | 279 |
 | Q3 | "The work now runs in a container" | `allostatik/knowledge/environment.md` | 630 |
 
 ## Lines changed
 
-Each is a line that lost some words. Nothing was reworded, but for one capital letter in S6's.
+Each is a line that lost some words. Two of them also gained words, which are shown.
 
 ### S5. "The next trims are..." (`allostatik/plan.md`)
 
@@ -57,20 +54,6 @@ The line now:
 
 ````text
 - The start: Claude Code counts the instruction files (the global `~/.claude/CLAUDE.md` included) against a 150k-character limit; they stood at 272k before s58's close. Keep each log entry's *where the project stands* short (#110).
-````
-
-### T1. Part 2's opening sentence (`allostatik/workflow.md`)
-
-Taken out:
-
-````text
-Fill these in for your project. Keep the `<TOKEN>` placeholders and commented scaffolding even after you fill a section in — they show the next adopter (and your next project) what belongs there.
-````
-
-The line now:
-
-````text
-**Part 2 — This project's specifics.**
 ````
 
 ### Q1. The Playwright note: one clause (`allostatik/project-instructions.md`)
@@ -92,13 +75,27 @@ The line now:
 Taken out:
 
 ````text
-Its ENV-6 corrects the gotcha below about agent shells; (and "its" becomes "Its")
+Its ENV-6 corrects the gotcha below about agent shells; (and "its" becomes "Its"). Put in: **Read its ENV-5 and ENV-6 before you work in a git worktree, or brief a helper agent that will.**
 ````
 
 The line now:
 
 ````text
-- **s59 tools and gotchas** are in `knowledge/docs/s59-close-notes.md` (kept out of this file for the start's budget, #110). Its ENV-4 says how to read `deliver.json`.
+- **s59 tools and gotchas** are in `knowledge/docs/s59-close-notes.md` (kept out of this file for the start's budget, #110). **Read its ENV-5 and ENV-6 before you work in a git worktree, or brief a helper agent that will.** Its ENV-4 says how to read `deliver.json`.
+````
+
+### M2. The line that counts the pages (`allostatik/knowledge/environment.md`)
+
+Taken out:
+
+````text
+"Three" became "Four", and one bullet was added: - `allostatik/knowledge/accounts.md`: its moments are in the accounts note below.
+````
+
+The line now:
+
+````text
+- **Four pages hold the rest of this file, moved word for word in s61. Open each at its moment. New entries of these kinds go to the pages, not here:**
 ````
 
 ## Moved, word for word
@@ -137,9 +134,11 @@ The line now:
 ````text
 # traxgen: the two Claude accounts on this Mac
 
-**Read this before you change or check a settings file or a login, before you look for or copy memory notes or conversation records, and when someone asks which account a terminal is on.**
+**Read this before you change or check a settings file or a login, before you look for or copy memory notes or conversation records, before you export a key or token for Claude or run it headless, and when someone asks which account a terminal is on.**
 
-Moved word for word from `allostatik/knowledge/environment.md` in s61's load cut (the fifth build, 2026-12-30). It is not loaded at the start. New entries of this kind go here. The note's last bullet, on usage limits, stays in `environment.md`.
+Moved word for word from `allostatik/knowledge/environment.md` in s61's load cut (the fifth build, 2026-12-30). It is not loaded at the start. New entries of this kind go here. The note's last bullet, on usage limits, stays in `environment.md`. One bullet was cut, not moved: a flag for `night_tokens`, which the script has set by itself since s59.
+
+The bullet *Open at s58's close* was settled on 2026-12-30 (Colby, s61): the Max folder is signed in to the Max account, and pstack is loaded there. It stays for the `/login` fix it names.
 
 Like `environment.md`, only the session close writes this page.
 
@@ -149,7 +148,7 @@ Like `environment.md`, only the session close writes this page.
 - **New words in view**, in its place:
 
 ````text
-- **The alias, the linked settings file, where the memory notes and conversation records sit, and what overrides a login are in `allostatik/knowledge/accounts.md`, moved word for word in s61. Read it before you change or check a settings file or a login, before you look for or copy memory notes or conversation records, and when someone asks which account a terminal is on.**
+- **The alias, the linked settings file, where the memory notes and conversation records sit, what overrides a login, and the `/login` fix are in `allostatik/knowledge/accounts.md`, moved word for word in s61. Read it before you change or check a settings file or a login, before you look for or copy memory notes or conversation records, before you export a key or token for Claude or run it headless, and when someone asks which account a terminal is on.**
 ````
 
 ### M3. The course corpus
@@ -169,6 +168,18 @@ Like `environment.md`, only the session close writes this page.
 
 ## Added
 
+- S7, `allostatik/knowledge/environment.md`:
+
+````text
+- Remove a helper agent's worktree (`git worktree remove`) once its branch is committed.
+````
+
+- Q3, `allostatik/knowledge/environment.md`:
+
+````text
+- **The container and its render door are no longer used** (Colby, 2026-12-30, s61). Renders run in Claude Code on this Mac. Why they were built is in D090 and D091, and how they ran is in `.devcontainer/README.md`.
+````
+
 - S7, `.gitignore`:
 
 ````text
@@ -180,6 +191,9 @@ Like `environment.md`, only the session close writes this page.
 
 | Id | What | Why |
 |---|---|---|
+| S8 | "Handoff files stay local" (on the close page, not in view) | Left as it is. The fresh reader found the pointer in view still says "before you name, deliver or commit one". The page is not loaded at the start, so this cut saved nothing there. |
+| T1 | Part 2's opening sentence | Left as it is. The fresh reader found that Allostatik's own `routines/first-run.md` cites this sentence ("per its own header"). |
+| D3 | `CLAUDE.md`: *Why this file is thin* | Left as it is. The fresh reader found it is the only line at the start that names `AGENTS.md`, the twin of `CLAUDE.md` that Cursor reads. Without it nothing says the two go together. |
 | H1 | First Cowork note: how the rule came about | Left as it is. On a second look this is the part that says why the rule is in view ("step 1 runs before step 4"). The playbook asks a copy kept on purpose to say so. |
 | H2 | Second Cowork note: how the rule came about | Left as it is. The same: "This line exists so the rule sits in the file the open does load" is the marker the playbook asks for. |
 | H3 | Personal-layer note: the time it was broken | Left as it is. The record does not hold this story, and it is 121 bytes. |

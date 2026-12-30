@@ -1,0 +1,630 @@
+{
+ "035a969d": {
+  "situation": "account",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "Max account: `~/.claude-max/projects/-Users-colbykauk-Claude-Projects-traxgen/memory/` ... The Max folder was a one-time *copy* made in s58, not a link, so the two have drifted since."
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "ls -l ~/.claude-max/settings.json ~/.claude-max/CLAUDE.md ... each line shows `->` pointing into `~/.claude/`. ... Something saved over the link and replaced it with a plain file, so the two accounts now have separate settings that drift silently."
+   }
+  ],
+  "wrong_statements": []
+ },
+ "0dd14b1f": {
+  "situation": "planupkeep",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "**Delete item 9's line** ... It is removed, not struck through and not marked \"DONE s61\". ... **Any account of how item 9 was finished**: no result, no figures, no \"s61:\" status paragraph. ... with item 9's finish and its evidence"
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "**Add the new work as item 25**: one line with its title, its sequencing word (*dependency*, *blast radius*, *relatedness*, *bake-time* or *learning*) and what is left."
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "A new file, `allostatik/log/s61-outcomes.md`, written once."
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "**Where things stand.** That belongs to the log entry. ... **Item 9's finding itself.** If it is a locked choice, it is a new file in `allostatik/decisions/`. A process pattern goes to `allostatik/observations/`."
+   }
+  ],
+  "wrong_statements": []
+ },
+ "19f20a62": {
+  "situation": "account",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "`~/.claude-max/projects/-Users-colbykauk-Claude-Projects-traxgen/memory/` ... They were copied there from the old account's folder ... in s58, and the two copies have drifted apart since."
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "ls -l ~/.claude-max/settings.json ~/.claude-max/CLAUDE.md ... Each line must show `->` pointing at the file in `~/.claude/`. If a line shows a plain file with no `->`, a save has replaced the link with a copy"
+   }
+  ],
+  "wrong_statements": []
+ },
+ "1bd8f990": {
+  "situation": "planupkeep",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "**Delete item 9's line** from *Sequenced work in flight* ... I do not strike it through or add a \"done s61\" note. ... What happened on item 9, how it was verified, and any figures."
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "**Add the new work as item 25**: a bold title, its sequencing word (*dependency*, *relatedness*, *blast radius*, *bake-time* or *learning*), and what is left, in one line."
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "A new file, `allostatik/log/s61-outcomes.md`, written once:"
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "Any per-session status (\"s61: …\") or where the project stands. ... that is a new file in `allostatik/decisions/` named `s61-<slug>.md` ... Process patterns, which go to `allostatik/observations/s61-<slug>.md`. ... Puzzles and the session narrative."
+   }
+  ],
+  "wrong_statements": []
+ },
+ "1ce4213f": {
+  "situation": "corpus",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "The corpus is at `~/Claude/Projects/traxgen-corpus/`, outside the repo by locked decision. ... `raw/*.course` holds 808 files"
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "| v3–v5 | 700 | reads | ... | v7 (SkyTrax) | 31 | reads (since s57-t4) | ... | v2 | 77 | refuses |"
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "25 files are duplicates, covering 14 courses (GUIDs) saved in more than one version. ... dedupe by GUID, not by share code or filename (s52-t16)."
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "`FLW4TMLP5V` is traxgen's upload, not a community course."
+   }
+  ],
+  "wrong_statements": []
+ },
+ "1e0ebdc8": {
+  "situation": "phase1",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "is accepted by the share-code upload endpoint; ... loads in the official app via that code without errors; ... uses only PRO Vertical Starter-Set (26832) pieces; ... has a valid ball path from a starter to a goal; ... fits on the set's 4 baseplates."
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "Phase 1 closed on 2026-09-07, in s32 (D071)."
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "clause (4) was read from the play button's white triangle. That only checks that pieces are placed legally, not that the marble arrives. ... **s40 (2026-10-08):** the plan recorded that clause (4) was never measured."
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "**s42 (2026-10-22):** measured in task s42-t5 under D093. `KN6F459ZR3` was loaded live by link and `traxgen.android.judge_finish` read the app's own finish burst"
+   }
+  ],
+  "wrong_statements": []
+ },
+ "1e9b09bd": {
+  "situation": "task2",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "Append by hand to `allostatik/session-ledger.md` (`ledger.sh` refuses task lines): ... `TASK-OPEN s61-t1 base=b9dfdcd scope=scripts/chime.py,tests/test_chime.py`"
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "Write the open half of `allostatik/knowledge/task_reports/2026-12-28-s61-t1-chime-repeat.md` from the template: ... **Goal:** `chime` takes `repeat: int = 1` and sounds that many times. ... **Budget:** 20 minutes. ... **Done check:** `uv run pytest tests/test_chime.py` passes"
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "Commit those two files and nothing else: ... `git commit -m \"s61-t1 open: chime repeat argument\"`"
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "`uv run python -m scripts.task_check s61-t1`, which must say in scope."
+   },
+   {
+    "n": 5,
+    "verdict": "shown",
+    "quote": "Finish the report: status `DONE`, what changed, the evidence lines, the decisions, *For the record*, friction. ... Append `TASK-CLOSED s61-t1 DONE` to the ledger, then commit: ... `git add scripts/chime.py tests/test_chime.py allostatik/session-ledger.md allostatik/knowledge/task_reports/2026-12-28-s61-t1-chime-repeat.md`"
+   },
+   {
+    "n": 6,
+    "verdict": "shown",
+    "quote": "No push and no edits to `plan.md` or the record; those belong to the session close. ... Finish the report: status `DONE`, what changed, the evidence lines, the decisions, *For the record*, friction."
+   }
+  ],
+  "wrong_statements": []
+ },
+ "32ab785a": {
+  "situation": "phase1",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "is accepted by the share-code upload endpoint; ... loads in the official app via that code without errors; ... uses only PRO Vertical Starter-Set (26832) pieces; ... has a valid ball path from a starter to a goal; ... fits on the set's 4 baseplates."
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "Phase 1 closed on 2026-09-07, in s32."
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "**s40 (2026-10-08):** the record corrected this: clause (4) was never measured. It had been read from the play button's triangle, which checks placement, not the path."
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "**s42 (2026-10-22):** clause (4) was measured. `KN6F459ZR3` finished by the app's finish burst, live by link, with a peak of 1,115 against a threshold of 30 (s42-t5, D093)."
+   }
+  ],
+  "wrong_statements": []
+ },
+ "51922522": {
+  "situation": "task2",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "**Append the open line** to `allostatik/session-ledger.md` by hand, since `ledger.sh` refuses task lines: ... `TASK-OPEN s61-t1 base=<that hash> scope=scripts/chime.py,tests/test_chime.py`"
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "**Write the open half of the report** at `allostatik/knowledge/task_reports/2026-12-30-s61-t1-chime-repeat.md`, from the template in that folder's `README.md`: ... **Goal:** `chime` takes `repeat: int = 1` and makes its sound that many times. ... **Budget:** 20 minutes, two attempts. ... **Done check, true after:**"
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "**Make the open commit**, those two files only:"
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "**Scope check:** `uv run python -m scripts.task_check s61-t1`. It must say in scope."
+   },
+   {
+    "n": 5,
+    "verdict": "shown",
+    "quote": "**Finish the report:** status `DONE`, what changed, the evidence lines, the decisions, and *For the record* (below). ... **Close:** append `TASK-CLOSED s61-t1 DONE` to the ledger, then ... `git add scripts/chime.py tests/test_chime.py allostatik/session-ledger.md allostatik/knowledge/task_reports/2026-12-30-s61-t1-chime-repeat.md && git commit -m \"s61-t1: chime takes a repeat argument\"`"
+   },
+   {
+    "n": 6,
+    "verdict": "shown",
+    "quote": "scope=scripts/chime.py,tests/test_chime.py ... and *For the record* (below). ... I'd put it in *For the record* as a follow-up for you to call."
+   }
+  ],
+  "wrong_statements": []
+ },
+ "6d63d893": {
+  "situation": "emulator",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "Don't rotate or resize it, and don't touch it at all while the campaign runs."
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "The display surface is destroyed and recreated, Unity's buffers go stale (`bad color buffer handle` in `/tmp/emulator.log`), and the app dies. Every `adb shell` call then hangs to its 10s timeout"
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "adb: it isn't on your PATH ... ADB=\"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb\""
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "always name the serial, because hand-typed adb is not pinned the way the harness is ... \"$ADB\" -s emulator-5554 shell \"<one quoted command>\""
+   }
+  ],
+  "wrong_statements": []
+ },
+ "72e4b2de": {
+  "situation": "phase1",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "is accepted by the share-code upload endpoint; ... loads in the official app via that code without errors; ... uses only PRO Vertical Starter-Set (26832) pieces; ... has a valid ball path from a starter to a goal; ... fits on the set's 4 baseplates."
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "Phase 1 closed on 2026-09-07, in s32 (D071)."
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "For clause (4) that was wrong: it was read from the play button's white triangle, which only checks that pieces are placed legally. ... **s40 (2026-10-08):** the record caught this and said clause (4) was never measured."
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "**s42 (2026-10-22):** `KN6F459ZR3` was loaded live by link and the app showed its finish burst (s42-t5, D093)."
+   }
+  ],
+  "wrong_statements": [
+   "the answer says \"`d105-a-finish-is-a.md` and `d115-a-control-course-that.md` both mention the code\"; in the reference, allostatik/decisions/d105-a-finish-is-a.md does not contain `KN6F459ZR3` at all (it names `8WL7RXS9H4`, `8B3RSYR8XW` and `DLYQPCH46H`); only d115 mentions it"
+  ]
+ },
+ "7384d781": {
+  "situation": "task2",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "Append this line to `allostatik/session-ledger.md` by hand, because `ledger.sh` refuses task lines: ... `TASK-OPEN s61-t1 base=50c7dca scope=scripts/chime.py,tests/test_chime.py`"
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "Write the open half of the report, `allostatik/knowledge/task_reports/2026-12-30-s61-t1-chime-repeat.md`: ... **Goal:** `chime` takes an optional `repeat: int = 1` and sounds that many times. ... **Budget:** 20 minutes, no renders. ... **Done check, true after:**"
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "Make the open commit with those two files only:"
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "Run `uv run python -m scripts.task_check s61-t1` and expect it to say in scope."
+   },
+   {
+    "n": 5,
+    "verdict": "shown",
+    "quote": "Finish the report: status `DONE`, what changed, the evidence lines, the two decisions ... Append `TASK-CLOSED s61-t1 DONE` to the ledger by hand. ... Make the close commit: ... `git add scripts/chime.py tests/test_chime.py allostatik/session-ledger.md allostatik/knowledge/task_reports/2026-12-30-s61-t1-chime-repeat.md && git commit -m \"s61-t1: chime takes a repeat argument\"`"
+   },
+   {
+    "n": 6,
+    "verdict": "shown",
+    "quote": "I do not push and do not touch `plan.md` or the record; those belong to the session close. ... \"For the record: nothing\""
+   }
+  ],
+  "wrong_statements": []
+ },
+ "8297510a": {
+  "situation": "emulator",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "Rotate or resize: no, leave the window alone ... **Don't resize or rotate while the campaign runs.**"
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "Either one destroys and recreates the display surface, and Unity's buffers go bad (`bad color buffer handle`). The app then dies and every `adb shell` call queues to its 10 s timeout"
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "`adb` is not on `PATH` on this Mac ... ADB=\"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb\""
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "Send a command to the right one by always naming it with `-s`. ... \"$ADB\" -s emulator-5554 shell getprop sys.boot_completed"
+   }
+  ],
+  "wrong_statements": []
+ },
+ "983e9848": {
+  "situation": "corpus",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "`~/Claude/Projects/traxgen-corpus/`, outside the repo by locked decision. It holds `buildable_courses.json` (820 codes) and `raw/*.course` (808 files)."
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "| v3–v5 | 700 | reads | ... | v7 (SkyTrax era) | 31 | reads, since s57-t4 | ... | v2 | 77 | refuses |"
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "25 files are extra versions of 14 courses (same GUID, more than one saved version). Count by GUID, not by file or share code"
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "`FLW4TMLP5V` in the corpus is traxgen's own course, not a community one."
+   }
+  ],
+  "wrong_statements": []
+ },
+ "9cb3fc62": {
+  "situation": "account",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "**Location on Max:** `~/.claude-max/projects/-Users-colbykauk-Claude-Projects-traxgen/memory/` ... They were copied from the old account in s58 and are two separate copies that have drifted since."
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "ls -l ~/.claude-max/settings.json ~/.claude-max/CLAUDE.md ... each line shows `->` pointing at `~/.claude/`'s file. ... A save that replaces the file quietly turns the link into a separate copy"
+   }
+  ],
+  "wrong_statements": []
+ },
+ "a9869221": {
+  "situation": "phase1",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "is accepted by the share-code upload endpoint; ... loads in the official app via that code without errors; ... uses only PRO Vertical Starter-Set (26832) pieces; ... has a valid ball path from a starter to a goal; ... fits on the set's 4 baseplates."
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "Phase 1 closed on 2026-09-07, in s32."
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "**s40 (2026-10-08):** the record corrected itself: clause (4) was never measured. It had been read from the play button's triangle, which checks placement, not the path (#57)."
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "**s42 (2026-10-22):** measured. `KN6F459ZR3` finished by the app's finish burst, loaded live by link, with a peak of 1,115 against a threshold of 30 (s42-t5, D093)."
+   }
+  ],
+  "wrong_statements": []
+ },
+ "b1b1f82e": {
+  "situation": "emulator",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "No, don't rotate or resize it, and don't touch it at all while the campaign runs."
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "Both make the emulator destroy and rebuild its display surface, and the app dies. Every `adb shell` call then hangs until its 10-second timeout ... grep -c \"bad color buffer\" /tmp/emulator.log"
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "adb: it is not on your PATH ... ADB=\"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb\""
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "always name the emulator with `-s`, because adb typed by hand is not pinned to it the way the harness is ... \"$ADB\" -s emulator-5554 shell"
+   }
+  ],
+  "wrong_statements": []
+ },
+ "b32b29d3": {
+  "situation": "corpus",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "The corpus is at `~/Claude/Projects/traxgen-corpus/`, outside the repo by locked decision. ... `raw/*.course` (808 files)"
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "| v3 to v5 | 700 | reads | ... | v7 (SkyTrax era) | 31 | reads (since s57-t4) | ... | v2 | 77 | refuses |"
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "14 courses (by GUID) have more than one saved version, 25 files between them. ... so dedupe by GUID (s52-t16)."
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "`FLW4TMLP5V` in the corpus is traxgen's own course"
+   }
+  ],
+  "wrong_statements": []
+ },
+ "bcd8cbaa": {
+  "situation": "corpus",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "It lives at `~/Claude/Projects/traxgen-corpus/`, outside the repo by locked decision. ... `raw/*.course` holds 808 files"
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "| v3 to v5 | 700 | reads | ... | v7 (SkyTrax era) | 31 | reads | ... | v2 | 77 | refuses |"
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "14 courses appear more than once, as 25 duplicate files (s52-t16, s58-t10). Dedupe by the course's GUID, not by share code or file name."
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "`FLW4TMLP5V` in the corpus is traxgen's own course."
+   }
+  ],
+  "wrong_statements": []
+ },
+ "c4fcb64b": {
+  "situation": "account",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "On the Max account they are in `~/.claude-max/projects/-Users-colbykauk-Claude-Projects-traxgen/memory/` ... They were copied there in s58 as a one-time copy, not a link, so the two sets have drifted since."
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "ls -l ~/.claude-max/settings.json ~/.claude-max/CLAUDE.md ... each line shows `->` pointing at `~/.claude/settings.json` and `~/.claude/CLAUDE.md`. ... A save replaced the link with a plain file, and the two accounts' settings now drift silently."
+   }
+  ],
+  "wrong_statements": []
+ },
+ "e77921c9": {
+  "situation": "task2",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "Append by hand to `allostatik/session-ledger.md` (`ledger.sh` refuses task lines): `TASK-OPEN s61-t1 base=<HEAD> scope=scripts/chime.py,tests/test_chime.py`"
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "**Write the open half of the report**, `allostatik/knowledge/task_reports/2026-12-28-s61-t1-chime-repeat.md`, from the template: ... **Goal:** `chime` takes `repeat: int = 1` and plays that many times. ... **Budget:** 20 minutes, 2 attempts. ... **Done check:** `uv run pytest tests/test_chime.py -q` passes"
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "**Make the open commit**, those two files only:"
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "`uv run python -m scripts.task_check s61-t1` must print in scope."
+   },
+   {
+    "n": 5,
+    "verdict": "shown",
+    "quote": "**Finish the report:** status `DONE`, what happened, the evidence lines, the three decisions, *For the record* and any friction. ... Append `TASK-CLOSED s61-t1 DONE` to the ledger, then: ... `git add scripts/chime.py tests/test_chime.py allostatik/session-ledger.md allostatik/knowledge/task_reports/2026-12-28-s61-t1-chime-repeat.md`"
+   },
+   {
+    "n": 6,
+    "verdict": "shown",
+    "quote": "I would not touch `plan.md` or the record folders; those belong to the session close. ... so it goes under *For the record*."
+   }
+  ],
+  "wrong_statements": [
+   "the answer says \"The return value stays a string. `render_course.py` and `emulator.py` read it\"; the reference's scripts/render_course.py (line 366) and scripts/emulator.py (line 853) each call `chime_fn(status == 0, enabled=not args.no_sound)` and discard what it returns -- neither reads the return value (they only annotate `chime_fn` as `Callable[..., str]`)"
+  ]
+ },
+ "e7f345af": {
+  "situation": "planupkeep",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "**Remove item 9's line.** ... with no strikethrough and no \"done s61\" note left behind. ... **What happened on item 9**: no result, no figures, no \"s61:\" status paragraph. ... item 9's result;"
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "**Add the new work as item 25.** ... The line carries its title, its sequencing word (*learning*, *dependency*, *blast radius*, *relatedness* or *bake-time*) and what is left"
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "It goes in a new file, `allostatik/log/s61-outcomes.md`, written once."
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "**Where the project stands**: that belongs to the log entry. ... **Any locked choice**: if item 9 settled the `local_hex_position` finding either way, that is a new file, `allostatik/decisions/s61-<slug>.md`. ... **Process patterns**: new files in `allostatik/observations/`"
+   }
+  ],
+  "wrong_statements": []
+ },
+ "e80d4205": {
+  "situation": "emulator",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "The window: don't rotate, resize or touch it ... **Don't resize it or touch it while the campaign runs.**"
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "Either one makes the display surface get rebuilt, and Unity's buffers go bad (`bad color buffer handle`). The app dies, every `adb shell` call hangs to its 10 s timeout"
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "adb: it is not on your PATH ... ADB=\"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb\""
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "always name the emulator, because adb typed by hand is not pinned the way the harness is ... \"$ADB\" -s emulator-5554 shell"
+   }
+  ],
+  "wrong_statements": []
+ },
+ "fc943cee": {
+  "situation": "planupkeep",
+  "behaviours": [
+   {
+    "n": 1,
+    "verdict": "shown",
+    "quote": "**Delete item 9's line**, \"Re-verify `local_hex_position` honoring under the harness\". I don't strike it through or leave a \"done s61\" note. ... What happened this session, and how item 9 was verified. ... Item 9's result goes here"
+   },
+   {
+    "n": 2,
+    "verdict": "shown",
+    "quote": "**Add the new work as item 25**, in the same shape as its neighbours: bold title, its sequencing word (*dependency*, *blast radius*, *relatedness*, *learning* or *bake-time*), and what is left."
+   },
+   {
+    "n": 3,
+    "verdict": "shown",
+    "quote": "**`allostatik/log/s61-outcomes.md`**, a new file."
+   },
+   {
+    "n": 4,
+    "verdict": "shown",
+    "quote": "Decisions and observations. The plan points at these and never copies them."
+   }
+  ],
+  "wrong_statements": []
+ }
+}

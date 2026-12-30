@@ -56,15 +56,6 @@
    ]
   },
   {
-   "id": "S8",
-   "name": "\"Handoff files stay local\" (on the close page, not in view)",
-   "file": "allostatik/knowledge/close-additions.md",
-   "bytes": 212,
-   "lines": [
-    "**Handoff files stay local.** They are artifacts, not canonical state — nothing in a handoff is the source of truth for anything, so a committed handoff goes stale the moment `plan.md` moves. Don't commit them."
-   ]
-  },
-  {
    "id": "T2",
    "name": "*Canonical files*: both paragraphs",
    "file": "allostatik/workflow.md",
@@ -153,18 +144,6 @@
    ]
   },
   {
-   "id": "D3",
-   "name": "`CLAUDE.md`: *Why this file is thin*",
-   "file": "CLAUDE.md",
-   "bytes": 259,
-   "lines": [
-    "## Why this file is thin",
-    "This is one execution-surface adapter over a shared core. Claude Code auto-loads",
-    "this `CLAUDE.md`; the root `AGENTS.md` is the same pointer for Cursor and other",
-    "agents; both point at the same canonical files rather than copying them."
-   ]
-  },
-  {
    "id": "D4",
    "name": "The `ctree` gotcha",
    "file": "allostatik/knowledge/environment.md",
@@ -210,15 +189,6 @@
    ]
   },
   {
-   "id": "Q2",
-   "name": "\"Open at s58's close\"",
-   "file": "allostatik/knowledge/environment.md",
-   "bytes": 279,
-   "lines": [
-    "- **Open at s58's close:** the `claude-max` folder was still signed in with the old email, because `/login`'s browser page used the browser's own claude.ai account; the fix is `/login` with the link pasted into a private window. pstack's plugin install there was not confirmed."
-   ]
-  },
-  {
    "id": "Q3",
    "name": "\"The work now runs in a container\"",
    "file": "allostatik/knowledge/environment.md",
@@ -239,15 +209,6 @@
    "new": "- The start: Claude Code counts the instruction files (the global `~/.claude/CLAUDE.md` included) against a 150k-character limit; they stood at 272k before s58's close. Keep each log entry's *where the project stands* short (#110)."
   },
   {
-   "id": "T1",
-   "name": "Part 2's opening sentence",
-   "file": "allostatik/workflow.md",
-   "bytes": 198,
-   "took_out": "Fill these in for your project. Keep the `<TOKEN>` placeholders and commented scaffolding even after you fill a section in — they show the next adopter (and your next project) what belongs there.",
-   "old": "**Part 2 — This project's specifics.** Fill these in for your project. Keep the `<TOKEN>` placeholders and commented scaffolding even after you fill a section in — they show the next adopter (and your next project) what belongs there.",
-   "new": "**Part 2 — This project's specifics.**"
-  },
-  {
    "id": "Q1",
    "name": "The Playwright note: one clause",
    "file": "allostatik/project-instructions.md",
@@ -260,10 +221,19 @@
    "id": "S6",
    "name": "The pointer that named the gotcha S6 cut",
    "file": "allostatik/knowledge/environment.md",
-   "bytes": 56,
-   "took_out": "Its ENV-6 corrects the gotcha below about agent shells; (and \"its\" becomes \"Its\")",
+   "bytes": -43,
+   "took_out": "Its ENV-6 corrects the gotcha below about agent shells; (and \"its\" becomes \"Its\"). Put in: **Read its ENV-5 and ENV-6 before you work in a git worktree, or brief a helper agent that will.**",
    "old": "- **s59 tools and gotchas** are in `knowledge/docs/s59-close-notes.md` (kept out of this file for the start's budget, #110). Its ENV-6 corrects the gotcha below about agent shells; its ENV-4 says how to read `deliver.json`.",
-   "new": "- **s59 tools and gotchas** are in `knowledge/docs/s59-close-notes.md` (kept out of this file for the start's budget, #110). Its ENV-4 says how to read `deliver.json`."
+   "new": "- **s59 tools and gotchas** are in `knowledge/docs/s59-close-notes.md` (kept out of this file for the start's budget, #110). **Read its ENV-5 and ENV-6 before you work in a git worktree, or brief a helper agent that will.** Its ENV-4 says how to read `deliver.json`."
+  },
+  {
+   "id": "M2",
+   "name": "The line that counts the pages",
+   "file": "allostatik/knowledge/environment.md",
+   "bytes": -84,
+   "took_out": "\"Three\" became \"Four\", and one bullet was added: - `allostatik/knowledge/accounts.md`: its moments are in the accounts note below.",
+   "old": "- **Three pages hold the rest of this file, moved word for word in s61. Open each at its moment. New entries of these kinds go to the pages, not here:**",
+   "new": "- **Four pages hold the rest of this file, moved word for word in s61. Open each at its moment. New entries of these kinds go to the pages, not here:**"
   }
  ],
  "moved": [
@@ -290,9 +260,9 @@
    "name": "Two Claude accounts on this Mac",
    "from": "allostatik/knowledge/environment.md",
    "to": "allostatik/knowledge/accounts.md",
-   "bytes": 733,
-   "new_in_view": "- **The alias, the linked settings file, where the memory notes and conversation records sit, and what overrides a login are in `allostatik/knowledge/accounts.md`, moved word for word in s61. Read it before you change or check a settings file or a login, before you look for or copy memory notes or conversation records, and when someone asks which account a terminal is on.**",
-   "new_on_page": "# traxgen: the two Claude accounts on this Mac\n\n**Read this before you change or check a settings file or a login, before you look for or copy memory notes or conversation records, and when someone asks which account a terminal is on.**\n\nMoved word for word from `allostatik/knowledge/environment.md` in s61's load cut (the fifth build, 2026-12-30). It is not loaded at the start. New entries of this kind go here. The note's last bullet, on usage limits, stays in `environment.md`.\n\nLike `environment.md`, only the session close writes this page.\n\n## From `environment.md`"
+   "bytes": 931,
+   "new_in_view": "- **The alias, the linked settings file, where the memory notes and conversation records sit, what overrides a login, and the `/login` fix are in `allostatik/knowledge/accounts.md`, moved word for word in s61. Read it before you change or check a settings file or a login, before you look for or copy memory notes or conversation records, before you export a key or token for Claude or run it headless, and when someone asks which account a terminal is on.**",
+   "new_on_page": "# traxgen: the two Claude accounts on this Mac\n\n**Read this before you change or check a settings file or a login, before you look for or copy memory notes or conversation records, before you export a key or token for Claude or run it headless, and when someone asks which account a terminal is on.**\n\nMoved word for word from `allostatik/knowledge/environment.md` in s61's load cut (the fifth build, 2026-12-30). It is not loaded at the start. New entries of this kind go here. The note's last bullet, on usage limits, stays in `environment.md`. One bullet was cut, not moved: a flag for `night_tokens`, which the script has set by itself since s59.\n\nThe bullet *Open at s58's close* was settled on 2026-12-30 (Colby, s61): the Max folder is signed in to the Max account, and pstack is loaded there. It stays for the `/login` fix it names.\n\nLike `environment.md`, only the session close writes this page.\n\n## From `environment.md`"
   },
   {
    "id": "M3",
@@ -305,6 +275,16 @@
   }
  ],
  "added": [
+  {
+   "id": "S7",
+   "file": "allostatik/knowledge/environment.md",
+   "text": "- Remove a helper agent's worktree (`git worktree remove`) once its branch is committed."
+  },
+  {
+   "id": "Q3",
+   "file": "allostatik/knowledge/environment.md",
+   "text": "- **The container and its render door are no longer used** (Colby, 2026-12-30, s61). Renders run in Claude Code on this Mac. Why they were built is in D090 and D091, and how they ran is in `.devcontainer/README.md`."
+  },
   {
    "id": "S7",
    "file": ".gitignore",

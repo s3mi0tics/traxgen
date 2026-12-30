@@ -1,0 +1,314 @@
+{
+ "cut": [
+  {
+   "id": "S1",
+   "name": "The `night_tokens` flag, in the plan",
+   "file": "allostatik/plan.md",
+   "bytes": 170,
+   "lines": [
+    "- `scripts/night_tokens.py` defaults to `~/.claude/projects/...`; on the Max account pass `--project-dir ~/.claude-max/projects/-Users-colbykauk-Claude-Projects-traxgen`."
+   ]
+  },
+  {
+   "id": "S2",
+   "name": "The `night_tokens` flag, in the environment file",
+   "file": "allostatik/knowledge/environment.md",
+   "bytes": 162,
+   "lines": [
+    "- `scripts.night_tokens` needs `--project-dir ~/.claude-max/projects/-Users-colbykauk-Claude-Projects-traxgen` on the new account (plan.md, *Named, not fixed*)."
+   ]
+  },
+  {
+   "id": "S3",
+   "name": "The frame-stability docstrings",
+   "file": "allostatik/plan.md",
+   "bytes": 93,
+   "lines": [
+    "- `tests/test_frame_stability.py`'s docstrings still call the tolerance unmeasured (s58-t12)."
+   ]
+  },
+  {
+   "id": "S4",
+   "name": "The `deliver --help` text for `--levels`",
+   "file": "allostatik/plan.md",
+   "bytes": 139,
+   "lines": [
+    "- `deliver --help` still says `--levels` courses go out only when finished by trail (s58-t35); under D134 they can go out unverified valid."
+   ]
+  },
+  {
+   "id": "S6",
+   "name": "The gotcha about agent shells",
+   "file": "allostatik/knowledge/environment.md",
+   "bytes": 310,
+   "lines": [
+    "- **Agent worktrees refuse compound shell commands** (s57, in most task reports): heredocs that write a file and run it, `cd ... && ...`, `time` wrappers and shell-variable paths come back \"too complex to verify\". Write the file with the Write or Edit tool, then run it in its own Bash call, paths spelled out."
+   ]
+  },
+  {
+   "id": "S7",
+   "name": "Agent worktrees and `task_check`",
+   "file": "allostatik/knowledge/environment.md",
+   "bytes": 328,
+   "lines": [
+    "- Agents in worktrees: add `.claude/worktrees/` to `.git/info/exclude` so `task_check` ignores them.",
+    "- Workflow and `isolation: worktree` agents put their worktrees under `.claude/worktrees/` inside the repo, where `task_check` counts them as changed files. Remove them (`git worktree remove`) once their branches are committed."
+   ]
+  },
+  {
+   "id": "S8",
+   "name": "\"Handoff files stay local\" (on the close page, not in view)",
+   "file": "allostatik/knowledge/close-additions.md",
+   "bytes": 212,
+   "lines": [
+    "**Handoff files stay local.** They are artifacts, not canonical state — nothing in a handoff is the source of truth for anything, so a committed handoff goes stale the moment `plan.md` moves. Don't commit them."
+   ]
+  },
+  {
+   "id": "T2",
+   "name": "*Canonical files*: both paragraphs",
+   "file": "allostatik/workflow.md",
+   "bytes": 459,
+   "lines": [
+    "The close's *update canonical state* step (Part 1) routes each kind of change to the file that owns it. The universal four — `plan.md`, `decisions.md`, `observations.md`, `vision.md` — are named in that step; don't restate them here.",
+    "Use this section to declare anything *project-specific* about that roster: extra files this project treats as canonical state, or a note if you've dropped or renamed one of the four (a drop is a `decisions.md` skip row)."
+   ]
+  },
+  {
+   "id": "T3",
+   "name": "*Drift-check surfaces*: \"Add a row...\"",
+   "file": "allostatik/workflow.md",
+   "bytes": 351,
+   "lines": [
+    "Add a row for any other surface where a canonical file is deployed and could drift. **A surface can appear more than once** — if you merge layers into a single deployed field (e.g. L3 environment into Custom Instructions alongside L1), list each canonical file as its own row pointing at that shared surface, so the drift-check compares all of them:"
+   ]
+  },
+  {
+   "id": "T4",
+   "name": "*Closing-protocol additions*: the opening paragraph",
+   "file": "allostatik/workflow.md",
+   "bytes": 305,
+   "lines": [
+    "The universal close (Part 1) runs the standard steps — from the reflective pass through committing and naming the session. List here any close steps that exist **only for this project**; they run in addition to those, not instead of them. (To turn *off* a universal step, use a `decisions.md` skip row.)"
+   ]
+  },
+  {
+   "id": "T5",
+   "name": "*Handoff conventions*: the opening paragraph",
+   "file": "allostatik/workflow.md",
+   "bytes": 285,
+   "lines": [
+    "The *Writing the handoff* routine (Part 1) holds the universal shape — next-session goals, required reading, a pointer to the close routine, blocking carries up top, and sizing the handoff to how mature your layers are. Add here any conventions specific to *this* project's handoffs."
+   ]
+  },
+  {
+   "id": "T6",
+   "name": "*Essentials bundle (optional)*: both paragraphs",
+   "file": "allostatik/workflow.md",
+   "bytes": 519,
+   "lines": [
+    "Paste-loaded setups — where Claude can't read your files directly and you paste them in at session start — need a quick way to gather the canonical files into one paste. This section holds that command. **Direct-read setups (MCP, Cursor, Claude Code) don't need it** — leave the template below as-is.",
+    "If you do need it, the command concatenates your canonical files and pipes the result to the clipboard. The clipboard pipe differs by OS, so all three variants are inlined below — pick the one for your system."
+   ]
+  },
+  {
+   "id": "T7",
+   "name": "*Working notes*: the opening paragraph",
+   "file": "allostatik/workflow.md",
+   "bytes": 272,
+   "lines": [
+    "Operational notes specific to how work runs in this project — conventions, quirks, and gotchas Claude should know while working. This is the *operational* half of the project's notes; identity, purpose, mode, and domain context live in `project-instructions.md` instead."
+   ]
+  },
+  {
+   "id": "T8",
+   "name": "*Related files*",
+   "file": "allostatik/workflow.md",
+   "bytes": 377,
+   "lines": [
+    "## Related files",
+    "- `global_preferences.md` (L1) — the principles the Part 1 routines operationalize.",
+    "- `project-instructions.md` — this project's identity, purpose, mode, and domain context (the counterpart to this file's working notes).",
+    "- The canonical state files — `plan.md`, `decisions.md`, `observations.md`, `vision.md` — that the close reads from and writes to."
+   ]
+  },
+  {
+   "id": "D2",
+   "name": "The plan's *Session log* line and *Cross-references*",
+   "file": "allostatik/plan.md",
+   "bytes": 975,
+   "lines": [
+    "## Session log",
+    "Session log → `allostatik/log/`, one file per entry (moved out of this file s31; one file per entry since s59).",
+    "## Cross-references",
+    "- `project-instructions.md` — identity, purpose, mode, and domain context (Layer 2).",
+    "- `workflow.md` — the session routines (open, drift-check, close, capture, handoff).",
+    "- `log/` — the session log, one file per entry; the close writes one per session and the next open reads the newest.",
+    "- `decisions/` — locked choices, with the reasoning behind them, one file each.",
+    "- `observations/` — recurring process patterns, one file each; what happens to an entry later is a file in `changes/`.",
+    "- `vision.md` — the project's longer-arc direction.",
+    "- `knowledge/` — project-scope reference material (Layer 3).",
+    "- `docs/refs/` (repo) — the project's committed reference corpus, indexed by its README.",
+    "- Archived: `docs/PLAN.md` — the pre-Allostatik living document; historical detail beyond what the files above carry."
+   ]
+  },
+  {
+   "id": "D3",
+   "name": "`CLAUDE.md`: *Why this file is thin*",
+   "file": "CLAUDE.md",
+   "bytes": 259,
+   "lines": [
+    "## Why this file is thin",
+    "This is one execution-surface adapter over a shared core. Claude Code auto-loads",
+    "this `CLAUDE.md`; the root `AGENTS.md` is the same pointer for Cursor and other",
+    "agents; both point at the same canonical files rather than copying them."
+   ]
+  },
+  {
+   "id": "D4",
+   "name": "The `ctree` gotcha",
+   "file": "allostatik/knowledge/environment.md",
+   "bytes": 91,
+   "lines": [
+    "- `ctree` outputs the project structure — ask for it rather than reconstructing the tree."
+   ]
+  },
+  {
+   "id": "D5",
+   "name": "`uv run` builds a `.venv` in a fresh worktree",
+   "file": "allostatik/knowledge/environment.md",
+   "bytes": 101,
+   "lines": [
+    "- **`uv run` in a fresh worktree builds its own `.venv` there first** (gitignored, harmless; s57-t2)."
+   ]
+  },
+  {
+   "id": "D6",
+   "name": "`gh` is installed",
+   "file": "allostatik/knowledge/environment.md",
+   "bytes": 140,
+   "lines": [
+    "- `gh` CLI is installed and authenticated over SSH — GitHub operations (PRs, issues, releases) can go through `gh` rather than the web UI."
+   ]
+  },
+  {
+   "id": "D7",
+   "name": "Hammerspoon is installed",
+   "file": "allostatik/knowledge/environment.md",
+   "bytes": 94,
+   "lines": [
+    "- Hammerspoon is installed, so macOS-side automation is available if a workflow ever wants it."
+   ]
+  },
+  {
+   "id": "D8",
+   "name": "The plan's first \"monthly\" line",
+   "file": "allostatik/plan.md",
+   "bytes": 63,
+   "lines": [
+    "- monthly → check the tool's CHANGELOG.md for a newer release"
+   ]
+  },
+  {
+   "id": "Q2",
+   "name": "\"Open at s58's close\"",
+   "file": "allostatik/knowledge/environment.md",
+   "bytes": 279,
+   "lines": [
+    "- **Open at s58's close:** the `claude-max` folder was still signed in with the old email, because `/login`'s browser page used the browser's own claude.ai account; the fix is `/login` with the link pasted into a private window. pstack's plugin install there was not confirmed."
+   ]
+  },
+  {
+   "id": "Q3",
+   "name": "\"The work now runs in a container\"",
+   "file": "allostatik/knowledge/environment.md",
+   "bytes": 630,
+   "lines": [
+    "- **The work now runs in a container, and renders cross a drop folder.** `.devcontainer/` (D091) and `scripts/render_door.py` (D090); the how-to-run is `.devcontainer/README.md`. The Mac needs `~/traxgen-door` and a second checkout at `~/Claude/Projects/traxgen-render` that only a human updates, and the watcher runs there in its own terminal. Build notes that cost time to learn: the devcontainers Ubuntu base image carries **no Node**, and `@anthropic-ai/claude-code` declares `engines.node >= 22.0.0` while Ubuntu 24.04's own repo has 18 -- so Node comes from NodeSource and each layer prints the version of what it installed."
+   ]
+  }
+ ],
+ "changed": [
+  {
+   "id": "S5",
+   "name": "\"The next trims are...\"",
+   "file": "allostatik/plan.md",
+   "bytes": 179,
+   "took_out": "s58's close moved this file's old order lines (s40 to s57) to `log.md`'s s58 entry; the next trims are `environment.md`'s dated tool lists and `workflow.md` Part 2's dated notes.",
+   "old": "- The start: Claude Code counts the instruction files (the global `~/.claude/CLAUDE.md` included) against a 150k-character limit; they stood at 272k before s58's close. Keep each log entry's *where the project stands* short (#110). s58's close moved this file's old order lines (s40 to s57) to `log.md`'s s58 entry; the next trims are `environment.md`'s dated tool lists and `workflow.md` Part 2's dated notes.",
+   "new": "- The start: Claude Code counts the instruction files (the global `~/.claude/CLAUDE.md` included) against a 150k-character limit; they stood at 272k before s58's close. Keep each log entry's *where the project stands* short (#110)."
+  },
+  {
+   "id": "T1",
+   "name": "Part 2's opening sentence",
+   "file": "allostatik/workflow.md",
+   "bytes": 198,
+   "took_out": "Fill these in for your project. Keep the `<TOKEN>` placeholders and commented scaffolding even after you fill a section in — they show the next adopter (and your next project) what belongs there.",
+   "old": "**Part 2 — This project's specifics.** Fill these in for your project. Keep the `<TOKEN>` placeholders and commented scaffolding even after you fill a section in — they show the next adopter (and your next project) what belongs there.",
+   "new": "**Part 2 — This project's specifics.**"
+  },
+  {
+   "id": "Q1",
+   "name": "The Playwright note: one clause",
+   "file": "allostatik/project-instructions.md",
+   "bytes": 66,
+   "took_out": "Being mid-course is not a reason to reach for browser automation:",
+   "old": "- **Don't force Playwright in where it doesn't fit.** Being mid-course is not a reason to reach for browser automation: traxgen is a Python backend library and its test story is pytest + hypothesis. Borrowing Playwright's *concepts* is fair game and useful (2026-08-07: its auto-waiting model framed the harness's fixed-sleep problem exactly); importing the tool is not.",
+   "new": "- **Don't force Playwright in where it doesn't fit.** traxgen is a Python backend library and its test story is pytest + hypothesis. Borrowing Playwright's *concepts* is fair game and useful (2026-08-07: its auto-waiting model framed the harness's fixed-sleep problem exactly); importing the tool is not."
+  },
+  {
+   "id": "S6",
+   "name": "The pointer that named the gotcha S6 cut",
+   "file": "allostatik/knowledge/environment.md",
+   "bytes": 56,
+   "took_out": "Its ENV-6 corrects the gotcha below about agent shells; (and \"its\" becomes \"Its\")",
+   "old": "- **s59 tools and gotchas** are in `knowledge/docs/s59-close-notes.md` (kept out of this file for the start's budget, #110). Its ENV-6 corrects the gotcha below about agent shells; its ENV-4 says how to read `deliver.json`.",
+   "new": "- **s59 tools and gotchas** are in `knowledge/docs/s59-close-notes.md` (kept out of this file for the start's budget, #110). Its ENV-4 says how to read `deliver.json`."
+  }
+ ],
+ "moved": [
+  {
+   "id": "D1",
+   "name": "The plan's *Living document discipline*",
+   "from": "allostatik/plan.md",
+   "to": "allostatik/knowledge/close-additions.md",
+   "bytes": 664,
+   "new_in_view": "",
+   "new_on_page": "*Moved word for word from `allostatik/plan.md` in s61 (the fifth build). \"This file\" below means `plan.md`, which only the close writes.*"
+  },
+  {
+   "id": "M1",
+   "name": "The plan's Phase 1 definition and its closing notes",
+   "from": "allostatik/plan.md",
+   "to": "allostatik/knowledge/docs/plan-items-s61.md",
+   "bytes": 1528,
+   "new_in_view": "**PHASE 1 CLOSED 2026-09-07 (s32).** Its definition of done, its non-goals and the notes on how clause (4) came to be measured are in `knowledge/docs/plan-items-s61.md`, under *Phase 1 definition of done*, word for word. Read them before you answer a question about Phase 1 or its clauses. **Phase 2's target is the generator** -- see Sequenced work.",
+   "new_on_page": "*Moved word for word from `allostatik/plan.md` in s61 (the fifth build).*"
+  },
+  {
+   "id": "M2",
+   "name": "Two Claude accounts on this Mac",
+   "from": "allostatik/knowledge/environment.md",
+   "to": "allostatik/knowledge/accounts.md",
+   "bytes": 733,
+   "new_in_view": "- **The alias, the linked settings file, where the memory notes and conversation records sit, and what overrides a login are in `allostatik/knowledge/accounts.md`, moved word for word in s61. Read it before you change or check a settings file or a login, before you look for or copy memory notes or conversation records, and when someone asks which account a terminal is on.**",
+   "new_on_page": "# traxgen: the two Claude accounts on this Mac\n\n**Read this before you change or check a settings file or a login, before you look for or copy memory notes or conversation records, and when someone asks which account a terminal is on.**\n\nMoved word for word from `allostatik/knowledge/environment.md` in s61's load cut (the fifth build, 2026-12-30). It is not loaded at the start. New entries of this kind go here. The note's last bullet, on usage limits, stays in `environment.md`.\n\nLike `environment.md`, only the session close writes this page.\n\n## From `environment.md`"
+  },
+  {
+   "id": "M3",
+   "name": "The course corpus",
+   "from": "allostatik/knowledge/environment.md",
+   "to": "allostatik/knowledge/tools.md",
+   "bytes": 481,
+   "new_in_view": "- **The course corpus lives at `~/Claude/Projects/traxgen-corpus/`**, outside the repo. What it holds, how it was harvested, which files the parser reads and its duplicates are in `allostatik/knowledge/tools.md`, under *The course corpus*, moved word for word in s61. Read that before you read, count or harvest the corpus.",
+   "new_on_page": "*Moved word for word from `allostatik/knowledge/environment.md` in s61 (the fifth build).*"
+  }
+ ],
+ "added": [
+  {
+   "id": "S7",
+   "file": ".gitignore",
+   "text": "# Agent worktrees (s61): without this line `task_check` counts them as changed files.\n.claude/worktrees/"
+  }
+ ]
+}

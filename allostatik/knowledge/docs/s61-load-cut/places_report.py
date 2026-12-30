@@ -131,14 +131,14 @@ CANDIDATES = [
        "live in `project-instructions.md` instead.")],
      "It says what kind of note goes in the section.", "Nothing.", True),
     ("T8", "template", "*Related files*",
-     [(W, "- `global_preferences.md` (L1) — the principles the Part 1 routines operationalize.",
+     [(W, "## Related files",
        "that the close reads from and writes to.")],
      "A list of files. Two of them, `decisions.md` and `observations.md`, no longer "
      "exist here: the record is in folders.",
      "`CLAUDE.md` and Part 1 name the files a session needs.", True),
 
     ("D1", "twice", "The plan's *Living document discipline*",
-     [(P, "Keep this file current at session close, as part of the close routine",
+     [(P, "## Living document discipline",
        "source of truth for its own domain.")],
      "Its moment is the close, and `routines/close.md` step 2 already says it (\"work "
      "in flight and what comes next, with no per-session status → `plan.md`\"; \"When "
@@ -147,13 +147,13 @@ CANDIDATES = [
      "finished items.",
      "`routines/close.md`, step 2, read at the close.", True),
     ("D2", "twice", "The plan's *Session log* line and *Cross-references*",
-     [(P, "Session log → `allostatik/log/`", "beyond what the files above carry.")],
+     [(P, "## Session log", "beyond what the files above carry.")],
      "A list of where files are. `CLAUDE.md`, `project-instructions.md` and Part 1 "
      "name the same files, and all of them load together with the plan.",
      "`CLAUDE.md` (the archived `docs/PLAN.md`, `vision.md`), `project-instructions.md` "
      "(`knowledge/`, `docs/refs/`), Part 1 (the record's folders).", True),
     ("D3", "twice", "`CLAUDE.md`: *Why this file is thin*",
-     [(C, "This is one execution-surface adapter over a shared core.", "rather than copying them.")],
+     [(C, "## Why this file is thin", "rather than copying them.")],
      "It explains why the file is short. No step depends on it.", "Nothing.", True),
     ("D4", "twice", "The `ctree` gotcha",
      [(E, "- `ctree` outputs the project structure", "rather than reconstructing the tree.")],
@@ -189,7 +189,7 @@ CANDIDATES = [
      "`other-surfaces.md`.",
      "The rule's own sentences, which stay.", True),
     ("H3", "story", "Personal-layer note: the time it was broken",
-     [(W, "A claude.ai cloud chat broke this once in 2026-10,", "(Colby, 2026-10-22, s42.)")],
+     [(W, "A claude.ai cloud chat broke this once in 2026-10,", "at its suggestion.")],
      "", "The rule and its test, which stay.", True),
     ("H4", "story", "Session naming: the back-numbering",
      [(W, "Sessions number cumulatively across this project's conversations",
@@ -197,22 +197,28 @@ CANDIDATES = [
      "`ledger.sh next` prints the session's number, so nobody has to work it out.",
      "`ledger.sh next`.", True),
 
-    ("Q1", "ask", "The Playwright note",
-     [(I, "- **Don't force Playwright in where it doesn't fit.**", "importing the tool is not.")],
-     "It was written while you were mid-course, in mid-2026. Is it still needed?",
-     "Your call.", True),
+    ("Q1", "ask", "The Playwright note: one clause",
+     [(I, "Being mid-course is not a reason to reach for browser automation: ",
+       "Being mid-course is not a reason to reach for browser automation: ")],
+     "Colby, 2026-12-30: \"Im not in the course anymore. but you can still take "
+     "playwrights concepts\". So this clause goes, and the rest of the note stays as "
+     "it is, with the sentence that says its concepts are fair game.",
+     "The rest of the note.", True),
     ("Q2", "ask", "\"Open at s58's close\"",
      [(E, "  - **Open at s58's close:**", "was not confirmed.")],
      "This session runs from the Max folder with pstack loaded, so the plugin half is "
-     "settled. I cannot see from here which email that folder is signed in with.",
-     "Your call.", True),
+     "settled. Colby, 2026-12-30: \"I am signed into the max account on this "
+     "session\"; his `/status` showed a Claude Max login.",
+     "Nothing is needed.", True),
     ("Q3", "ask", "\"The work now runs in a container\"",
      [(E, "- **The work now runs in a container, and renders cross a drop folder.**",
        "the version of what it installed.")],
      "The same file says further down that Claude Code on this Mac renders in-session "
-     "(s41). Is the container still used? If so, the build notes have a moment, "
-     "rebuilding it, and a home, `.devcontainer/README.md`.",
-     "`.devcontainer/README.md`.", True),
+     "(s41). Colby, 2026-12-30: \"I don think I need the container anymore. too "
+     "complicated to try and run the emulator\". Retiring it for good is more than "
+     "this note: decisions D090 and D091, `.devcontainer/`, `scripts/render_door.py`, "
+     "three deny rules and two folders on the Mac. That is a plan item of its own.",
+     "D090 and D091 hold the why; `.devcontainer/README.md` holds the how.", True),
     ("Q4", "ask", "The two long Cowork notes",
      [(W, "- **On Cowork, the open's capability check is a file listing, never `git status`.**",
        "(Added 2026-09-02, s32.)"),
@@ -325,6 +331,44 @@ CANDIDATES = [
 ]
 
 
+# id -> (what the fifth build does, why). "cut", "trim" and "move" are built by
+# apply_places.py; everything else is left as it is in the fourth build.
+BUILD = {
+    **{f"S{n}": ("cut", "") for n in range(1, 9)},
+    **{f"T{n}": ("cut", "The upgrade contract writes only inside the stamped regions, and "
+                 "`routines/about.md` says the Part 2 sections are the project's. The headings and "
+                 "the template's comments stay.") for n in range(1, 9)},
+    "D1": ("move", "One clause has no other home: \"naming its sequencing strategy\". So it moves, "
+           "word for word, to the close page, and is not cut."),
+    **{f"D{n}": ("cut", "") for n in range(2, 9)},
+    "H1": ("left", "On a second look this is the part that says why the rule is in view (\"step 1 "
+           "runs before step 4\"). The playbook asks a copy kept on purpose to say so."),
+    "H2": ("left", "The same: \"This line exists so the rule sits in the file the open does load\" "
+           "is the marker the playbook asks for."),
+    "H3": ("left", "The record does not hold this story, and it is 121 bytes."),
+    "H4": ("left", "The record does not hold this story. \"Sessions number cumulatively\" is also a "
+           "rule, not only a story."),
+    "Q1": ("trim", ""),
+    "Q2": ("cut", ""),
+    "Q3": ("cut", ""),
+    "Q4": ("left", "Colby, 2026-12-30: \"I will likely not open traxgen in cowork anymore but I "
+           "still want that option.\" Both notes stay in view."),
+    "F1": ("task", "A task of its own, tried in a throwaway copy first."),
+    "F2": ("left", "Not worth building: it does not reach the way the rule was broken."),
+    "F3": ("task", "With the container retired, the three rules can simply go. Colby's call."),
+    **{f"R{n}": ("task", "A task of its own.") for n in range(1, 6)},
+    "M1": ("move", ""), "M2": ("move", "Its last bullet, on usage limits, stays in view word for word."),
+    "M3": ("move", "Where the corpus is stays in view."),
+    "M4": ("left", "Left to the close, which rewrites the plan's state anyway."),
+    "M5": ("left", "On a second look its moment is any task that breaks code on purpose to see a "
+           "test fail, not only a panel. Moving it to the panel page would hide it from that moment."),
+    "M6": ("left", "On a second look the gotcha holds wherever Colby pastes a long command, not only "
+           "in a chat."),
+}
+VERDICT = {"cut": "cut in the fifth build", "trim": "trimmed in the fifth build",
+           "move": "moved in the fifth build", "left": "left as it is", "task": "not in the fifth build"}
+
+
 def loaded(text: str) -> str:
     """The text as Claude Code loads it: block HTML comments are taken out."""
     return re.sub(r"<!--.*?-->", "", text, flags=re.S)
@@ -409,6 +453,8 @@ def main() -> None:
             body.append(f"- **Size:** {size:,} bytes" + ("" if counted else " (not counted in the totals)"))
             if why:
                 body.append(f"- **Why:** {why}")
+            verdict, note = BUILD[cid]
+            body.append(f"- **Second look (s61-t3):** {VERDICT[verdict]}." + (f" {note}" if note else ""))
             body.append(f"- **What does its job afterwards:** {after}")
             if whole_page:
                 body.append("- **Its words:** the whole page; see the file.")
@@ -428,7 +474,9 @@ def main() -> None:
         "part in the fourth place (a page behind a pointer). This page asks the first "
         "three places of what stayed in view: can it be cut, can the tool refuse the "
         "wrong move, can a script do it. Each answer is a candidate from reading. A cut "
-        "goes only on Colby's yes to that one, by name.\n"
+        "goes only on Colby's yes to that one, by name. s61-t3 took a second look at "
+        "each one, and its verdict stands under each candidate; `fifth-build.md` lists "
+        "what the fifth copy does.\n"
     )
     out.append("## The size of it\n")
     out.append(f"- The five start files on the copy, as loaded: {start_total:,} bytes.")

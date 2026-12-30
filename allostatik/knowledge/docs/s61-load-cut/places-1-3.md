@@ -2,7 +2,7 @@
 
 Built by `places_report.py` from the fourth-build copy (s61-t2). Every quote below was taken from the copy's file by the script, so the words are the file's own.
 
-**Nothing here is tested and nothing is changed.** s61-t1 put almost every part in the fourth place (a page behind a pointer). This page asks the first three places of what stayed in view: can it be cut, can the tool refuse the wrong move, can a script do it. Each answer is a candidate from reading. A cut goes only on Colby's yes to that one, by name.
+**Nothing here is tested and nothing is changed.** s61-t1 put almost every part in the fourth place (a page behind a pointer). This page asks the first three places of what stayed in view: can it be cut, can the tool refuse the wrong move, can a script do it. Each answer is a candidate from reading. A cut goes only on Colby's yes to that one, by name. s61-t3 took a second look at each one, and its verdict stands under each candidate; `fifth-build.md` lists what the fifth copy does.
 
 ## The size of it
 
@@ -13,16 +13,16 @@ Built by `places_report.py` from the fourth-build copy (s61-t2). Every quote bel
 | Group | Candidates | Bytes that could leave the start |
 |---|---|---|
 | The job is already done elsewhere, and the words stayed | 8 | 1,380 |
-| Cut: written for whoever sets a project up | 8 | 2,747 |
-| Cut: said twice, or its moment is not the start | 8 | 2,314 |
-| Cut: the story inside a rule that stays | 4 | 926 |
-| Only on your word: may be out of date | 4 | 1,279 |
+| Cut: written for whoever sets a project up | 8 | 2,765 |
+| Cut: said twice, or its moment is not the start | 8 | 2,387 |
+| Cut: the story inside a rule that stays | 4 | 900 |
+| Only on your word: may be out of date | 4 | 975 |
 | Fire: the tool refuses the wrong move | 3 | 0 |
 | Run: a script does it and reports back | 5 | 1,089 |
 | Moves the first pass missed (place 4) | 6 | 5,194 |
-| **All groups** | **46** | **14,488** |
+| **All groups** | **46** | **14,249** |
 
-That is 14,488 of 42,800 bytes, about 34% of this project's own text in view. The last row counts each byte once: two candidates (S2 and Q2) sit inside a third (M2), so the rows above add up to a little more. A candidate is left out of the totals when its words would stay (a hook that backs a rule), when it is not loaded at the start, or when it is a question about text another candidate already counts. The one script that replaces text in view (R1) is counted in full, though one line would stay behind.
+That is 14,249 of 42,800 bytes, about 33% of this project's own text in view. The last row counts each byte once: two candidates (S2 and Q2) sit inside a third (M2), so the rows above add up to a little more. A candidate is left out of the totals when its words would stay (a hook that backs a rule), when it is not loaded at the start, or when it is a question about text another candidate already counts. The one script that replaces text in view (R1) is counted in full, though one line would stay behind.
 
 
 ## The job is already done elsewhere, and the words stayed
@@ -35,6 +35,7 @@ Each line below says something a script, git or a later fix has made untrue or u
 - **File:** `allostatik/plan.md`
 - **Size:** 170 bytes
 - **Why:** The script already picks the Max account's folder by itself. `default_project_dir` reads `$CLAUDE_CONFIG_DIR` (`scripts/night_tokens.py`, lines 38 to 44, s59), and this session's shell has it set to the `.claude-max` folder.
+- **Second look (s61-t3):** cut in the fifth build.
 - **What does its job afterwards:** The script.
 - **Its words:**
 
@@ -48,6 +49,7 @@ Each line below says something a script, git or a later fix has made untrue or u
 - **File:** `allostatik/knowledge/environment.md`
 - **Size:** 162 bytes
 - **Why:** The same fact as S1, said a second time.
+- **Second look (s61-t3):** cut in the fifth build.
 - **What does its job afterwards:** The script.
 - **Its words:**
 
@@ -61,6 +63,7 @@ Each line below says something a script, git or a later fix has made untrue or u
 - **File:** `allostatik/plan.md`
 - **Size:** 93 bytes
 - **Why:** s59-t15 fixed them (commit `20c6dc1`). The one "unmeasured" left in the file, at line 246, is about how many quiet pairs the wait needs, not about the tolerance.
+- **Second look (s61-t3):** cut in the fifth build.
 - **What does its job afterwards:** Nothing is needed.
 - **Its words:**
 
@@ -74,6 +77,7 @@ Each line below says something a script, git or a later fix has made untrue or u
 - **File:** `allostatik/plan.md`
 - **Size:** 139 bytes
 - **Why:** s59-t15 fixed this too. The help now reads "handed out verified, or unverified valid when the trail reader cannot tell" (`scripts/deliver.py`, line 640).
+- **Second look (s61-t3):** cut in the fifth build.
 - **What does its job afterwards:** Nothing is needed.
 - **Its words:**
 
@@ -87,6 +91,7 @@ Each line below says something a script, git or a later fix has made untrue or u
 - **File:** `allostatik/plan.md`
 - **Size:** 178 bytes
 - **Why:** It names the cut this session tested. Once rows C to I land, it is done.
+- **Second look (s61-t3):** cut in the fifth build.
 - **What does its job afterwards:** s61's log entry.
 - **Its words:**
 
@@ -100,6 +105,7 @@ s58's close moved this file's old order lines (s40 to s57) to `log.md`'s s58 ent
 - **File:** `allostatik/knowledge/environment.md`
 - **Size:** 310 bytes
 - **Why:** `knowledge/docs/s59-close-notes.md`, ENV-6, says this gotcha is out of date: joined commands, pipes, redirects and heredocs ran in seven s59 tasks, and only a `cd ... &&` chain was refused, once. The line in view still says the opposite, and the note that corrects it is not loaded.
+- **Second look (s61-t3):** cut in the fifth build.
 - **What does its job afterwards:** ENV-6. If you want one line in view, it should be the corrected one.
 - **Its words:**
 
@@ -113,6 +119,7 @@ s58's close moved this file's old order lines (s40 to s57) to `log.md`'s s58 ent
 - **File:** `allostatik/knowledge/environment.md`
 - **Size:** 328 bytes
 - **Why:** Git can do this by itself with one line, `.claude/worktrees/`, in the committed `.gitignore`. Today that line sits only in this checkout's `.git/info/exclude`, which a new clone does not get, so the rule has to be remembered. (This is a "fire": the tool does it.)
+- **Second look (s61-t3):** cut in the fifth build.
 - **What does its job afterwards:** `.gitignore`. "Remove them once their branches are committed" is housekeeping the ignore line does not do; it could stay as one short line.
 - **Its words:**
 
@@ -127,6 +134,7 @@ s58's close moved this file's old order lines (s40 to s57) to `log.md`'s s58 ent
 - **File:** `allostatik/knowledge/close-additions.md`
 - **Size:** 212 bytes (not counted in the totals)
 - **Why:** `.gitignore` line 61 already ignores `Claude outputs/`, so git will not add a handoff unless forced.
+- **Second look (s61-t3):** cut in the fifth build.
 - **What does its job afterwards:** `.gitignore`.
 - **Its words:**
 
@@ -145,6 +153,7 @@ This text came with the template. It tells the person filling in a section what 
 - **File:** `allostatik/workflow.md`
 - **Size:** 197 bytes
 - **Why:** Addressed to the person setting the project up.
+- **Second look (s61-t3):** cut in the fifth build. The upgrade contract writes only inside the stamped regions, and `routines/about.md` says the Part 2 sections are the project's. The headings and the template's comments stay.
 - **What does its job afterwards:** Nothing.
 - **Its words:**
 
@@ -158,6 +167,7 @@ Fill these in for your project. Keep the `<TOKEN>` placeholders and commented sc
 - **File:** `allostatik/workflow.md`
 - **Size:** 459 bytes
 - **Why:** The section declares nothing for traxgen. Both paragraphs say what one could declare.
+- **Second look (s61-t3):** cut in the fifth build. The upgrade contract writes only inside the stamped regions, and `routines/about.md` says the Part 2 sections are the project's. The headings and the template's comments stay.
 - **What does its job afterwards:** Nothing; Part 1's close names the files.
 - **Its words:**
 
@@ -173,6 +183,7 @@ Use this section to declare anything *project-specific* about that roster: extra
 - **File:** `allostatik/workflow.md`
 - **Size:** 351 bytes
 - **Why:** It says how to add rows. The rows themselves stay.
+- **Second look (s61-t3):** cut in the fifth build. The upgrade contract writes only inside the stamped regions, and `routines/about.md` says the Part 2 sections are the project's. The headings and the template's comments stay.
 - **What does its job afterwards:** The two tables.
 - **Its words:**
 
@@ -186,6 +197,7 @@ Add a row for any other surface where a canonical file is deployed and could dri
 - **File:** `allostatik/workflow.md`
 - **Size:** 305 bytes
 - **Why:** It says what to list in the section.
+- **Second look (s61-t3):** cut in the fifth build. The upgrade contract writes only inside the stamped regions, and `routines/about.md` says the Part 2 sections are the project's. The headings and the template's comments stay.
 - **What does its job afterwards:** The pointer to the close page, which stays.
 - **Its words:**
 
@@ -199,6 +211,7 @@ The universal close (Part 1) runs the standard steps — from the reflective pas
 - **File:** `allostatik/workflow.md`
 - **Size:** 285 bytes
 - **Why:** It says what to add in the section.
+- **Second look (s61-t3):** cut in the fifth build. The upgrade contract writes only inside the stamped regions, and `routines/about.md` says the Part 2 sections are the project's. The headings and the template's comments stay.
 - **What does its job afterwards:** The pointer to the close page, which stays.
 - **Its words:**
 
@@ -212,6 +225,7 @@ The *Writing the handoff* routine (Part 1) holds the universal shape — next-se
 - **File:** `allostatik/workflow.md`
 - **Size:** 519 bytes
 - **Why:** It says Claude Code does not need the section, and to leave the template as it is. The real bundle is in `project-instructions.md`.
+- **Second look (s61-t3):** cut in the fifth build. The upgrade contract writes only inside the stamped regions, and `routines/about.md` says the Part 2 sections are the project's. The headings and the template's comments stay.
 - **What does its job afterwards:** The bundle in `project-instructions.md`.
 - **Its words:**
 
@@ -227,6 +241,7 @@ If you do need it, the command concatenates your canonical files and pipes the r
 - **File:** `allostatik/workflow.md`
 - **Size:** 272 bytes
 - **Why:** It says what kind of note goes in the section.
+- **Second look (s61-t3):** cut in the fifth build. The upgrade contract writes only inside the stamped regions, and `routines/about.md` says the Part 2 sections are the project's. The headings and the template's comments stay.
 - **What does its job afterwards:** Nothing.
 - **Its words:**
 
@@ -238,12 +253,15 @@ Operational notes specific to how work runs in this project — conventions, qui
 ### T8. *Related files*
 
 - **File:** `allostatik/workflow.md`
-- **Size:** 359 bytes
+- **Size:** 377 bytes
 - **Why:** A list of files. Two of them, `decisions.md` and `observations.md`, no longer exist here: the record is in folders.
+- **Second look (s61-t3):** cut in the fifth build. The upgrade contract writes only inside the stamped regions, and `routines/about.md` says the Part 2 sections are the project's. The headings and the template's comments stay.
 - **What does its job afterwards:** `CLAUDE.md` and Part 1 name the files a session needs.
 - **Its words:**
 
 ````text
+## Related files
+
 - `global_preferences.md` (L1) — the principles the Part 1 routines operationalize.
 - `project-instructions.md` — this project's identity, purpose, mode, and domain context (the counterpart to this file's working notes).
 - The canonical state files — `plan.md`, `decisions.md`, `observations.md`, `vision.md` — that the close reads from and writes to.
@@ -256,12 +274,15 @@ Operational notes specific to how work runs in this project — conventions, qui
 ### D1. The plan's *Living document discipline*
 
 - **File:** `allostatik/plan.md`
-- **Size:** 633 bytes
+- **Size:** 664 bytes
 - **Why:** Its moment is the close, and `routines/close.md` step 2 already says it ("work in flight and what comes next, with no per-session status → `plan.md`"; "When `plan.md` carries finished narrative... move it out"). Loaded at every start, it did not do its job either: "Item completed? Remove it" stood above 14 finished items.
+- **Second look (s61-t3):** moved in the fifth build. One clause has no other home: "naming its sequencing strategy". So it moves, word for word, to the close page, and is not cut.
 - **What does its job afterwards:** `routines/close.md`, step 2, read at the close.
 - **Its words:**
 
 ````text
+## Living document discipline
+
 Keep this file current at session close, as part of the close routine in `workflow.md` — that routine owns the *how*; this is just what to touch here:
 
 - **Item completed?** Remove it from Sequenced work in flight.
@@ -275,12 +296,15 @@ This file is **operational state** only. Don't duplicate the session log (where 
 ### D2. The plan's *Session log* line and *Cross-references*
 
 - **File:** `allostatik/plan.md`
-- **Size:** 959 bytes
+- **Size:** 975 bytes
 - **Why:** A list of where files are. `CLAUDE.md`, `project-instructions.md` and Part 1 name the same files, and all of them load together with the plan.
+- **Second look (s61-t3):** cut in the fifth build.
 - **What does its job afterwards:** `CLAUDE.md` (the archived `docs/PLAN.md`, `vision.md`), `project-instructions.md` (`knowledge/`, `docs/refs/`), Part 1 (the record's folders).
 - **Its words:**
 
 ````text
+## Session log
+
 Session log → `allostatik/log/`, one file per entry (moved out of this file s31; one file per entry since s59).
 
 ## Cross-references
@@ -300,12 +324,15 @@ Session log → `allostatik/log/`, one file per entry (moved out of this file s3
 ### D3. `CLAUDE.md`: *Why this file is thin*
 
 - **File:** `CLAUDE.md`
-- **Size:** 233 bytes
+- **Size:** 259 bytes
 - **Why:** It explains why the file is short. No step depends on it.
+- **Second look (s61-t3):** cut in the fifth build.
 - **What does its job afterwards:** Nothing.
 - **Its words:**
 
 ````text
+## Why this file is thin
+
 This is one execution-surface adapter over a shared core. Claude Code auto-loads
 this `CLAUDE.md`; the root `AGENTS.md` is the same pointer for Cursor and other
 agents; both point at the same canonical files rather than copying them.
@@ -317,6 +344,7 @@ agents; both point at the same canonical files rather than copying them.
 - **File:** `allostatik/knowledge/environment.md`
 - **Size:** 91 bytes
 - **Why:** `project-instructions.md` says the same under *Other files available on request*. It is for a chat that cannot list files; Claude Code can.
+- **Second look (s61-t3):** cut in the fifth build.
 - **What does its job afterwards:** The line in `project-instructions.md`.
 - **Its words:**
 
@@ -330,6 +358,7 @@ agents; both point at the same canonical files rather than copying them.
 - **File:** `allostatik/knowledge/environment.md`
 - **Size:** 101 bytes
 - **Why:** The line itself says the thing is harmless.
+- **Second look (s61-t3):** cut in the fifth build.
 - **What does its job afterwards:** Nothing.
 - **Its words:**
 
@@ -343,6 +372,7 @@ agents; both point at the same canonical files rather than copying them.
 - **File:** `allostatik/knowledge/environment.md`
 - **Size:** 140 bytes
 - **Why:** A session can find `gh` with one command at the moment it wants it. Small.
+- **Second look (s61-t3):** cut in the fifth build.
 - **What does its job afterwards:** Nothing.
 - **Its words:**
 
@@ -356,6 +386,7 @@ agents; both point at the same canonical files rather than copying them.
 - **File:** `allostatik/knowledge/environment.md`
 - **Size:** 94 bytes
 - **Why:** "If a workflow ever wants it" names no moment. Small.
+- **Second look (s61-t3):** cut in the fifth build.
 - **What does its job afterwards:** Nothing.
 - **Its words:**
 
@@ -369,6 +400,7 @@ agents; both point at the same canonical files rather than copying them.
 - **File:** `allostatik/plan.md`
 - **Size:** 63 bytes
 - **Why:** The last line of the same list says it again, with the version.
+- **Second look (s61-t3):** cut in the fifth build.
 - **What does its job afterwards:** The line that starts "Monthly → check Allostatik's `CHANGELOG.md`".
 - **Its words:**
 
@@ -387,6 +419,7 @@ The rule stays in view. The part quoted here tells how the rule came about. **No
 - **File:** `allostatik/workflow.md`
 - **Size:** 345 bytes
 - **Why:** The rule before it ("D058 forbids every `git` command from the bridge VM, reads included") and the check after it both stay. Taking this out needs one comma turned into a full stop.
+- **Second look (s61-t3):** left as it is. On a second look this is the part that says why the rule is in view ("step 1 runs before step 4"). The playbook asks a copy kept on purpose to say so.
 - **What does its job afterwards:** The rule's own sentences, which stay.
 - **Its words:**
 
@@ -400,6 +433,7 @@ The rule stays in view. The part quoted here tells how the rule came about. **No
 - **File:** `allostatik/workflow.md`
 - **Size:** 276 bytes
 - **Why:** It also names `environment.md` for a note that the move puts in `other-surfaces.md`.
+- **Second look (s61-t3):** left as it is. The same: "This line exists so the rule sits in the file the open does load" is the marker the playbook asks for.
 - **What does its job afterwards:** The rule's own sentences, which stay.
 - **Its words:**
 
@@ -411,12 +445,13 @@ The rule stays in view. The part quoted here tells how the rule came about. **No
 ### H3. Personal-layer note: the time it was broken
 
 - **File:** `allostatik/workflow.md`
-- **Size:** 146 bytes
+- **Size:** 120 bytes
+- **Second look (s61-t3):** left as it is. The record does not hold this story, and it is 121 bytes.
 - **What does its job afterwards:** The rule and its test, which stay.
 - **Its words:**
 
 ````text
-A claude.ai cloud chat broke this once in 2026-10, when Colby changed line 5 of `~/.claude/CLAUDE.md` at its suggestion. (Colby, 2026-10-22, s42.)
+A claude.ai cloud chat broke this once in 2026-10, when Colby changed line 5 of `~/.claude/CLAUDE.md` at its suggestion.
 ````
 
 
@@ -425,6 +460,7 @@ A claude.ai cloud chat broke this once in 2026-10, when Colby changed line 5 of 
 - **File:** `allostatik/workflow.md`
 - **Size:** 159 bytes
 - **Why:** `ledger.sh next` prints the session's number, so nobody has to work it out.
+- **Second look (s61-t3):** left as it is. The record does not hold this story. "Sessions number cumulatively" is also a rule, not only a story.
 - **What does its job afterwards:** `ledger.sh next`.
 - **Its words:**
 
@@ -438,16 +474,17 @@ Sessions number cumulatively across this project's conversations — Colby back-
 I cannot tell from here whether these still hold. Each is a question for you.
 
 
-### Q1. The Playwright note
+### Q1. The Playwright note: one clause
 
 - **File:** `allostatik/project-instructions.md`
-- **Size:** 370 bytes
-- **Why:** It was written while you were mid-course, in mid-2026. Is it still needed?
-- **What does its job afterwards:** Your call.
+- **Size:** 66 bytes
+- **Why:** Colby, 2026-12-30: "Im not in the course anymore. but you can still take playwrights concepts". So this clause goes, and the rest of the note stays as it is, with the sentence that says its concepts are fair game.
+- **Second look (s61-t3):** trimmed in the fifth build.
+- **What does its job afterwards:** The rest of the note.
 - **Its words:**
 
 ````text
-- **Don't force Playwright in where it doesn't fit.** Being mid-course is not a reason to reach for browser automation: traxgen is a Python backend library and its test story is pytest + hypothesis. Borrowing Playwright's *concepts* is fair game and useful (2026-08-07: its auto-waiting model framed the harness's fixed-sleep problem exactly); importing the tool is not.
+Being mid-course is not a reason to reach for browser automation: 
 ````
 
 
@@ -455,8 +492,9 @@ I cannot tell from here whether these still hold. Each is a question for you.
 
 - **File:** `allostatik/knowledge/environment.md`
 - **Size:** 279 bytes
-- **Why:** This session runs from the Max folder with pstack loaded, so the plugin half is settled. I cannot see from here which email that folder is signed in with.
-- **What does its job afterwards:** Your call.
+- **Why:** This session runs from the Max folder with pstack loaded, so the plugin half is settled. Colby, 2026-12-30: "I am signed into the max account on this session"; his `/status` showed a Claude Max login.
+- **Second look (s61-t3):** cut in the fifth build.
+- **What does its job afterwards:** Nothing is needed.
 - **Its words:**
 
 ````text
@@ -468,8 +506,9 @@ I cannot tell from here whether these still hold. Each is a question for you.
 
 - **File:** `allostatik/knowledge/environment.md`
 - **Size:** 630 bytes
-- **Why:** The same file says further down that Claude Code on this Mac renders in-session (s41). Is the container still used? If so, the build notes have a moment, rebuilding it, and a home, `.devcontainer/README.md`.
-- **What does its job afterwards:** `.devcontainer/README.md`.
+- **Why:** The same file says further down that Claude Code on this Mac renders in-session (s41). Colby, 2026-12-30: "I don think I need the container anymore. too complicated to try and run the emulator". Retiring it for good is more than this note: decisions D090 and D091, `.devcontainer/`, `scripts/render_door.py`, three deny rules and two folders on the Mac. That is a plan item of its own.
+- **Second look (s61-t3):** cut in the fifth build.
+- **What does its job afterwards:** D090 and D091 hold the why; `.devcontainer/README.md` holds the how.
 - **Its words:**
 
 ````text
@@ -482,6 +521,7 @@ I cannot tell from here whether these still hold. Each is a question for you.
 - **File:** `allostatik/workflow.md`
 - **Size:** 1,602 bytes (not counted in the totals)
 - **Why:** No log entry after s39's (2026-10) mentions Cowork. Do you still open traxgen there? They are in view because a pointer comes too late on Cowork. If Cowork is no longer used, they could go behind the one line that already points at `other-surfaces.md`.
+- **Second look (s61-t3):** left as it is. Colby, 2026-12-30: "I will likely not open traxgen in cowork anymore but I still want that option." Both notes stay in view.
 - **What does its job afterwards:** `other-surfaces.md`, and the one line that points at it.
 - **Its words:**
 
@@ -504,6 +544,7 @@ These save few bytes. What they buy is a rule that holds without being remembere
 - **File:** `allostatik/workflow.md`
 - **Size:** 208 bytes (not counted in the totals)
 - **Why:** The hook would run before each edit, read the ledger, and refuse a file outside every open task's scope, and a close-only file outside a close. Its message would name the rule and the page. It has to let through the ledger, the task reports, files outside the repo and the close's own writes. It does not see a file written by a shell command, and a helper in a worktree reads that worktree's ledger. `task_check` already catches the same faults afterwards, at the task's close; the hook would catch them before.
+- **Second look (s61-t3):** not in the fifth build. A task of its own, tried in a throwaway copy first.
 - **What does its job afterwards:** The words stay. The hook backs them.
 - **Its words:**
 
@@ -517,6 +558,7 @@ Nothing is edited until the task's `TASK-OPEN` line is in the ledger and committ
 - **File:** `allostatik/workflow.md`
 - **Size:** 81 bytes (not counted in the totals)
 - **Why:** Three `Edit(...)` deny lines in `.claude/settings.json`. **Not checked:** whether a deny on `~/.claude/` also covers an edit made through the `~/.claude-max` links. It must not block this project's own memory notes, which sit under `~/.claude-max/projects/`. It would not stop a shell command, and it cannot stop a chat from suggesting the edit to you, which is how the rule was broken. I would not build this one.
+- **Second look (s61-t3):** left as it is. Not worth building: it does not reach the way the rule was broken.
 - **What does its job afterwards:** The words stay.
 - **Its words:**
 
@@ -530,6 +572,7 @@ Never edit them from here, even for a one-line change and even with write access
 - **File:** `allostatik/plan.md`
 - **Size:** 250 bytes (not counted in the totals)
 - **Why:** Already in the plan. These are a "fire" that does not fire: Claude Code checks `Edit(...)`, not `Write(...)`. The repair is three words in the settings file.
+- **Second look (s61-t3):** not in the fifth build. With the container retired, the three rules can simply go. Colby's call.
 - **What does its job afterwards:** Your call, as the plan says.
 - **Its words:**
 
@@ -546,6 +589,7 @@ Never edit them from here, even for a one-line change and even with write access
 - **File:** `allostatik/project-instructions.md`
 - **Size:** 848 bytes
 - **Why:** The list of files to paste lives in two places, here and in the claude.ai field, and the two have drifted ("The deployed field's copy of this list is behind as of s60"). A script would hold the list once. Each place keeps one line that runs it. The claude.ai field cannot open a file, but it only has to tell you which command to run.
+- **Second look (s61-t3):** not in the fifth build. A task of its own.
 - **What does its job afterwards:** The script, and one line in each place.
 - **Its words:**
 
@@ -582,6 +626,7 @@ Never edit them from here, even for a one-line change and even with write access
 - **File:** `allostatik/knowledge/drift-surfaces.md`
 - **Size:** 3,083 bytes (not counted in the totals)
 - **Why:** You copy the field in the browser, and the session runs a script that reads the clipboard and compares it with the file under `allostatik/deployed/`, ignoring whitespace. Drift-check 1 has been "un-runnable" on Claude Code at every open, and the instructions field has been known wrong since 2026-12-21. Nothing leaves the start; most of this page's how-to would go.
+- **Second look (s61-t3):** not in the fifth build. A task of its own.
 - **What does its job afterwards:** The script.
 - **Its words:** the whole page; see the file.
 
@@ -590,6 +635,7 @@ Never edit them from here, even for a one-line change and even with write access
 - **File:** `allostatik/knowledge/close-additions.md`
 - **Size:** 2,087 bytes (not counted in the totals)
 - **Why:** Three conventions are exact forms: the file name and title, the commit command, and the closing lines. The commit command was written wrong once (s52) and fixed (s54). A script would print all three with the session number from the ledger, and the `/rename` line you asked for on 2026-12-30. Nothing leaves the start; the close page gets shorter.
+- **Second look (s61-t3):** not in the fifth build. A task of its own.
 - **What does its job afterwards:** The script.
 - **Its words:**
 
@@ -611,6 +657,7 @@ Never edit them from here, even for a one-line change and even with write access
 - **File:** `allostatik/knowledge/environment.md`
 - **Size:** 241 bytes
 - **Why:** "Run it before calling a change done" is a thing to remember. `task_check` runs at every task's close, and could print the affected tests there.
+- **Second look (s61-t3):** not in the fifth build. A task of its own.
 - **What does its job afterwards:** `task_check`'s output, plus the limit about modules run by name.
 - **Its words:**
 
@@ -624,6 +671,7 @@ Never edit them from here, even for a one-line change and even with write access
 - **File:** `allostatik/plan.md`
 - **Size:** 200 bytes (not counted in the totals)
 - **Why:** A session has no clock, so nothing tells it a month has gone by. A script at the open could compare the installed version with the newest release and print one line. It needs the network.
+- **Second look (s61-t3):** not in the fifth build. A task of its own.
 - **What does its job afterwards:** The script's line at the open.
 - **Its words:**
 
@@ -642,6 +690,7 @@ Not places 1 to 3. Going rule by rule turned up parts that have a clear moment a
 - **File:** `allostatik/plan.md`
 - **Size:** 1,878 bytes
 - **Why:** Phase 1 closed in s32. Moment: a question about Phase 1 or what "done" meant.
+- **Second look (s61-t3):** moved in the fifth build.
 - **What does its job afterwards:** `knowledge/docs/plan-items-s61.md`, and one line that says Phase 1 is closed.
 - **Its words:**
 
@@ -665,6 +714,7 @@ Not places 1 to 3. Going rule by rule turned up parts that have a clear moment a
 - **File:** `allostatik/knowledge/environment.md`
 - **Size:** 1,997 bytes
 - **Why:** Moment: a question about a login, an account, a usage limit or the settings folders. Its last bullet, on the 5-hour window, may deserve one line in view.
+- **Second look (s61-t3):** moved in the fifth build. Its last bullet, on usage limits, stays in view word for word.
 - **What does its job afterwards:** A page of its own, or `other-surfaces.md`.
 - **Its words:**
 
@@ -685,6 +735,7 @@ Not places 1 to 3. Going rule by rule turned up parts that have a clear moment a
 - **File:** `allostatik/knowledge/environment.md`
 - **Size:** 804 bytes
 - **Why:** Moment: before reading, counting or harvesting the corpus.
+- **Second look (s61-t3):** moved in the fifth build. Where the corpus is stays in view.
 - **What does its job afterwards:** `tools.md`.
 - **Its words:**
 
@@ -698,6 +749,7 @@ Not places 1 to 3. Going rule by rule turned up parts that have a clear moment a
 - **File:** `allostatik/plan.md`
 - **Size:** 1,959 bytes (not counted in the totals)
 - **Why:** Each trigger stays. About half of this text is the story of when each one fired. Moment: the same as the plan items' history. The size shown is the whole span, triggers included.
+- **Second look (s61-t3):** left as it is. Left to the close, which rewrites the plan's state anyway.
 - **What does its job afterwards:** `knowledge/docs/plan-items-s61.md`.
 - **Its words:**
 
@@ -715,6 +767,7 @@ Not places 1 to 3. Going rule by rule turned up parts that have a clear moment a
 - **File:** `allostatik/knowledge/environment.md`
 - **Size:** 363 bytes
 - **Why:** Moment: the panel's mutation lens.
+- **Second look (s61-t3):** left as it is. On a second look its moment is any task that breaks code on purpose to see a test fail, not only a panel. Moving it to the panel page would hide it from that moment.
 - **What does its job afterwards:** `panel.md`.
 - **Its words:**
 
@@ -728,6 +781,7 @@ Not places 1 to 3. Going rule by rule turned up parts that have a clear moment a
 - **File:** `allostatik/knowledge/environment.md`
 - **Size:** 152 bytes
 - **Why:** "A standalone artifact download" is a claude.ai chat's tool. Moment: on that surface.
+- **Second look (s61-t3):** left as it is. On a second look the gotcha holds wherever Colby pastes a long command, not only in a chat.
 - **What does its job afterwards:** `other-surfaces.md`.
 - **Its words:**
 

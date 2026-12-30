@@ -4,7 +4,7 @@
 
 Moved word for word from `allostatik/knowledge/environment.md` in s61's load cut (2026-12-28). It is not loaded at the start. New entries of this kind go here.
 
-Where this page says `environment.md`, *Working notes* or Part 2, the words it means may have moved in the same cut. The pages are `render.md`, `tools.md`, `other-surfaces.md`, `task-routine.md`, `close-additions.md`, `drift-surfaces.md` and `panel.md`, all in `allostatik/knowledge/`.
+Where this page says `environment.md`, *Working notes* or Part 2, the words it means may have moved in the same cut. The pages are `render.md`, `tools.md`, `other-surfaces.md`, `task-routine.md`, `close-additions.md`, `drift-surfaces.md`, `panel.md` and `accounts.md`, all in `allostatik/knowledge/`.
 
 Like `environment.md`, only the session close writes this page.
 
@@ -49,3 +49,9 @@ Like `environment.md`, only the session close writes this page.
 - **Two s50 probes** (lone or standard board, uploaded, read by trails and the finish check): `uv run python -m scripts.probe_two_marbles` (launch pads with two joined ports, D106) and `uv run python -m scripts.probe_half_holes` (a goal on every half-hole, D107); each writes its manifest under `screenshots/ring_board/` and prints the codes to pass to `probe_finish_frames --link`.
 - **A level board's drop piece belongs at the level's NW corner** (s58-t17). At the E corner, where `height_pieces` puts it, the CATCH sends the marble screen-up and the goal is drawn under the level.
 - **`night.json`'s round folders are absolute paths into the worktree that ran them**, so they go stale once the worktree is removed (s58-t25).
+
+## The course corpus
+
+*Moved word for word from `allostatik/knowledge/environment.md` in s61 (the fifth build).*
+
+- **The course corpus lives at `~/Claude/Projects/traxgen-corpus/`** — `buildable_courses.json` (820 codes) + `raw/*.course` (808 files), harvested 2026-08-18 from murmelbahn: `POST /api/buildable` with a maximal sets inventory enumerates its cached corpus; `/api/course/{code}/raw` fetches bytes. Outside the repo by locked decision (`decisions.md` 2026-08-18); refetchable; the sandbox egress proxy cannot reach murmelbahn.fly.dev, so harvesting runs from this Mac. The corpus holds 14 GUIDs with more than one saved version; dedupe by GUID when per-course counts matter (s52-t16). Since s57-t4 the parser reads 700 v3-v5 and 31 v7 courses; the v2 files are refused. s58-t10's count: 808 files, 700 v3-v5, 31 v7 and 77 v2; 25 duplicate files of 14 courses; `FLW4TMLP5V` in it is traxgen's own upload.

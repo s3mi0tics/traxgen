@@ -36,3 +36,19 @@ Moved word for word from `plan.md`, *Sequenced work in flight*, in s61's load cu
 21. ~~**Name the play-button reading for what it measures**~~ -- **DONE 2026-12-07 (s57-t12)**: the code says `placement` for the triangle; old records keep `validity` and read through `android.placement_of`; `--detect-validity` is a deprecated alias. History: new 2026-10-18, between s41 and s42: Colby said yes to fixing the instruction text and to making the code rename a plan item. The code still calls the triangle's color reading "validity": the `--detect-validity` flag, the `validity` result fields, and the sweep scripts and their tests. It checks placement only (#57), and under D092 a valid course also needs the finish, so rename the reading to placement and keep "valid" for a course that passes both. List the places with `grep -rIc --include='*.py' -i validity traxgen scripts tests | grep -v ':0$'`. The instruction text was fixed on 2026-10-18: `project-instructions.md`, `deployed/claude-ai-project-instructions.md`, the README's status paragraph, the `android.py` section header, the M6.c row above, and item 18's note on the control hash.
 
 11. ~~**Cycle the emulator per working session instead of leaving it up**~~ — **DONE 2026-08-28 (s30)**: `scripts/emulator. Body under *Retired from plan.md at s34*, in `log.md` under *Retired 2026-09-11 (s34)*.
+
+## Phase 1 definition of done
+
+*Moved word for word from `allostatik/plan.md` in s61 (the fifth build).*
+
+`python -m traxgen generate --set vertical-starter` produces a `.course` binary that: (1) is accepted by the share-code upload endpoint, (2) loads in the official app via that code without errors, (3) uses only PRO Vertical Starter-Set (26832) pieces, (4) has a valid ball path from a starter to a goal, (5) fits on the set's 4 baseplates. Phase 1 closure is measured against this.
+
+**Explicit v1 non-goals:** interesting tracks, variety, physics simulation, aesthetics, race mode, perpetual mode. Phase 1 proves the pipeline works end-to-end — nothing more.
+
+**PHASE 1 CLOSED 2026-09-07 (s32).** On the command as written: `python -m traxgen generate --set vertical-starter` -> 177 bytes -> upload endpoint -> `KN6F459ZR3` -> rendered `active` by `render_course.py --fresh` on a cold boot with the main menu recognised before the first tap. Clauses (1)-(5) measured; (3) and (5) are true of `generate_minimal()` by construction. Closed rather than the DoD amended, per D070: moving the finish line to match a queue just shown to be pointed elsewhere would be the drift. **Phase 2's target is the generator** -- see Sequenced work.
+
+**s42 (2026-10-22): clause (4) measured.** `KN6F459ZR3` finished by the app's finish burst, live by link (peak 1,115 vs threshold 30; s42-t5, D093). The closure stands on a measurement now, not on the play button.
+
+**s41 (2026-10-08 to 18): by eye, `KN6F459ZR3`'s trail runs from the launch pad onto its goal rail and stops on it** (s41-t1). A read of one frame, not the check; clause (4) stays unmeasured until item 19's detector says so.
+
+**s40 (2026-10-08): clause (4) was never measured.** It was read from the play button's triangle, which checks placement, not the path (*What is true now*). The closure stands until item 19's finish check runs on `KN6F459ZR3`; a reading that was never about the path is not grounds to reopen it either.

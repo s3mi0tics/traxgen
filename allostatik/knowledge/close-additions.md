@@ -4,7 +4,7 @@
 
 Moved word for word from Part 2 of `allostatik/workflow.md` in s61's load cut (2026-12-28). It is not loaded at the start. New entries of this kind go here.
 
-Where this page says `environment.md`, *Working notes* or Part 2, the words it means may have moved in the same cut. The pages are `render.md`, `tools.md`, `other-surfaces.md`, `task-routine.md`, `close-additions.md`, `drift-surfaces.md` and `panel.md`, all in `allostatik/knowledge/`.
+Where this page says `environment.md`, *Working notes* or Part 2, the words it means may have moved in the same cut. The pages are `render.md`, `tools.md`, `other-surfaces.md`, `task-routine.md`, `close-additions.md`, `drift-surfaces.md`, `panel.md` and `accounts.md`, all in `allostatik/knowledge/`.
 
 ## Closing-protocol additions
 
@@ -34,3 +34,15 @@ Where this page says `environment.md`, *Working notes* or Part 2, the words it m
 **A handoff that may be read on Cowork names D058 above its required reading: no `git` from the bridge VM, reads included.** s28 and s37 both broke it with `git status`, because the note that forbids it sits in `environment.md`, read fifth (#54). (Added 2026-09-21, s37.)
 
 **Observation names are stable references.** A handoff citing "#12" or an entry's file name must mean the same thing next session. Never renumber or rename.
+
+## Living document discipline
+
+*Moved word for word from `allostatik/plan.md` in s61 (the fifth build). "This file" below means `plan.md`, which only the close writes.*
+
+Keep this file current at session close, as part of the close routine in `workflow.md` — that routine owns the *how*; this is just what to touch here:
+
+- **Item completed?** Remove it from Sequenced work in flight.
+- **New work surfaced?** Add it to Sequenced work, naming its sequencing strategy.
+- **Session done?** Write the session's entry: a new file, `log/s<N>-outcomes.md`.
+
+This file is **operational state** only. Don't duplicate the session log (where things stand), the decisions (locked choices) or the observations (recurring process patterns) — point at them, and let each be the source of truth for its own domain.

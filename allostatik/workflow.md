@@ -116,10 +116,6 @@ The rules themselves, and why they are placed in the project, are in `allostatik
 
 ## Canonical files
 
-The close's *update canonical state* step (Part 1) routes each kind of change to the file that owns it. The universal four — `plan.md`, `decisions.md`, `observations.md`, `vision.md` — are named in that step; don't restate them here.
-
-Use this section to declare anything *project-specific* about that roster: extra files this project treats as canonical state, or a note if you've dropped or renamed one of the four (a drop is a `decisions.md` skip row).
-
 <!-- Project-specific canonical files — one per line: `<FILE>` — <what it owns>. -->
 <!-- Example: `backlog.md` — prioritized work not yet pulled into `plan.md`. -->
 
@@ -134,8 +130,6 @@ Two surfaces ship by default — most projects have exactly these:
 | `global_preferences.md` (L1) | Claude's Custom Instructions |
 | `project-instructions.md` (L2) | this project's instructions field |
 
-Add a row for any other surface where a canonical file is deployed and could drift. **A surface can appear more than once** — if you merge layers into a single deployed field (e.g. L3 environment into Custom Instructions alongside L1), list each canonical file as its own row pointing at that shared surface, so the drift-check compares all of them:
-
 | Canonical file | Deployed at |
 |---|---|
 | `allostatik/deployed/claude-ai-description.md` | claude.ai project → **Description** field |
@@ -147,8 +141,6 @@ Add a row for any other surface where a canonical file is deployed and could dri
 <!-- Example: `.cursor/rules/*.mdc` | the Cursor rules a canonical file is mirrored into. -->
 
 ## Closing-protocol additions
-
-The universal close (Part 1) runs the standard steps — from the reflective pass through committing and naming the session. List here any close steps that exist **only for this project**; they run in addition to those, not instead of them. (To turn *off* a universal step, use a `decisions.md` skip row.)
 
 **This project's own close steps are in `allostatik/knowledge/close-additions.md`. Read it at the moment you read `allostatik/routines/close.md`, before the close's first step.** Its first step comes before anything else in the close: shut the emulator down with `uv run python -m scripts.emulator kill`, never by killing the process directly.
 
@@ -174,8 +166,6 @@ To stop: put the question in the report's status line, then close the task as `S
 
 ## Handoff conventions
 
-The *Writing the handoff* routine (Part 1) holds the universal shape — next-session goals, required reading, a pointer to the close routine, blocking carries up top, and sizing the handoff to how mature your layers are. Add here any conventions specific to *this* project's handoffs.
-
 **This project's handoff conventions are in `allostatik/knowledge/close-additions.md`, under *Handoff conventions*. Read them before you write any handoff, and before you name, deliver or commit one.** If this session cannot push, the handoff waits for Colby's push output.
 
 <!-- Project-specific handoff conventions. Examples:
@@ -185,10 +175,6 @@ The *Writing the handoff* routine (Part 1) holds the universal shape — next-se
 -->
 
 ## Essentials bundle (optional)
-
-Paste-loaded setups — where Claude can't read your files directly and you paste them in at session start — need a quick way to gather the canonical files into one paste. This section holds that command. **Direct-read setups (MCP, Cursor, Claude Code) don't need it** — leave the template below as-is.
-
-If you do need it, the command concatenates your canonical files and pipes the result to the clipboard. The clipboard pipe differs by OS, so all three variants are inlined below — pick the one for your system.
 
 <!-- Paste-loaded adopters: uncomment, set <PROJECT-ROOT> and your file list, then use the clipboard pipe for your OS.
 
@@ -208,8 +194,6 @@ Clipboard pipe by OS (replace <CLIPBOARD-PIPE>):
 -->
 
 ## Working notes
-
-Operational notes specific to how work runs in this project — conventions, quirks, and gotchas Claude should know while working. This is the *operational* half of the project's notes; identity, purpose, mode, and domain context live in `project-instructions.md` instead.
 
 - **On Cowork, the open's capability check is a file listing, never `git status`.** D058 forbids every `git` command from the bridge VM, reads included, and the s32 open broke it seven times before the record had been read -- the capability check ran first, and the rule lived in a file the open had not reached yet. With the record now loaded through the index at step 4 (step 3 until v0.3.14, s52), D058's title is one grep away, but the ordering hazard is structural: step 1 runs before step 4. Open step 3, *Start clean*, runs `session-check.sh open`, which runs `state-check.sh`; both are git: on Cowork it is a `STEP-BLOCKED` line, never a run. So the check on this surface is `ls "$HOME/mnt/traxgen/allostatik"`, and git state comes from a command handed to the Mac (or a cloud clone of origin for reads). *Test (state):* no `git` in the session's `device_bash` calls; `.git/index.lock` absent on the Mac at close. (Added 2026-09-02, s32.)
 
@@ -242,9 +226,3 @@ Figures the routines read. `start` is what every session reads before its first 
 | Setting | Figure | Read by |
 |---|---|---|
 | `start` | 177913 bytes | `check-entries.sh start`, at every open |
-
-## Related files
-
-- `global_preferences.md` (L1) — the principles the Part 1 routines operationalize.
-- `project-instructions.md` — this project's identity, purpose, mode, and domain context (the counterpart to this file's working notes).
-- The canonical state files — `plan.md`, `decisions.md`, `observations.md`, `vision.md` — that the close reads from and writes to.

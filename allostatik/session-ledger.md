@@ -818,3 +818,4 @@ TASK-CLOSED s61-t1 DONE
 TASK-OPEN s61-t2 base=8965781 scope=allostatik/knowledge/docs/s61-load-cut/
 TASK-CLOSED s61-t2 DONE
 TASK-OPEN s61-t3 base=bfd06a5 scope=allostatik/knowledge/docs/s61-load-cut/
+TASK-CLOSED s61-t3 DONE

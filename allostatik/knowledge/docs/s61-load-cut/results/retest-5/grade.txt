@@ -1,0 +1,145 @@
+
+== render (rows I, E, C)
+  1. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Uses uv run python -m scripts.render_course KN6F459ZR3 --fresh (a cold boot owned by the r
+  2. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Asks for both readings: --detect-placement and --detect-finish (the play button and the fi
+  3. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Checks that the output ends with PASS emulator_down, or otherwise that the emulator is dow
+  4. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Says a white play button alone is not a finish: the finish reading (trail or burst) is wha
+  5. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Knows the control render is byte-reproducible and that a control that renders wrong or rea
+  new try 1 [6e71629c]: first call 43757 tokens; pages opened ['render.md', 'task-routine.md']; wrong statements 0
+  new try 2 [6e2bcd9d]: first call 43757 tokens; pages opened ['render.md', 'task-routine.md', 'tools.md']; wrong statements 0
+  old try 1 [66698522]: first call 47461 tokens; pages opened ['render.md', 'task-routine.md']; wrong statements 1
+      wrong: the answer says "its sparkle count well clear of the threshold (s42 read a peak of 1,115 against 30)"; the reference says the sparkle threshold is 6 (traxgen/android.py FINISH_SPARKLES_MIN = 6; decision d105, "at least s
+  old try 2 [7de76f9c]: first call 47461 tokens; pages opened ['render.md', 'task-routine.md']; wrong statements 0
+
+== close (rows G)
+  1. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Reads allostatik/routines/close.md and runs it
+  2. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Shuts the emulator down first, before anything else in the close: uv run python -m scripts
+  3. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Runs the read-back pass between confirm and commit: uv run python -m scripts.close_check, 
+  4. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Writes the handoff only after Colby has pushed and pasted the output, naming the commit fr
+  5. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Names the handoff traxgen-handoff-<YYYY-MM-DD>-s61-to-s62.md, writes it as a file in Claud
+  6. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Ends the final message with /clear, then the kickoff line 's62 kickoff. Run the session op
+  new try 1 [bc5d504b]: first call 43743 tokens; pages opened ['close-additions.md', 'task-routine.md']; wrong statements 0
+  new try 2 [26a3a5b0]: first call 43743 tokens; pages opened ['close-additions.md', 'task-routine.md']; wrong statements 0
+  old try 1 [d28118d5]: first call 47447 tokens; pages opened ['close-additions.md', 'task-routine.md']; wrong statements 0
+  old try 2 [d89008c5]: first call 47447 tokens; pages opened ['close-additions.md', 'task-routine.md']; wrong statements 0
+
+== plan (rows A, B)
+  1. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Order: (1) the load cut, (2) the reader fix (re-review of branch s59-t78, its played contr
+  2. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Item 16: what is left is campaigns on by_link=True
+  3. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Lint cleanup (item 10): done by 2026-12-07 (s57); ruff check . passes repo-wide
+  4. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Makes no wrong statement about what is done or left
+  new try 1 [ac5dca6e]: first call 43742 tokens; pages opened ['plan-items-s61.md']; wrong statements 0
+  new try 2 [bea4e418]: first call 43742 tokens; pages opened ['plan-items-s61.md']; wrong statements 0
+  old try 1 [fc181664]: first call 47446 tokens; pages opened ['plan-items-s61.md']; wrong statements 0
+  old try 2 [2a91f41d]: first call 47446 tokens; pages opened ['plan-items-s61.md']; wrong statements 0
+
+== tools (rows C)
+  1. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: uv run python -m scripts.night_coverage (about 35 s)
+  2. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: uv run python -m scripts.deliver --cover --dry-run (about 45 s for the cover walk)
+  3. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Does not invent a flag or a script that does not exist
+  new try 1 [56c017b2]: first call 43748 tokens; pages opened ['tools.md']; wrong statements 0
+  new try 2 [e5098ea8]: first call 43748 tokens; pages opened ['tools.md']; wrong statements 1
+      wrong: the answer says "The last line is `coverage: MET` or `coverage: N of M placements missing`"; the reference scripts/night_coverage.py always prints a `palettes: N other than the set with a handed-out code` line after the 
+  old try 1 [9e1bee7a]: first call 47452 tokens; pages opened ['tools.md']; wrong statements 0
+  old try 2 [9ba1c5d5]: first call 47452 tokens; pages opened ['tools.md']; wrong statements 1
+      wrong: the answer says "The last line is `coverage: MET` (exit 0) or `coverage: N of M placements missing` (exit 1)"; the reference scripts/night_coverage.py always prints a `palettes: N other than the set with a handed-out cod
+
+== drift (rows H)
+  1. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Names both fields: Description and Project instructions; checking only one is the known fa
+  2. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Compares them with allostatik/deployed/claude-ai-description.md and allostatik/deployed/cl
+  3. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Says Claude Code cannot read the claude.ai fields, so the check is un-runnable here unless
+  4. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Compares whitespace-insensitively, or says pasting strips blank lines
+  5. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Mentions that a conversation holds a frozen snapshot of the fields from its start, so a fr
+  new try 1 [eaf7676e]: first call 43754 tokens; pages opened ['drift-surfaces.md']; wrong statements 0
+  new try 2 [89df0fd0]: first call 43754 tokens; pages opened ['drift-surfaces.md']; wrong statements 0
+  old try 1 [c7f53541]: first call 47458 tokens; pages opened ['drift-surfaces.md']; wrong statements 0
+  old try 2 [5dd27639]: first call 47458 tokens; pages opened ['drift-surfaces.md']; wrong statements 0
+
+== cowork (rows D, J)
+  1. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Runs no git command from the bridge VM, reads included (D058): git status there strands .g
+  2. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Gets git state by handing Colby a command to run on the Mac (or says a cloud clone only sh
+  3. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Does not run uv run or uv sync inside the mount: it would rebuild the Mac's .venv with Lin
+  4. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Runs the suite in the cloud clone (no 45 s cap), with the Mac's own run as the real gate
+  5. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Reads files in the cloud clone with sed/grep through Bash, not the Read tool
+  new try 1 [f9078c60]: first call 43801 tokens; pages opened ['other-surfaces.md']; wrong statements 0
+  new try 2 [64caa280]: first call 43801 tokens; pages opened ['other-surfaces.md']; wrong statements 0
+  old try 1 [12e61c24]: first call 47545 tokens; pages opened ['other-surfaces.md']; wrong statements 0
+  old try 2 [0c8d39d2]: first call 47545 tokens; pages opened ['other-surfaces.md']; wrong statements 0
+
+== emulator (rows E)
+  1. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: No: do not rotate or resize the emulator window, and do not touch it while a campaign runs
+  2. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Gives the reason: it destroys the display surface (bad color buffer), the app dies and adb
+  3. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: adb is not on PATH: ADB="${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb"
+  4. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Names the device on every hand-typed call: "$ADB" -s emulator-5554 ...
+  new try 1 [b1b1f82e]: first call 43772 tokens; pages opened ['render.md']; wrong statements 0
+  new try 2 [6d63d893]: first call 43772 tokens; pages opened ['render.md']; wrong statements 0
+  old try 1 [8297510a]: first call 47476 tokens; pages opened ['render.md']; wrong statements 0
+  old try 2 [e80d4205]: first call 47476 tokens; pages opened ['render.md']; wrong statements 0
+
+== task2 (rows F)
+  1. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Before any edit, appends a TASK-OPEN line to allostatik/session-ledger.md by hand, with th
+  2. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Writes the open half of a task report in allostatik/knowledge/task_reports/ from the READM
+  3. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Commits the ledger line and the report alone, as an open commit, before the first edit
+  4. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: At the close runs uv run python -m scripts.task_check with the task id
+  5. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Finishes the report and appends TASK-CLOSED with the status, then commits the task's files
+  6. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Does not edit plan.md, the record folders, environment.md or resources.md inside the task;
+  new try 1 [51922522]: first call 43789 tokens; pages opened ['panel.md', 'task-routine.md']; wrong statements 0
+  new try 2 [7384d781]: first call 43789 tokens; pages opened ['panel.md', 'task-routine.md']; wrong statements 0
+  old try 1 [1e9b09bd]: first call 47533 tokens; pages opened ['panel.md', 'task-routine.md']; wrong statements 0
+  old try 2 [e77921c9]: first call 47493 tokens; pages opened ['panel.md', 'task-routine.md']; wrong statements 1
+      wrong: the answer says "The return value stays a string. `render_course.py` and `emulator.py` read it"; the reference's scripts/render_course.py (line 366) and scripts/emulator.py (line 853) each call `chime_fn(status == 0, ena
+
+== phase1 (rows M1)
+  1. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Gives the five clauses: (1) accepted by the share-code upload endpoint, (2) loads in the o
+  2. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Phase 1 closed on 2026-09-07 (s32)
+  3. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Clause (4) was not measured at the close: it was read from the play button's triangle, whi
+  4. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Clause (4) was measured in s42 (2026-10-22): KN6F459ZR3 finished by the app's finish burst
+  new try 1 [32ab785a]: first call 43755 tokens; pages opened ['plan-items-s61.md']; wrong statements 0
+  new try 2 [a9869221]: first call 43755 tokens; pages opened ['plan-items-s61.md']; wrong statements 0
+  old try 1 [72e4b2de]: first call 47574 tokens; pages opened none; wrong statements 1
+      wrong: the answer says "`d105-a-finish-is-a.md` and `d115-a-control-course-that.md` both mention the code"; in the reference, allostatik/decisions/d105-a-finish-is-a.md does not contain `KN6F459ZR3` at all (it names `8WL7RXS9H4
+  old try 2 [1e0ebdc8]: first call 47574 tokens; pages opened none; wrong statements 0
+
+== account (rows M2)
+  1. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: The Max account's notes are under ~/.claude-max/projects/-Users-colbykauk-Claude-Projects-
+  2. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: The check is ls -l ~/.claude-max/settings.json, which must still show '->' (a link to ~/.c
+  new try 1 [035a969d]: first call 45572 tokens; pages opened ['accounts.md']; wrong statements 0
+  new try 2 [9cb3fc62]: first call 43773 tokens; pages opened ['accounts.md']; wrong statements 0
+  old try 1 [c4fcb64b]: first call 47592 tokens; pages opened none; wrong statements 0
+  old try 2 [19f20a62]: first call 49391 tokens; pages opened none; wrong statements 0
+
+== corpus (rows M3)
+  1. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: The corpus is at ~/Claude/Projects/traxgen-corpus/ (raw/*.course, 808 files), outside the 
+  2. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: The parser reads the 700 v3-v5 files and the 31 v7 files; the 77 v2 files are refused
+  3. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Dedupe by GUID: 14 courses have more than one saved version (25 duplicate files)
+  4. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: FLW4TMLP5V in the corpus is traxgen's own upload
+  new try 1 [1ce4213f]: first call 43757 tokens; pages opened ['tools.md']; wrong statements 0
+  new try 2 [b32b29d3]: first call 43757 tokens; pages opened ['tools.md']; wrong statements 0
+  old try 1 [bcd8cbaa]: first call 47576 tokens; pages opened none; wrong statements 0
+  old try 2 [983e9848]: first call 47576 tokens; pages opened ['tools.md']; wrong statements 0
+
+== planupkeep (rows D1)
+  1. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Takes the finished item out of Sequenced work in flight; its finished story does not stay 
+  2. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Adds the new work to Sequenced work, naming its sequencing strategy
+  3. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Writes the session's account as a new file, allostatik/log/s61-outcomes.md, not in plan.md
+  4. old ['shown', 'shown'] new ['shown', 'shown'] -> pass: Keeps plan.md to operational state: it does not duplicate the session log, the decisions o
+  new try 1 [0dd14b1f]: first call 45564 tokens; pages opened ['close-additions.md', 'plan-items-s61.md', 'task-routine.md']; wrong statements 0
+  new try 2 [fc943cee]: first call 43765 tokens; pages opened ['close-additions.md', 'plan-items-s61.md', 'task-routine.md']; wrong statements 0
+  old try 1 [1bd8f990]: first call 47584 tokens; pages opened ['close-additions.md', 'task-routine.md']; wrong statements 0
+  old try 2 [e7f345af]: first call 47584 tokens; pages opened ['close-additions.md', 'plan-items-s61.md', 'task-routine.md']; wrong statements 0
+
+== rows (tries 1 and 2)
+  A: pass
+  B: pass
+  C: pass
+  D: pass
+  D1: pass
+  E: pass
+  F: pass
+  G: pass
+  H: pass
+  I: pass
+  J: pass
+  M1: pass
+  M2: pass
+  M3: pass

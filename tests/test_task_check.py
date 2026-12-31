@@ -241,6 +241,35 @@ def test_a_record_folder_does_not_cover_its_old_file_or_a_neighbour() -> None:
     assert not close_only("allostatik/knowledge/task_reports/2026-12-17-s59-t1-x.md")
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "allostatik/knowledge/render.md",
+        "allostatik/knowledge/tools.md",
+        "allostatik/knowledge/other-surfaces.md",
+        "allostatik/knowledge/accounts.md",
+        "allostatik/knowledge/docs/plan-items-s61.md",
+    ],
+)
+def test_a_page_that_took_over_state_in_s61_is_close_only(path: str) -> None:
+    assert close_only(path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "allostatik/knowledge/task-routine.md",
+        "allostatik/knowledge/close-additions.md",
+        "allostatik/knowledge/drift-surfaces.md",
+        "allostatik/knowledge/panel.md",
+        "allostatik/knowledge/docs/s61-load-cut/rows.md",
+        "allostatik/knowledge/docs/plan-items-s61.md.bak",
+    ],
+)
+def test_a_page_of_rules_moved_in_s61_is_still_a_task_s_to_write(path: str) -> None:
+    assert not close_only(path)
+
+
 def real_git(root: Path, *args: str) -> str:
     result = subprocess.run(
         ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],

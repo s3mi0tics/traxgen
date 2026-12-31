@@ -32,6 +32,16 @@ ALWAYS_IN_SCOPE: tuple[str, ...] = (
     "allostatik/knowledge/task_reports/",
 )
 
+# Pages that took over state from `environment.md` and `plan.md` in s61's load cut. Each
+# says of itself that only the session close writes it. `close_check` reads them back.
+STATE_PAGES: tuple[str, ...] = (
+    "allostatik/knowledge/render.md",
+    "allostatik/knowledge/tools.md",
+    "allostatik/knowledge/other-surfaces.md",
+    "allostatik/knowledge/accounts.md",
+    "allostatik/knowledge/docs/plan-items-s61.md",
+)
+
 # Only the session close writes these, so no task may change them, declared or not.
 # One writer for shared files is what lets tasks run side by side later. The record is
 # listed in both shapes (`workflow.md` Part 1, *The record's two shapes*): the old files,
@@ -45,6 +55,7 @@ CLOSE_ONLY: tuple[str, ...] = (
     "allostatik/decisions-and-observations-index.md",
     "allostatik/knowledge/environment.md",
     "allostatik/knowledge/resources.md",
+    *STATE_PAGES,
     "allostatik/decisions/",
     "allostatik/observations/",
     "allostatik/changes/",

@@ -186,6 +186,37 @@ def test_entries_each_record_file_is_read_back_with_its_numerals(entries_repo, c
     assert "  allostatik/observations/: unchanged" in out
 
 
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "allostatik/knowledge/render.md",
+        "allostatik/knowledge/tools.md",
+        "allostatik/knowledge/other-surfaces.md",
+        "allostatik/knowledge/accounts.md",
+        "allostatik/knowledge/docs/plan-items-s61.md",
+    ],
+)
+def test_entries_a_page_that_took_over_state_in_s61_is_read_back(entries_repo, capsys, rel):
+    page = entries_repo / rel
+    page.parent.mkdir(parents=True, exist_ok=True)
+    page.write_text("# Page\n\n## Tools\n\n- 3 tools\n")
+    git(entries_repo, "add", "-A")
+    git(entries_repo, "commit", "-qm", "the page")
+    page.write_text("# Page\n\n## Tools\n\n- 4 tools\n")
+    assert run("HEAD", entries_repo) == 0
+    out = capsys.readouterr().out
+    assert f"  {rel}: +1 -1 lines\n" in out
+    assert "    numerals (2): 4 3\n" in out
+
+
+def test_entries_a_page_of_rules_is_not_read_back(entries_repo, capsys):
+    page = entries_repo / "allostatik/knowledge/task-routine.md"
+    page.parent.mkdir(parents=True, exist_ok=True)
+    page.write_text("# The task routine\n\n7 steps\n")
+    assert run("HEAD", entries_repo) == 0
+    assert "task-routine.md" not in capsys.readouterr().out
+
+
 def test_entries_bad_base_is_unrunnable(entries_repo, capsys, monkeypatch):
     monkeypatch.chdir(entries_repo)
     assert main(["--base", "nosuchrev"]) == 2

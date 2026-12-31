@@ -37,6 +37,8 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from scripts.task_check import STATE_PAGES
+
 CANONICAL: tuple[str, ...] = (
     "allostatik/plan.md",
     "allostatik/log.md",
@@ -50,6 +52,7 @@ ENTRIES_CANONICAL: tuple[str, ...] = (
     "allostatik/plan.md",
     "allostatik/vision.md",
     "allostatik/knowledge/environment.md",
+    *STATE_PAGES,
 )
 RECORD_FOLDERS: tuple[str, ...] = (
     "allostatik/decisions/",

@@ -209,7 +209,7 @@ Clipboard pipe by OS (replace <CLIPBOARD-PIPE>):
 
 - **Traxgen sessions don't edit the personal layer.** Changes to the global preferences, `~/.claude/`, or anything under `~/Claude/Projects/personal-layer/` go to the Allostatik project as a prompt for Colby to run there. Never edit them from here, even for a one-line change and even with write access. A claude.ai cloud chat broke this once in 2026-10, when Colby changed line 5 of `~/.claude/CLAUDE.md` at its suggestion. (Colby, 2026-10-22, s42.) *Test (state):* no path outside this repo in the session's edits.
 
-- **Session naming: `s[#] Traxgen <description>`.** Sessions number cumulatively across this project's conversations — Colby back-numbered every prior conversation on 2026-08-11, making that day's session s20. The description comes from the primary commit's title (primary source), or from the work actually done if the session produced no commit. Propose the name at session open (provisional, from the planned work) and confirm or rename it at close step 8, when the commit title exists. (Declared by Colby 2026-08-11, s20.)
+- **Session naming: `s[#] Traxgen <description>`.** Sessions number cumulatively across this project's conversations — Colby back-numbered every prior conversation on 2026-08-11, making that day's session s20. The description comes from the primary commit's title (primary source), or from the work actually done if the session produced no commit. Propose the name at session open (provisional, from the planned work) and confirm or rename it at close step 8, when the commit title exists. On Claude Code, give the name with its `/rename` line, which `scripts.handoff_forms --name` prints. (Declared by Colby 2026-08-11, s20; the `/rename` sentence, Colby 2026-12-30, s61.)
 
 <!-- Project-specific operational notes. Examples:
   - Tool quirks and their workarounds (e.g. a tool that needs its output verified after each use).
@@ -221,8 +221,8 @@ Clipboard pipe by OS (replace <CLIPBOARD-PIPE>):
 
 ## Settings
 
-Figures the routines read. `start` is what every session reads before its first reply, in bytes, as `sh allostatik/scripts/check-entries.sh start` counts it: a ratchet, not a target. When the start grows past it, trim what grew or record the new figure (Colby's yes, s58; recorded after the close moved `plan.md`'s state to `log.md`).
+Figures the routines read. `start` is what every session reads before its first reply, in bytes, as `sh allostatik/scripts/check-entries.sh start` counts it: a ratchet, not a target. When the start grows past it, trim what grew or record the new figure (Colby's yes, s58; recorded after the close moved `plan.md`'s state to `log.md`. Lowered from 177913 on Colby's yes, s61, after the load cut measured 96,406).
 
 | Setting | Figure | Read by |
 |---|---|---|
-| `start` | 177913 bytes | `check-entries.sh start`, at every open |
+| `start` | 100000 bytes | `check-entries.sh start`, at every open |

@@ -8,6 +8,15 @@ Where this page says `environment.md`, *Working notes* or Part 2, the words it m
 
 Like `environment.md`, only the session close writes this page.
 
+## Added since the move
+
+- **s61 tools.**
+  - `uv run python -m scripts.field_compare description|instructions|PATH [--from FILE] [--quiet]`: copy a claude.ai field first; exit 0 `MATCH`, 1 `DIFFERS`, 2 `CANNOT CHECK` (s61-t4).
+  - `uv run python -m scripts.handoff_forms [--name DESCRIPTION]`: the handoff's file name, title, commit and the close's last lines, printed only once everything is committed and pushed; with `--name`, the `/rename` line (s61-t5).
+  - `task_check` fails a task that changes one of the five state pages (`STATE_PAGES` in `scripts/task_check.py`: `render.md`, `tools.md`, `other-surfaces.md`, `accounts.md`, `docs/plan-items-s61.md`), and `close_check` reads them back (s61-t6).
+  - The load cut's own tools are in `knowledge/docs/s61-load-cut/`. `apply_moves.py` and `apply_places.py` built the landing, and each refuses a second run. `run_test.py`, `grade_join.py` and `sentence_check.py` ran and marked the test sessions. `rows_report.py` and `places_report.py` build the pages of rows and candidates. To test a later change to the start text the same way, put the copies beside the repo, never under a temp folder (s61-t1).
+  - `pbpaste` writes MacRoman bytes when the language setting is C (`LC_ALL=C pbpaste` turned a long dash into byte `d1`). `LC_CTYPE=UTF-8 pbpaste` gives UTF-8; `scripts.field_compare.read_clipboard` sets it (s61-t4).
+
 ## From `environment.md`
 
 - **A piece's ring test board** (s46, D098; s47, D100): `uv run python -m scripts.ring_board KIND --no-goals` uploads the goal-less board, `uv run python -m scripts.probe_finish_frames --link <code>` plays it (frames go to a fresh `run_<n>` if the code already has some), and the exits come from its trails through `ring_board.STANDARD_SQUARE_SCREEN` (s47-t4's reading, in its report). `read_ring_board KIND` still needs the goal board too. Since s48 the probe's load refuses the build tutorial, a loading screen and the launcher (D102), so a failed attempt says why; `before.png` is still worth a look for screens no check knows.

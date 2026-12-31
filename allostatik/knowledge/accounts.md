@@ -16,3 +16,7 @@ Like `environment.md`, only the session close writes this page.
   - Claude's auto-memory notes for traxgen were copied to `~/.claude-max/projects/-Users-colbykauk-Claude-Projects-traxgen/memory/`, so the two copies drift from here. The old account's conversation records (traxgen back to 2026-11-24, about 500 MB) stay in `~/.claude/projects/`, kept by `cleanupPeriodDays` 36500, which the linked settings give the new account too.
   - An exported `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` would override both logins; neither is set (checked 2026-12-15).
   - **Open at s58's close:** the `claude-max` folder was still signed in with the old email, because `/login`'s browser page used the browser's own claude.ai account; the fix is `/login` with the link pasted into a private window. pstack's plugin install there was not confirmed.
+
+## Added since the move
+
+- **The Max account ends on 2027-01-13** (Colby, 2026-12-30, s61: he has it for one month). Before then the memory notes go back to the old account. The command is in `log/s61-outcomes.md`, under *Waiting on Colby*, and Colby runs it: a traxgen session does not write under `~/.claude/`.

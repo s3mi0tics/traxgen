@@ -823,3 +823,4 @@ TASK-OPEN s61-t4 base=94170de scope=scripts/field_compare.py,tests/test_field_co
 TASK-CLOSED s61-t4 DONE
 TASK-OPEN s61-t5 base=914fc7a scope=scripts/handoff_forms.py,tests/test_handoff_forms.py,allostatik/knowledge/docs/s61-load-cut/
 TASK-CLOSED s61-t5 DONE
+TASK-OPEN s61-t6 base=029d206 scope=scripts/task_check.py,scripts/close_check.py,tests/test_task_check.py,tests/test_close_check.py

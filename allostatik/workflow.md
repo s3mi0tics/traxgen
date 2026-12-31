@@ -116,10 +116,6 @@ The rules themselves, and why they are placed in the project, are in `allostatik
 
 ## Canonical files
 
-The close's *update canonical state* step (Part 1) routes each kind of change to the file that owns it. The universal four — `plan.md`, `decisions.md`, `observations.md`, `vision.md` — are named in that step; don't restate them here.
-
-Use this section to declare anything *project-specific* about that roster: extra files this project treats as canonical state, or a note if you've dropped or renamed one of the four (a drop is a `decisions.md` skip row).
-
 <!-- Project-specific canonical files — one per line: `<FILE>` — <what it owns>. -->
 <!-- Example: `backlog.md` — prioritized work not yet pulled into `plan.md`. -->
 
@@ -134,57 +130,28 @@ Two surfaces ship by default — most projects have exactly these:
 | `global_preferences.md` (L1) | Claude's Custom Instructions |
 | `project-instructions.md` (L2) | this project's instructions field |
 
-Add a row for any other surface where a canonical file is deployed and could drift. **A surface can appear more than once** — if you merge layers into a single deployed field (e.g. L3 environment into Custom Instructions alongside L1), list each canonical file as its own row pointing at that shared surface, so the drift-check compares all of them:
-
-**The claude.ai project exposes TWO fields, and both are injected into every conversation.** Checking only one is how a stale prompt survived from 2026-07-22 to 2026-08-07: the instructions field was replaced and verified, while the *description* field still told every session that `docs/PLAN.md` was authoritative and that M2 was next. Byte-exact copies of both live under `allostatik/deployed/`, so this check is a real diff rather than a judgement call — before 2026-08-07 there was nothing to compare against, because `project-instructions.md` deliberately isn't a copy of what gets pasted.
-
 | Canonical file | Deployed at |
 |---|---|
 | `allostatik/deployed/claude-ai-description.md` | claude.ai project → **Description** field |
 | `allostatik/deployed/claude-ai-project-instructions.md` | claude.ai project → **Project instructions** field |
 
-*Test (comparison):* read both fields back and diff against those two files. On a surface that can read the project metadata, do it directly; otherwise paste each field back and compare. Do not pass this check from memory of having pasted — "I pasted it" and "it is deployed" are different claims, and on 2026-08-07 they came apart.
-
-**Compare the rev tag before diffing any body — the check has a blind spot it cannot see from inside.** A conversation's Custom Instructions and project fields are injected **once, at its start, and frozen there**. So a session opened before the last paste holds a stale snapshot, and a body diff cannot tell that from real drift. The other direction is worse and silent: a session opened before an *unpasted* canonical edit sees both sides stale, agreeing with each other, and reports a false PASS. `global_preferences.md` (L1) now carries a `Rev:` stamp that changes on **every** edit, corrections included — matching tags mean the body diff is meaningful, differing tags mean the older side is stale rather than drifted. The claude.ai fields have no such stamp yet; until they do, treat a FAIL from a long-running conversation as *probably stale snapshot* and confirm in a freshly opened one.
-
-Found 2026-08-24 (s25), when a parallel conversation reported L1 FAIL against a correction that had already been pasted — its snapshot predated the second paste, and nothing in either copy could say so. **This belongs upstream in Allostatik rather than here**: the blind spot is in the universal Part 1 routine, not in anything specific to traxgen. Recorded in Part 2 deliberately so this project's copy does not fork from the template.
+**The claude.ai project has two fields, Description and Project instructions, and both rows above are checked. How to compare them, and the check's blind spot, are in `allostatik/knowledge/drift-surfaces.md`. Read it at open step 5 when this surface can read the claude.ai fields, when Colby pastes a field back or says he pasted one, before you edit anything under `allostatik/deployed/`, and before you trust a drift result, pass or fail, from a conversation that has been open a while.** On the global-preferences row, compare the `Rev:` tag before diffing any body; the claude.ai fields have no such stamp yet. Do not pass this check from memory of a paste.
 
 <!-- Additional surfaces — one row per pair: `<CANONICAL-FILE>` | <where it's deployed>. -->
 <!-- Example: `.cursor/rules/*.mdc` | the Cursor rules a canonical file is mirrored into. -->
 
 ## Closing-protocol additions
 
-The universal close (Part 1) runs the standard steps — from the reflective pass through committing and naming the session. List here any close steps that exist **only for this project**; they run in addition to those, not instead of them. (To turn *off* a universal step, use a `decisions.md` skip row.)
-
-**Shut the emulator down — first, before anything else in the close.** `uv run python -m scripts.emulator kill` (s30) — it asks through `adb emu kill` and then confirms `qemu-system` is actually gone; killing the process directly can strand the AVD's lock file and make the *next* boot fail as something unrelated. It goes **first** rather than last because it depends on nothing else in the close — no canonical write, commit or handoff needs a running device — so it survives a close that gets truncated, which this project has now proven is a real failure mode (#37). The counterpart at open is in *Working notes*. *Test (state):* the command exits 0, which it does only after `pgrep -f qemu-system` comes back empty. (Added 2026-08-26: an AVD left up between sessions keeps the machine warm indefinitely, and this project's habit was to leave it up. Scripted 2026-08-28, s30 — a check that lives in a human's habit is not a check, #33.)
-
-**If this session cannot push, the handoff waits for Colby's push output.** Write it only after he has pushed and pasted the result, so "pushed" in the handoff is a measurement. s40 and s41 both wrote the handoff before the push went through, the second time after Colby had asked for this. (Added 2026-10-22, s42.) *Test (state):* the handoff names the commit the remote is at, taken from Colby's pasted output or from `git status -sb` showing no `ahead`.
-
-**Read-back pass — between confirm (step 4) and commit (step 6).** Before `git add`, re-read every canonical file this session touched. Two tests, both mechanical:
-
-- **Sections and entries, not files.** Name which sections and record entries changed and check them against what the session actually did. `plan.md`'s sections are Sequenced work and Triggered reviews; the record is the new files in `decisions/`, `observations/`, `changes/` and `log/` — and the session's log entry is the one that gets missed, because step 4's `git status` sees changed files and cannot see a missing one.
-- **Re-derive, don't re-read.** Every figure in the new prose comes from a command run against the artifact that produced it — a sidecar, a test run, a corpus probe — **in the same turn the sentence is written**. A number carried forward from earlier in the conversation is a number about whichever run was current when it was first said, which is not necessarily the run the sentence is about.
-
-*Test (state):* `scripts/close_check.py` (built s58-t5: `uv run python -m scripts.close_check`) reports the changed `##` sections per file, fails if `plan.md` changed while `log/` gained no new entry, and lists the numerals in the changed hunks. Before s58 this step ran by hand, which is the weaker form. (Added 2026-08-26 after a close committed a missing Session log row and three figures welded from two campaigns of one experiment; see observations #37.)
+**This project's own close steps are in `allostatik/knowledge/close-additions.md`. Read it at the moment you read `allostatik/routines/close.md`, before the close's first step.** Its first step comes before anything else in the close: shut the emulator down with `uv run python -m scripts.emulator kill`, never by killing the process directly.
 
 <!-- Project-only close steps — each with a one-line cheap test (how you confirm it ran), per the test-per-routine pattern. -->
 <!-- Example: **Refresh the published docs** — after the commit lands, run the site build and commit the output. Test (state): the build succeeds and the generated files show as committed. -->
 
 ## Task routine
 
-*Added 2026-09-21 (s38). Project-specific: Part 1 is unchanged.*
+**The task routine is in `allostatik/knowledge/task-routine.md`. Read it before the first edit of any piece of work, before you write a `TASK-OPEN` or `TASK-CLOSED` line, before you start a helper agent on a task, and at the close, before you write the log entry: the close folds every report's *For the record*.** A session's approved goal is cut into tasks. Nothing is edited until the task's `TASK-OPEN` line is in the ledger and committed. Only the session close writes `plan.md`, the record's four folders, `knowledge/environment.md` and `knowledge/resources.md`.
 
-**What it is for.** A session's approved goal gets cut into tasks that run without Colby between his gates. Each task leaves a report he can read later and records that a check can re-derive. So he can let the work run and still see what happened, and a short list of reasons brings the question to him when one fires.
-
-**A task** is one step of the approved goal, small enough to end in one commit. Tasks are numbered in the order they open: `s38-t1`, `s38-t2`, and so on.
-
-**Open, before the first edit.** Reading to work out the scope comes first. Nothing is edited until the `TASK-OPEN` line is in the ledger. A task runs inside a session that is already open, so it doesn't run the session open again.
-
-1. Append a `TASK-OPEN` line to `session-ledger.md`: the task id, then `base=` with the commit HEAD points at, then `scope=` with a comma-separated list of every file the task may change. An entry ending in `/` covers a folder. The ledger and `allostatik/knowledge/task_reports/` are always in scope and need no entry. The session-close files named below are never in scope, whether declared or not. Example, from s38: `TASK-OPEN s38-t2 base=91828b6 scope=scripts/emulator.py,scripts/render_course.py,tests/test_emulator_session.py`, where 91828b6 was HEAD when that task opened.
-2. Write the open half of the task's report from the template in `allostatik/knowledge/task_reports/README.md`: the goal in one sentence, the done check in the five-slot form, the budget, and, for any live run, the outcomes declared before it runs (#53).
-3. Commit those two files and nothing else. This *open commit* is the clock the ledger lacks: git's history then shows the declaration came before the first edit, and `task_check` refuses a task without one. (Required from s38-t4. s38-t1 to t3 predate the rule, so `task_check` reports them out of order.)
-
-**Work.** Decisions inside the task are the task's to make. Each one goes into the report as one sentence (*decide inside an approved plan*).
+Two parts of the routine stay in view here, because they can come up at any moment. They are a second copy, kept on purpose, word for word; `apply_moves.py` in `knowledge/docs/s61-load-cut/` checked each line against the page when it made the copy.
 
 **Stop and ask Colby** when the first of these fires, and only then:
 
@@ -195,45 +162,11 @@ The universal close (Part 1) runs the standard steps — from the reflective pas
 
 To stop: put the question in the report's status line, then close the task as `STOPPED` using the close steps below, commit included. Only then play the failure chime (`uv run python -c "from scripts.chime import chime; chime(False)"`), so the sound means everything is saved and it is Colby's turn. `STOPPED` ends the task, not the session. The question goes to Colby straight away. Tasks that don't depend on the stopped one may go on, and any that do wait for his answer, which starts a new task naming the stopped one. A done check that can only pass on the Mac stops the task, with the command to run there as the question.
 
-**Close.**
-
-1. Run `uv run python -m scripts.task_check` followed by the task id. It prints one line: in scope, or the files outside it. Outside the scope is a failed close. Revert the stray change, or open a new task that declares it. Never widen a `TASK-OPEN` line after the work.
-2. Finish the report: the status (`DONE`, `STOPPED` with the question, or `FAILED` with why), what happened, what changed, the evidence (a passing check is one line), the decisions made, what the record should say, and the next task.
-3. Append `TASK-CLOSED`, the task id and its status to the ledger, and commit the task's files together, the report with them.
-
-`task_check` runs git, so it runs where git is allowed: Claude Code, a container, or a clone. It never runs from the Cowork bridge VM (D058).
-
-**Who writes the shared record.** Only the session close writes `plan.md`, the record's four folders (`log/`, `decisions/`, `observations/`, `changes/`), `knowledge/environment.md` and `knowledge/resources.md`. `task_check` fails a task that changes any of them, declared or not. It folds the session's task reports in ledger order, and the session's log entry lists the reports instead of retelling them. A task never edits those files. It writes what they should say in its report's *For the record* section. The close folds every item in every report's *For the record*, or says in the log why one was left out. Having one writer for shared files is what will later let tasks run side by side, each in its own worktree with scopes that don't overlap, without overwriting each other. For now tasks run one at a time.
-
 **Continuity.** A `TASK-OPEN` with no `TASK-CLOSED` after it is a task that died mid-flight. `uv run python -m scripts.task_check --unclosed` lists them from the ledger. The session open runs it, and resuming or closing any it names is that session's first job. The session close runs it too, before `CLOSED`. This is the same rule as a `STEP` with no `STEP-DONE`.
-
-**The task lines are this project's own, and written by hand.** `TASK-OPEN` and `TASK-CLOSED` are not among the forms `allostatik/scripts/ledger.sh` writes, and it refuses them. Part 1 sends every routine's ledger line through that script; these two are the exception, appended as this routine says. (Added s60, with Allostatik v0.6.0.)
-
-**The scope check, in five slots.**
-
-1. *Step:* a task's work.
-2. *True after:* every file the task changed is inside the scope it declared at open.
-3. *Miss cases:* the task changed a file it did not declare, and the work still looks finished; or it changed a session-close file, even one it declared; or there is no `TASK-OPEN` line, so there is no declared scope to hold it to; or the line was written after the work, declaring whatever the work happened to touch.
-4. *Reads:* the task's `TASK-OPEN` line; the open commit that added it, whose parent must be the line's `base` and which may change only the ledger and task reports; and git's list of files changed since the open commit, untracked files included. It never reads the report, which is the checked party's own account.
-5. *Check:* `task_check` says no when the line is missing, when it is in no commit, or when its commit sits on another base or also carried work. Otherwise it lists every changed file that the scope does not cover, plus every session-close file that changed, and says no if that list is not empty. It reports how many files changed and names the open commit.
 
 ## Handoff conventions
 
-The *Writing the handoff* routine (Part 1) holds the universal shape — next-session goals, required reading, a pointer to the close routine, blocking carries up top, and sizing the handoff to how mature your layers are. Add here any conventions specific to *this* project's handoffs.
-
-**Name it for the transition, not the date: `traxgen-handoff-<YYYY-MM-DD>-s<N>-to-s<N+1>.md`, titled `traxgen handoff — <YYYY-MM-DD> (s<N> → s<N+1>)`.** A handoff is the message *from* the session that ended *to* the one that starts, and the old date-only name read as a document about the closing session instead. It also disambiguates same-date closes, which the date-only form could not — s24 and s25 both closed on 2026-08-24 and the second needed an ad-hoc suffix. (Declared by Colby 2026-08-24, s25.)
-
-**Deliver the handoff as a file, not as inline prose.** Write it to an outputs folder and hand the file over. In a chat transcript the start and end of a handoff are ambiguous — it runs into the surrounding conversation, and finding it again means scrolling. A file has unambiguous boundaries, survives scrollback, and can be opened alongside the next session instead of re-read in place. *Test (output):* the next session's opening message is a file, not a wall of text. (Raised 2026-08-07 after several handoffs delivered inline.)
-
-**On Claude Code, the handoff ends with what to type, last in the message.** The file is still written to `Claude outputs/` as before. The close's final message then ends with: (1) `/clear`, which starts a fresh conversation in the same terminal; (2) the kickoff line to paste, in a code block: `s<N+1> kickoff. Run the session open. The handoff is Claude outputs/<file>.`; (3) Part 1's close step 8 line, *"This session is closed."*, on its own as the very last line. The two rules stack rather than compete: what to type comes just above the line that says the close ran (s52, v0.3.14). The new session reads the handoff itself, so nothing else is pasted. `/clear` rather than `/exit`: both give the open a clean start, and `/clear` does it without relaunching. A `SessionStart` hook could run the open with nothing pasted; it waits until a kickoff is ever missed. (Colby, 2026-11-02, after s46.) *Test (output):* the close's last lines are `/clear`, a kickoff line naming an existing handoff file, and "This session is closed."
-
-**The handoff names its commit with this command, run after the push** (Part 1, *What every handoff carries*, v0.3.14): `git -C ~/Claude/Projects/traxgen rev-parse --short HEAD && git -C ~/Claude/Projects/traxgen rev-parse --short origin/main` (`--short` takes one name, so the s52 form failed with "Needed a single revision"; fixed s54). Two equal hashes are the pushed state; the handoff names that hash, and the next open checks it first. When Colby pushes, the hash comes from his pasted push output, per *Closing-protocol additions*. (s52.)
-
-**Handoff files stay local.** They are artifacts, not canonical state — nothing in a handoff is the source of truth for anything, so a committed handoff goes stale the moment `plan.md` moves. Don't commit them.
-
-**A handoff that may be read on Cowork names D058 above its required reading: no `git` from the bridge VM, reads included.** s28 and s37 both broke it with `git status`, because the note that forbids it sits in `environment.md`, read fifth (#54). (Added 2026-09-21, s37.)
-
-**Observation names are stable references.** A handoff citing "#12" or an entry's file name must mean the same thing next session. Never renumber or rename.
+**This project's handoff conventions are in `allostatik/knowledge/close-additions.md`, under *Handoff conventions*. Read them before you write any handoff, and before you name, deliver or commit one.** If this session cannot push, the handoff waits for Colby's push output.
 
 <!-- Project-specific handoff conventions. Examples:
   - State to always carry (e.g. the current status of each layer or workstream).
@@ -242,10 +175,6 @@ The *Writing the handoff* routine (Part 1) holds the universal shape — next-se
 -->
 
 ## Essentials bundle (optional)
-
-Paste-loaded setups — where Claude can't read your files directly and you paste them in at session start — need a quick way to gather the canonical files into one paste. This section holds that command. **Direct-read setups (MCP, Cursor, Claude Code) don't need it** — leave the template below as-is.
-
-If you do need it, the command concatenates your canonical files and pipes the result to the clipboard. The clipboard pipe differs by OS, so all three variants are inlined below — pick the one for your system.
 
 <!-- Paste-loaded adopters: uncomment, set <PROJECT-ROOT> and your file list, then use the clipboard pipe for your OS.
 
@@ -266,17 +195,17 @@ Clipboard pipe by OS (replace <CLIPBOARD-PIPE>):
 
 ## Working notes
 
-Operational notes specific to how work runs in this project — conventions, quirks, and gotchas Claude should know while working. This is the *operational* half of the project's notes; identity, purpose, mode, and domain context live in `project-instructions.md` instead.
-
 - **On Cowork, the open's capability check is a file listing, never `git status`.** D058 forbids every `git` command from the bridge VM, reads included, and the s32 open broke it seven times before the record had been read -- the capability check ran first, and the rule lived in a file the open had not reached yet. With the record now loaded through the index at step 4 (step 3 until v0.3.14, s52), D058's title is one grep away, but the ordering hazard is structural: step 1 runs before step 4. Open step 3, *Start clean*, runs `session-check.sh open`, which runs `state-check.sh`; both are git: on Cowork it is a `STEP-BLOCKED` line, never a run. So the check on this surface is `ls "$HOME/mnt/traxgen/allostatik"`, and git state comes from a command handed to the Mac (or a cloud clone of origin for reads). *Test (state):* no `git` in the session's `device_bash` calls; `.git/index.lock` absent on the Mac at close. (Added 2026-09-02, s32.)
 
 - **On Cowork, read the cloud clone with `sed`/`grep` through Bash, never the `Read` tool.** The `Read` tool injects `CLAUDE.md` and its `@`-imports -- the whole canonical set, ~150KB -- into context on its first use inside the clone, and re-reads it every turn after. `environment.md`'s fifth-bridge note measured that in s28; s33 paid it on its first `Read` of `graph.py`, because that note lives in a file the open does not require. This line exists so the rule sits in the file the open *does* load, the same reason the D058 note above does. *Test (state):* no `Read` call on a path under the clone in the session's transcript. (Added 2026-09-09, s33.)
 
-- **A render run is `render_course.py --fresh`, or a campaign inside `scripts.emulator.session()` -- never a render against whatever emulator happens to be up.** The session kills anything running, cold-boots, brings the app to a *recognised* main menu (`wait_for_main_menu`, a signature match, bounded), renders, and tears down in `finally`. Two failures this closes, both s32: a render on a day-old emulator met a `bad color buffer`, and a render on a fresh cold boot met the build tutorial because the fixed 35s settle was shorter than the app's splash. The close step below (kill first) stays and is idempotent with this -- a session that ended cleanly leaves it nothing to do. Campaign scripts wait for the main menu instead of sleeping, and `run_sweep_queue --fresh` owns one `session()` (s57-t19). *Test (state):* the run's output ends with `PASS emulator_down`. (Added 2026-09-07, s32.)
+- **On Cowork, the bridge VM or a claude.ai cloud session, read `allostatik/knowledge/other-surfaces.md` before the first shell command.** Never run `uv sync` inside the mounted repo: it overwrites the Mac's `.venv` with Linux binaries. `uv run` does not work from the bridge VM either.
 
-- **Boot the emulator at session open, cold, and only if the session will render.** `uv run python -m scripts.emulator boot` (s30) — the two properties that matter are built into the script rather than left to whoever types the command. The wait for `sys.boot_completed` is **bounded** and does not suppress stderr — an unbounded `until` with `2>/dev/null` spins forever on an `adb` that is not on `PATH`, observations #25 *is* that exact command, and the timeout here carries whatever adb last said. And it grades the device immediately after, so the device being up is a checked postcondition rather than an assumption — but with preflight's **four device checks**, not all six (the app-version check is device-level, s33): right after a cold boot the phone launcher is in front, so `app_in_foreground` fails and `screencap_geometry` measures the launcher (`environment.md`, Gotchas). Those two are campaign-time, which is what the earlier wording here did not say. It also prints the measured boot time, which `decisions.md` says has never been recorded on this AVD. Then run preflight again before **every** campaign rather than once at open: per-session cycling fixes the overnight cost and does nothing about drift *within* a session, and a cold boot starts the `bad color buffer` count at 0, which makes any nonzero value later unambiguous. A session that will not render should not boot it at all.
+- **Before any render, any emulator boot or kill, any `adb` command, before you read or report a render's result, and before any GraviTrax app update or change to `android.MEASURED_APP_VERSION`, read `allostatik/knowledge/render.md`.** A render run is `render_course.py --fresh`, or a campaign inside `scripts.emulator.session()` -- never a render against whatever emulator happens to be up. Boot the emulator only if the session will render.
 
-- **The adversarial panel is standing procedure here, and it is the session's largest single cost.** Run it on work that is finished, green, self-reviewed, and about to be committed — that is exactly the state in which it has paid, four sessions running (observations #19). Scope it to the diff, never the repo. Skip it for doc-only edits, mechanical refactors the suite already covers, and anything a clean revert undoes. Three lenses is the shape that has worked: epistemics (is every checkable sentence true?), mutation (what coincidence do the fixtures share, and what mutation exploits it?), and design (what does this change let a caller do that was previously impossible, and is the code that *consumes* it graded?). *Measured 2026-08-24 (s25):* one panel was ~4.5M effective tokens, **~21% of the whole session** — twice the instructions-and-tools line, and second only to re-reading the conversation itself — and it found a false ERROR in code that was already green and self-reviewed. Both facts are true; the second does not excuse ignoring the first. See the global preferences' *fresh adversarial reviewer* bullet for the general rule. **The mutation lens runs on its own worktree, or last** (s33, #44): three lenses in parallel on one clone had the mutation lens editing `graph.py` under the other two, and both of them spent effort on phantom failures before finishing.
+- **The adversarial panel is standing procedure here, and it is the session's largest single cost.** Run it on work that is finished, green, self-reviewed, and about to be committed — that is exactly the state in which it has paid, four sessions running (observations #19). Scope it to the diff, never the repo. Skip it for doc-only edits, mechanical refactors the suite already covers, and anything a clean revert undoes. **The three lenses, the measured cost and the worktree rule for the mutation lens are in `allostatik/knowledge/panel.md`. Read it before you start a panel, or any review by fresh agents.**
+
+- **After a long session is summarized, a page read earlier counts as unread.** Open it again at its next moment, and a page whose moment was the session's start at once.
 
 - **Traxgen sessions don't edit the personal layer.** Changes to the global preferences, `~/.claude/`, or anything under `~/Claude/Projects/personal-layer/` go to the Allostatik project as a prompt for Colby to run there. Never edit them from here, even for a one-line change and even with write access. A claude.ai cloud chat broke this once in 2026-10, when Colby changed line 5 of `~/.claude/CLAUDE.md` at its suggestion. (Colby, 2026-10-22, s42.) *Test (state):* no path outside this repo in the session's edits.
 
@@ -297,9 +226,3 @@ Figures the routines read. `start` is what every session reads before its first 
 | Setting | Figure | Read by |
 |---|---|---|
 | `start` | 177913 bytes | `check-entries.sh start`, at every open |
-
-## Related files
-
-- `global_preferences.md` (L1) — the principles the Part 1 routines operationalize.
-- `project-instructions.md` — this project's identity, purpose, mode, and domain context (the counterpart to this file's working notes).
-- The canonical state files — `plan.md`, `decisions.md`, `observations.md`, `vision.md` — that the close reads from and writes to.
